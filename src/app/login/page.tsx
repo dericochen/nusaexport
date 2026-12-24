@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Layers } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Email atau password tidak sesuai');
@@ -62,13 +62,13 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
-              <label className="mb-1 block text-xs text-ink-secondary">Email</label>
+              <label className="mb-1 block text-xs text-ink-secondary">Username atau Email</label>
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@perusahaan.id"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="username atau nama@perusahaan.id"
                 className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm focus:border-accent focus:outline-none"
               />
             </div>

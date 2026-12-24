@@ -3,11 +3,12 @@ import { hashPassword, SESSION_COOKIE, signSessionToken, toPublicUser } from '@/
 import { getDatabase, saveDatabase } from '@/lib/store';
 import type { Role, UserAccount } from '@/lib/types';
 
-const VALID_ROLES: Role[] = ['farmer', 'supplier', 'exporter'];
+const REGISTERABLE_ROLES: Role[] = ['farmer', 'supplier', 'exporter', 'buyer'];
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const email = String(body.email || '').trim().toLowerCase();
+  const rawUsername = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
   const password = String(body.password || '');
   const name = String(body.name || '').trim();
   const organization = String(body.organization || '').trim();
@@ -24,25 +25,29 @@ export async function POST(req: Request) {
   if (!name || !organization || !region) {
     return NextResponse.json({ error: 'Nama, nama usaha/kebun, dan wilayah wajib diisi' }, { status: 400 });
   }
-  if (!VALID_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Peran harus farmer, supplier, atau exporter' }, { status: 400 });
+  if (!REGISTERABLE_ROLES.includes(role)) {
+    return NextResponse.json({ error: 'Peran tidak valid' }, { status: 400 });
   }
 
   const db = await getDatabase();
-  if (db.users.some((u) => u.email.toLowerCase() === email)) {
-    return NextResponse.json({ error: 'Email sudah terdaftar' }, { status: 409 });
+  const username = rawUsername || `${email.split('@')[0].replace(/[^a-z0-9]/g, '')}_${String(Date.now()).slice(-3)}`;
+
+  if (db.users.some((u) => u.email.toLowerCase() === email || u.username.toLowerCase() === username)) {
+    return NextResponse.json({ error: 'Email atau username sudah terdaftar' }, { status: 409 });
   }
 
   const user: UserAccount = {
     id: `usr-${role.slice(0, 3)}-${Date.now()}`,
+    username,
     email,
     passwordHash: hashPassword(password),
     name,
     organization,
     role,
     region,
-    bio: bio || `Akun ${role} terverifikasi di NusaExport.`,
-    verified: true,
+    bio: bio || `Akun baru (${role}) dari ${region}.`,
+    verified: false,
+    verificationStatus: 'NEW',
     createdAt: new Date().toISOString(),
   };
 

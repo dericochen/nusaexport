@@ -39,18 +39,23 @@ export function formatIdr(val: number) {
 export function roleLabel(role: Role): string {
   if (role === 'farmer') return 'Petani';
   if (role === 'supplier') return 'Supplier';
-  return 'Pengekspor';
+  if (role === 'exporter') return 'Pengekspor';
+  if (role === 'buyer') return 'Pembeli Global';
+  return 'Admin';
 }
 
 export function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; cls: string }> = {
+    NEW: { label: 'Akun Baru', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    VERIFIED: { label: 'Terverifikasi', cls: 'bg-accent-soft text-accent border-accent/20' },
+    SUSPENDED: { label: 'Nonaktif', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
     PENDING: { label: 'Menunggu', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     APPROVED: { label: 'Bermitra', cls: 'bg-accent-soft text-accent border-accent/20' },
     REJECTED: { label: 'Ditolak', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
     AVAILABLE: { label: 'Tersedia', cls: 'bg-accent-soft text-accent border-accent/20' },
     BATCHED: { label: 'Dibatch', cls: 'bg-surface-muted text-ink-secondary border-border' },
     LOCKED: { label: 'Terkunci PO', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    READY: { label: 'Siap ekspor', cls: 'bg-accent-soft text-accent border-accent/20' },
+    READY: { label: 'Siap jual', cls: 'bg-accent-soft text-accent border-accent/20' },
     RESERVED: { label: 'Direservasi', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     EXPORTED: { label: 'Terekspor', cls: 'bg-surface-muted text-ink border-border' },
     AWAITING_EXPORTER: { label: 'Gate 1 · Pengekspor', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },

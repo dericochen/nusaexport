@@ -1,0 +1,576 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  Coffee,
+  Globe,
+  MapPin,
+  Minus,
+  Plus,
+  Search,
+  ShieldCheck,
+  ShoppingCart,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { CoffeeVariety, DestinationCountry, Incoterms, ProcessedBatch } from '@/lib/types';
+import { AppState, formatIdr, formatKg, formatUsd } from './ui';
+
+const DESTINATIONS: { code: DestinationCountry; label: string; freight: number }[] = [
+  { code: 'DE', label: 'Jerman (Uni Eropa)', freight: 0.42 },
+  { code: 'JP', label: 'Jepang', freight: 0.28 },
+  { code: 'US', label: 'Amerika Serikat', freight: 0.36 },
+  { code: 'SG', label: 'Singapura', freight: 0.14 },
+  { code: 'AU', label: 'Australia', freight: 0.24 },
+  { code: 'AE', label: 'Uni Emirat Arab', freight: 0.32 },
+  { code: 'ID', label: 'Domestik Indonesia', freight: 0.05 },
+];
+
+function computeTierPrice(batch: ProcessedBatch, qtyKg: number) {
+  let discountPct = 0;
+  for (const tier of batch.wholesaleTiers) {
+    if (qtyKg >= tier.minKg && tier.discountPct > discountPct) {
+      discountPct = tier.discountPct;
+    }
+  }
+  return {
+    unitPriceUsd: Number((batch.unitPriceUsd * (1 - discountPct / 100)).toFixed(2)),
+    discountPct,
+  };
+}
+
+export default function MarketplaceView() {
+  const router = useRouter();
+  const [state, setState] = useState<AppState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [variety, setVariety] = useState<'ALL' | CoffeeVariety>('ALL');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartOpen, setCartOpen] = useState(false);
+  const [destination, setDestination] = useState<DestinationCountry>('DE');
+  const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const loadState = useCallback(async () => {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok) setState(data as AppState);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadState();
+  }, [loadState]);
+
+  const readyBatches = useMemo(() => {
+    if (!state) return [];
+    const q = search.trim().toLowerCase();
+    return state.processedBatches
+      .filter((b) => b.status === 'READY' && b.availableKg > 0)
+      .filter((b) => (variety === 'ALL' ? true : b.variety === variety))
+      .filter((b) => (verifiedOnly ? b.verifiedListing : true))
+      .filter((b) => {
+        if (!q) return true;
+        return (
+          b.processorName.toLowerCase().includes(q) ||
+          b.region.toLowerCase().includes(q) ||
+          b.variety.toLowerCase().includes(q) ||
+          b.processMethod.toLowerCase().includes(q) ||
+          b.code.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore);
+  }, [state, search, variety, verifiedOnly]);
+
+  const cartItems = useMemo(() => {
+    if (!state) return [];
+    return Object.entries(cart)
+      .filter(([, qty]) => qty > 0)
+      .map(([batchId, qtyKg]) => {
+        const batch = state.processedBatches.find((b) => b.id === batchId);
+        if (!batch) return null;
+        const pricing = computeTierPrice(batch, qtyKg);
+        return { batch, qtyKg, ...pricing };
+      })
+      .filter(Boolean) as Array<{
+      batch: ProcessedBatch;
+      qtyKg: number;
+      unitPriceUsd: number;
+      discountPct: number;
+    }>;
+  }, [cart, state]);
+
+  const totals = useMemo(() => {
+    const destObj = DESTINATIONS.find((d) => d.code === destination) || DESTINATIONS[0];
+    const totalKg = cartItems.reduce((s, i) => s + i.qtyKg, 0);
+    const subtotalUsd = cartItems.reduce((s, i) => s + i.unitPriceUsd * i.qtyKg, 0);
+    const freightUsd = incoterms === 'CIF' ? totalKg * destObj.freight : 0;
+    const grandTotalUsd = Number((subtotalUsd + freightUsd).toFixed(2));
+    const fx = state?.fx.rate || 16250;
+    return {
+      totalKg,
+      subtotalUsd,
+      freightUsd,
+      grandTotalUsd,
+      grandTotalIdr: Math.round(grandTotalUsd * fx),
+    };
+  }, [cartItems, destination, incoterms, state?.fx.rate]);
+
+  function addToCart(batch: ProcessedBatch, amount: number) {
+    setCart((prev) => {
+      const current = prev[batch.id] || 0;
+      const next = Math.min(batch.availableKg, Math.max(batch.minOrderKg, current + amount));
+      return { ...prev, [batch.id]: next };
+    });
+    setCartOpen(true);
+  }
+
+  function updateQty(batch: ProcessedBatch, qty: number) {
+    if (qty <= 0) {
+      setCart((prev) => {
+        const copy = { ...prev };
+        delete copy[batch.id];
+        return copy;
+      });
+      return;
+    }
+    setCart((prev) => ({
+      ...prev,
+      [batch.id]: Math.min(batch.availableKg, Math.max(batch.minOrderKg, qty)),
+    }));
+  }
+
+  async function handleCheckout() {
+    if (!state?.currentUser) {
+      router.push('/login');
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/marketplace/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: cartItems.map((i) => ({ batchId: i.batch.id, qtyKg: i.qtyKg })),
+          destinationCountry: destination,
+          incoterms,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Checkout gagal');
+      setCart({});
+      setCartOpen(false);
+      setNotice({
+        type: 'ok',
+        text: `Pesanan ${data.stagedOrder.poNumber} dibuat & agen kepatuhan selesai. Pantau konfirmasi Gate 2 supplier di Dashboard Anda.`,
+      });
+      await loadState();
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Checkout gagal' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink">
+      {/* Deep Roast Marketplace Header */}
+      <header className="sticky top-0 z-30 border-b border-[#332218] bg-roast/95 text-[#f7efe4] backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+          <div className="flex items-center gap-6">
+            <Link href="/" className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
+                <Coffee className="h-4 w-4" strokeWidth={2} />
+              </div>
+              <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
+            </Link>
+            <span className="hidden text-xs text-crema md:inline">
+              Global Coffee Marketplace · Eceran & Borongan Ekspor
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {state && (
+              <span className="hidden rounded-lg border border-[#3e2b1e] bg-[#24160e] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
+                USD/IDR {state.fx.rate.toLocaleString('id-ID')}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="relative inline-flex items-center gap-2 rounded-lg border border-[#4c3525] bg-[#261810] px-3.5 py-2 text-xs font-medium text-[#fff9f0] hover:border-caramel"
+            >
+              <ShoppingCart className="h-4 w-4 text-caramel" />
+              <span>Keranjang Borongan</span>
+              {cartItems.length > 0 && (
+                <span className="rounded bg-caramel px-1.5 py-0.5 font-mono text-[10px] font-semibold text-roast tabular-nums">
+                  {cartItems.length}
+                </span>
+              )}
+            </button>
+
+            {state?.currentUser ? (
+              <Link
+                href="/dashboard"
+                className="rounded-lg bg-caramel px-3.5 py-2 text-xs font-semibold text-roast hover:bg-crema"
+              >
+                Dashboard ({state.currentUser.name.split(' ')[0]})
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-lg bg-caramel px-3.5 py-2 text-xs font-semibold text-roast hover:bg-crema"
+              >
+                Masuk / Daftar
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1360px] px-6 py-8">
+        {notice && (
+          <div
+            className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+              notice.type === 'ok'
+                ? 'border-accent/25 bg-accent-soft text-accent'
+                : 'border-[#e7cbc6] bg-[#f7ebe9] text-[#8a2f22]'
+            }`}
+          >
+            <span>{notice.text}</span>
+            <div className="flex items-center gap-3">
+              {notice.type === 'ok' && (
+                <Link href="/dashboard" className="text-xs font-semibold underline">
+                  Buka Dashboard →
+                </Link>
+              )}
+              <button type="button" onClick={() => setNotice(null)}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Search & Filter Bar */}
+        <section className="rounded-2xl border border-border bg-surface p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari kopi Gayo, Toraja, Robusta Lampung, metode Washed, atau nama mill..."
+                className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(['ALL', 'Arabika', 'Robusta', 'Liberika'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setVariety(v)}
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+                    variety === v
+                      ? 'border-accent bg-accent text-white'
+                      : 'border-border bg-canvas text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  {v === 'ALL' ? 'Semua varietas' : v}
+                </button>
+              ))}
+
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={verifiedOnly}
+                  onChange={(e) => setVerifiedOnly(e.target.checked)}
+                  className="accent-accent"
+                />
+                <span>Terverifikasi Admin saja</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        {/* Product Grid */}
+        {loading ? (
+          <div className="mt-8 rounded-2xl border border-border bg-surface p-12 text-center text-sm text-ink-secondary">
+            Memuat katalog kopi Nusantara...
+          </div>
+        ) : readyBatches.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface p-12 text-center text-sm text-ink-secondary">
+            Tidak ada produk kopi yang sesuai filter pencarian Anda.
+          </div>
+        ) : (
+          <section className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {readyBatches.map((batch) => {
+              const inCartQty = cart[batch.id] || 0;
+              const fxRate = state?.fx.rate || 16250;
+              return (
+                <article
+                  key={batch.id}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-caramel"
+                >
+                  <div className="relative aspect-[16/10] overflow-hidden bg-roast">
+                    <img
+                      src={batch.imageUrl}
+                      alt={`${batch.variety} ${batch.region}`}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+                      {batch.verifiedListing && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-white">
+                          <ShieldCheck className="h-3 w-3" /> Terverifikasi
+                        </span>
+                      )}
+                      {batch.featured && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-caramel px-2 py-0.5 text-[11px] font-semibold text-roast">
+                          <Star className="h-3 w-3" /> Unggulan
+                        </span>
+                      )}
+                    </div>
+                    <span className="absolute bottom-3 right-3 rounded-md bg-roast/85 px-2 py-0.5 font-mono text-[11px] text-crema">
+                      SCA {batch.cuppingScore}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-1 flex-col justify-between p-5">
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-ink-muted">
+                        <span className="font-mono">{batch.code}</span>
+                        <span>{batch.processMethod}</span>
+                      </div>
+                      <h2 className="mt-1.5 text-base font-semibold text-ink">
+                        {batch.variety} {batch.region}
+                      </h2>
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-secondary">
+                        <MapPin className="h-3.5 w-3.5 text-caramel" />
+                        {batch.processorName}
+                      </p>
+
+                      {/* Price */}
+                      <div className="mt-3 flex items-baseline justify-between">
+                        <div>
+                          <p className="font-mono text-xl font-semibold text-ink tabular-nums">
+                            {formatUsd(batch.unitPriceUsd)}
+                            <span className="text-xs font-normal text-ink-muted"> /kg</span>
+                          </p>
+                          <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                            ≈ {formatIdr(batch.unitPriceUsd * fxRate)}/kg
+                          </p>
+                        </div>
+                        <div className="text-right text-xs text-ink-secondary tabular-nums">
+                          <p>Stok {formatKg(batch.availableKg)}</p>
+                          <p className="text-[11px] text-ink-muted">Min. {batch.minOrderKg} kg</p>
+                        </div>
+                      </div>
+
+                      {/* Wholesale Tiers */}
+                      {batch.wholesaleTiers.length > 0 && (
+                        <div className="mt-3 rounded-lg border border-border bg-canvas p-2.5">
+                          <p className="text-[11px] font-medium text-ink-secondary">Harga Borongan (Grosir):</p>
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {batch.wholesaleTiers.map((t) => (
+                              <span
+                                key={t.minKg}
+                                className="rounded border border-caramel/35 bg-[#f6e8d5] px-2 py-0.5 font-mono text-[11px] text-[#7a4b14]"
+                              >
+                                ≥{t.minKg} kg (-{t.discountPct}%)
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex items-center gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => addToCart(batch, batch.minOrderKg)}
+                        className="flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+                      >
+                        {inCartQty > 0 ? `+ Tambah (${inCartQty} kg di keranjang)` : `+ Beli (${batch.minOrderKg} kg)`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
+                        className="rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                      >
+                        Borong 500 kg
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </main>
+
+      {/* Slide-over Multi-Seller Wholesale Cart Drawer */}
+      {cartOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+          <div className="flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-ink">Keranjang Borongan Global</h2>
+                <p className="text-xs text-ink-muted">Bisa gabung beberapa supplier dalam satu checkout</p>
+              </div>
+              <button type="button" onClick={() => setCartOpen(false)} className="text-ink-muted hover:text-ink">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {cartItems.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border bg-canvas p-8 text-center text-xs text-ink-secondary">
+                  Keranjang masih kosong. Tambahkan kopi dari katalog untuk mulai pembelian eceran atau borongan.
+                </p>
+              ) : (
+                cartItems.map(({ batch, qtyKg, unitPriceUsd, discountPct }) => (
+                  <div key={batch.id} className="rounded-xl border border-border bg-canvas p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium text-ink">{batch.variety} {batch.region}</p>
+                        <p className="text-xs text-ink-secondary">{batch.processorName} · {batch.code}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(batch, 0)}
+                        className="text-ink-muted hover:text-[#8a2f22]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => updateQty(batch, qtyKg - 50)}
+                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          value={qtyKg}
+                          onChange={(e) => updateQty(batch, Number(e.target.value))}
+                          className="w-20 rounded border border-border bg-surface px-2 py-1 text-center font-mono text-xs tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateQty(batch, qtyKg + 50)}
+                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="text-xs text-ink-muted">kg</span>
+                      </div>
+
+                      <div className="text-right">
+                        <p className="font-mono text-xs font-semibold text-ink tabular-nums">
+                          {formatUsd(unitPriceUsd * qtyKg)}
+                        </p>
+                        <p className="font-mono text-[11px] text-accent">
+                          {formatUsd(unitPriceUsd)}/kg {discountPct > 0 ? `(Hemat ${discountPct}%)` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {cartItems.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                    <Globe className="h-3.5 w-3.5 text-accent" />
+                    <span>Pengiriman & Tujuan Ekspor</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan</label>
+                      <select
+                        value={destination}
+                        onChange={(e) => setDestination(e.target.value as DestinationCountry)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
+                      >
+                        {DESTINATIONS.map((d) => (
+                          <option key={d.code} value={d.code}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-ink-secondary">Incoterms</label>
+                      <select
+                        value={incoterms}
+                        onChange={(e) => setIncoterms(e.target.value as Incoterms)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
+                      >
+                        <option value="CIF">CIF (Termasuk ongkir laut)</option>
+                        <option value="FOB">FOB (Pelabuhan Indonesia)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {cartItems.length > 0 && (
+              <div className="border-t border-border bg-surface p-5">
+                <div className="space-y-1 text-xs">
+                  <div className="flex justify-between text-ink-secondary">
+                    <span>Total volume</span>
+                    <span className="font-mono tabular-nums">{formatKg(totals.totalKg)}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-secondary">
+                    <span>Estimasi ongkir ({incoterms})</span>
+                    <span className="font-mono tabular-nums">{formatUsd(totals.freightUsd)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 text-sm font-semibold text-ink">
+                    <span>Total pembayaran</span>
+                    <span className="font-mono tabular-nums">{formatUsd(totals.grandTotalUsd)}</span>
+                  </div>
+                  <p className="text-right font-mono text-[11px] text-ink-muted tabular-nums">
+                    ≈ {formatIdr(totals.grandTotalIdr)}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCheckout}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                >
+                  <span>
+                    {busy
+                      ? 'Menjalankan Agen Kepatuhan...'
+                      : state?.currentUser
+                      ? 'Checkout & Jalankan Agen Ekspor'
+                      : 'Masuk untuk Checkout'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

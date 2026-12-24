@@ -4,20 +4,26 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ClipboardList,
+  Coffee,
   Factory,
   GitBranch,
-  Layers,
   LogOut,
   Send,
+  ShieldCheck,
+  ShoppingBag,
   Sprout,
+  Store,
   Truck,
   Users,
   X,
 } from 'lucide-react';
+import AdminWorkspace from './AdminWorkspace';
+import BuyerWorkspace from './BuyerWorkspace';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
 import SupplierWorkspace from './SupplierWorkspace';
-import { AppState, roleLabel } from './ui';
+import { AppState, StatusBadge, roleLabel } from './ui';
 
 export default function NusaExportApp() {
   const router = useRouter();
@@ -78,7 +84,18 @@ export default function NusaExportApp() {
   const user = state.currentUser;
 
   const navItems =
-    user.role === 'exporter'
+    user.role === 'admin'
+      ? [
+          {
+            id: 'main',
+            label: 'Verifikasi Akun',
+            icon: ShieldCheck,
+            badge: state.users.filter((u) => u.role !== 'admin' && u.verificationStatus === 'NEW').length,
+          },
+          { id: 'listings', label: 'Kurasi Katalog', icon: Store },
+          { id: 'orders', label: 'Monitoring Pesanan', icon: ClipboardList },
+        ]
+      : user.role === 'exporter'
       ? [
           { id: 'main', label: 'Agen & Purchase Order', icon: Truck },
           {
@@ -113,6 +130,8 @@ export default function NusaExportApp() {
           },
           { id: 'exporters', label: 'Ajukan ke Pengekspor', icon: Send },
         ]
+      : user.role === 'buyer'
+      ? [{ id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag }]
       : [
           { id: 'main', label: 'Lot Panen & Pendapatan', icon: Sprout },
           { id: 'apply', label: 'Ajukan ke Supplier', icon: Send },
@@ -121,37 +140,38 @@ export default function NusaExportApp() {
   return (
     <div className="min-h-screen bg-canvas">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
+      <header className="sticky top-0 z-20 border-b border-[#332218] bg-roast/95 text-[#f7efe4] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-                <Layers className="h-4 w-4" strokeWidth={1.75} />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
+                <Coffee className="h-4 w-4" strokeWidth={2} />
               </div>
-              <span className="text-base font-semibold tracking-tight text-ink">NusaExport</span>
+              <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
             </Link>
-            <span className="rounded bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-secondary">
+            <span className="rounded bg-[#2a1b12] px-2 py-0.5 text-xs font-medium text-crema">
               {roleLabel(user.role)}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary md:flex">
-              <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>
-              <span className="text-ink-muted">·</span>
-              <span className="font-mono text-ink-muted">{state.fx.mode}</span>
-            </div>
+            <Link
+              href="/marketplace"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4a3526] bg-[#261810] px-3 py-1.5 text-xs font-medium text-crema hover:border-caramel"
+            >
+              <Store className="h-3.5 w-3.5 text-caramel" />
+              Katalog Marketplace
+            </Link>
 
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium text-ink">{user.name}</p>
-              <p className="text-[11px] text-ink-muted">{user.organization}</p>
+            <div className="hidden items-center gap-2 rounded-lg border border-[#3a281d] bg-[#24160e] px-2.5 py-1.5 text-xs text-[#cbb8a4] md:flex">
+              <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>
             </div>
 
             <button
               type="button"
               onClick={handleLogout}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4a3526] bg-[#261810] px-3 py-1.5 text-xs font-medium text-[#e6d7c5] hover:border-caramel"
             >
               <LogOut className="h-3.5 w-3.5" />
               Keluar
@@ -164,9 +184,14 @@ export default function NusaExportApp() {
         {/* Sidebar */}
         <aside className="space-y-4 lg:col-span-3 xl:col-span-2">
           <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-sm font-semibold text-ink">{user.name}</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm font-semibold text-ink">{user.name}</p>
+            </div>
             <p className="mt-0.5 text-xs text-ink-secondary">{user.organization}</p>
-            <p className="mt-1 font-mono text-[11px] text-ink-muted">{user.region}</p>
+            <p className="mt-1 font-mono text-[11px] text-ink-muted">@{user.username}</p>
+            <div className="mt-2.5">
+              <StatusBadge status={user.verificationStatus} />
+            </div>
           </div>
 
           <nav className="space-y-1 rounded-xl border border-border bg-surface p-2">
@@ -213,6 +238,16 @@ export default function NusaExportApp() {
             </div>
           )}
 
+          {user.role === 'admin' && (
+            <AdminWorkspace
+              state={state}
+              tab={tab}
+              busy={busy}
+              onAction={runAction}
+              onFeedback={(type, text) => setFeedback({ type, text })}
+            />
+          )}
+
           {user.role === 'exporter' && (
             <ExporterWorkspace
               user={user}
@@ -234,6 +269,8 @@ export default function NusaExportApp() {
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
           )}
+
+          {user.role === 'buyer' && <BuyerWorkspace user={user} state={state} />}
 
           {user.role === 'farmer' && (
             <FarmerWorkspace

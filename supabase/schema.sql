@@ -1,5 +1,4 @@
--- NusaExport v2 — Multi-Account B2B Coffee Supply Chain & Export Readiness Schema (Supabase / PostgreSQL)
--- Run in Supabase SQL Editor to initialize or overwrite NusaExport tables.
+-- NusaExport v3 — Global Coffee Marketplace, Multi-Account B2B, & Admin Control Schema (Supabase / PostgreSQL)
 
 create extension if not exists "pgcrypto";
 
@@ -13,14 +12,16 @@ drop table if exists public.nusa_users cascade;
 
 create table public.nusa_users (
   id text primary key,
+  username text not null unique,
   email text not null unique,
   password_hash text not null,
   name text not null,
   organization text not null,
-  role text not null check (role in ('farmer', 'supplier', 'exporter')),
+  role text not null check (role in ('farmer', 'supplier', 'exporter', 'buyer', 'admin')),
   region text not null,
   bio text not null default '',
-  verified boolean not null default true,
+  verified boolean not null default false,
+  verification_status text not null default 'NEW' check (verification_status in ('NEW', 'VERIFIED', 'SUSPENDED')),
   created_at timestamptz not null default now()
 );
 
@@ -65,9 +66,14 @@ create table public.processed_batches (
   process_method text not null check (process_method in ('Washed', 'Wet-Hulled', 'Natural', 'Honey')),
   ready_kg numeric not null check (ready_kg > 0),
   available_kg numeric not null check (available_kg >= 0),
+  min_order_kg numeric not null default 25,
   moisture_pct numeric not null,
   cupping_score numeric not null check (cupping_score >= 60 and cupping_score <= 100),
   unit_price_usd numeric not null check (unit_price_usd > 0),
+  wholesale_tiers jsonb not null default '[]'::jsonb,
+  featured boolean not null default false,
+  verified_listing boolean not null default false,
+  image_url text not null default '/images/slide-mill.jpg',
   status text not null default 'READY' check (status in ('READY', 'RESERVED', 'EXPORTED')),
   created_at timestamptz not null default now()
 );
@@ -86,7 +92,8 @@ create table public.purchase_orders (
   exporter_id text not null references public.nusa_users(id) on delete cascade,
   exporter_name text not null,
   buyer_name text not null,
-  destination_country text not null check (destination_country in ('DE', 'JP', 'US')),
+  order_channel text not null default 'AGENT_B2B' check (order_channel in ('MARKETPLACE', 'AGENT_B2B')),
+  destination_country text not null check (destination_country in ('DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID')),
   incoterms text not null check (incoterms in ('FOB', 'CIF')),
   variety text not null,
   requested_kg numeric not null,

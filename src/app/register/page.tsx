@@ -11,9 +11,12 @@ function RegisterFormInner() {
   const params = useSearchParams();
   const initialRole = params.get('role');
   const defaultRole: Role =
-    initialRole === 'farmer' || initialRole === 'supplier' || initialRole === 'exporter'
+    initialRole === 'farmer' ||
+    initialRole === 'supplier' ||
+    initialRole === 'exporter' ||
+    initialRole === 'buyer'
       ? initialRole
-      : 'farmer';
+      : 'buyer';
 
   const [form, setForm] = useState({
     role: defaultRole,
@@ -66,9 +69,10 @@ function RegisterFormInner() {
           <label className="mb-1 block text-xs text-ink-secondary">Peran di rantai pasok</label>
           <select
             value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+            onChange={(e) => setForm({ ...form, role: e.target.value as Exclude<Role, 'admin'> })}
             className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
           >
+            <option value="buyer">Pembeli Global / Importir (Beli langsung & borongan)</option>
             <option value="farmer">Petani (Pemilik kebun & lot panen)</option>
             <option value="supplier">Supplier / Pengelola (Mill & koperasi)</option>
             <option value="exporter">Pengekspor (Perusahaan ekspor & trading)</option>

@@ -173,6 +173,9 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </Link>
 
           <nav className="hidden items-center gap-7 text-sm text-[#cbb9a6] md:flex">
+            <Link href="/marketplace" className="font-medium text-crema transition-colors hover:text-white">
+              Katalog Marketplace
+            </Link>
             <a href="#galeri" className="transition-colors hover:text-[#fff9f0]">Galeri ekspor</a>
             <a href="#peran" className="transition-colors hover:text-[#fff9f0]">Peran B2B</a>
             <a href="#agen" className="transition-colors hover:text-[#fff9f0]">Agen & persetujuan</a>
@@ -234,18 +237,18 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Link
-                  href={isLoggedIn ? '/dashboard' : '/register'}
+                  href="/marketplace"
                   className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-transform duration-200 hover:bg-crema active:scale-[0.98]"
                 >
-                  {isLoggedIn ? 'Masuk ke dashboard' : 'Daftar sekarang'}
+                  Belanja Borongan di Katalog
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a
-                  href="#galeri"
+                <Link
+                  href={isLoggedIn ? '/dashboard' : '/register'}
                   className="inline-flex items-center gap-2 rounded-lg border border-[#4a3526] bg-[#261810] px-5 py-2.5 text-sm font-medium text-[#f2e6d8] transition-colors hover:border-caramel/60 hover:text-white"
                 >
-                  Lihat perjalanan ekspor
-                </a>
+                  {isLoggedIn ? 'Buka Dashboard' : 'Daftar Akun B2B'}
+                </Link>
               </div>
 
               <div className="mt-9 grid grid-cols-3 gap-4 border-t border-[#342318] pt-6">

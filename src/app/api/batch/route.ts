@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   const processMethod = String(body.processMethod || 'Washed') as ProcessMethod;
   const cuppingScore = Number(body.cuppingScore);
   const unitPriceUsd = Number(body.unitPriceUsd);
+  const minOrderKg = Math.max(10, Number(body.minOrderKg) || 25);
   const lotIds = Array.isArray(body.lotIds) ? body.lotIds.map(String) : [];
 
   if (!VALID_METHODS.includes(processMethod)) {
@@ -34,7 +35,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Pilih minimal 1 lot panen dari petani mitra Anda' }, { status: 400 });
   }
 
-  // Enforce that chosen lots belong to farmers partnered with this supplier
   const approvedFarmerIds = new Set(
     db.partnerships
       .filter(
@@ -79,9 +79,17 @@ export async function POST(req: Request) {
     processMethod,
     readyKg,
     availableKg: readyKg,
+    minOrderKg,
     moisturePct: avgMoisture,
     cuppingScore,
     unitPriceUsd,
+    wholesaleTiers: [
+      { minKg: 100, discountPct: 6 },
+      { minKg: 500, discountPct: 12 },
+    ],
+    featured: false,
+    verifiedListing: supplier.verified,
+    imageUrl: '/images/slide-mill.jpg',
     status: 'READY',
     links: selectedLots.map((l) => ({
       harvestLotId: l.id,
@@ -91,9 +99,7 @@ export async function POST(req: Request) {
     createdAt: new Date().toISOString(),
   };
 
-  for (const lot of selectedLots) {
-    lot.status = 'BATCHED';
-  }
+  for (const lot of selectedLots) lot.status = 'BATCHED';
 
   db.processedBatches.unshift(batch);
   await saveDatabase(db);

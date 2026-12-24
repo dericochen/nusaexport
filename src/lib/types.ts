@@ -1,11 +1,13 @@
-export type Role = 'farmer' | 'supplier' | 'exporter';
+export type Role = 'farmer' | 'supplier' | 'exporter' | 'buyer' | 'admin';
+export type VerificationStatus = 'NEW' | 'VERIFIED' | 'SUSPENDED';
 export type CoffeeVariety = 'Arabika' | 'Robusta' | 'Liberika';
 export type ProcessMethod = 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey';
-export type DestinationCountry = 'DE' | 'JP' | 'US';
+export type DestinationCountry = 'DE' | 'JP' | 'US' | 'SG' | 'AU' | 'AE' | 'ID';
 export type Incoterms = 'FOB' | 'CIF';
 
 export interface UserAccount {
   id: string;
+  username: string;
   email: string;
   passwordHash: string;
   name: string;
@@ -14,6 +16,7 @@ export interface UserAccount {
   region: string;
   bio: string;
   verified: boolean;
+  verificationStatus: VerificationStatus;
   createdAt: string;
 }
 
@@ -59,6 +62,11 @@ export interface BatchLink {
   allocatedKg: number;
 }
 
+export interface WholesaleTier {
+  minKg: number;
+  discountPct: number;
+}
+
 export interface ProcessedBatch {
   id: string;
   code: string;
@@ -69,9 +77,14 @@ export interface ProcessedBatch {
   processMethod: ProcessMethod;
   readyKg: number;
   availableKg: number;
+  minOrderKg: number;
   moisturePct: number;
   cuppingScore: number;
   unitPriceUsd: number;
+  wholesaleTiers: WholesaleTier[];
+  featured: boolean;
+  verifiedListing: boolean;
+  imageUrl: string;
   status: 'READY' | 'RESERVED' | 'EXPORTED';
   links: BatchLink[];
   createdAt: string;
@@ -101,6 +114,7 @@ export interface PurchaseOrder {
   exporterId: string;
   exporterName: string;
   buyerName: string;
+  orderChannel: 'MARKETPLACE' | 'AGENT_B2B';
   destinationCountry: DestinationCountry;
   incoterms: Incoterms;
   variety: CoffeeVariety;

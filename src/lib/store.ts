@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 const DB_DIR = path.join(process.cwd(), '.data');
-const DB_FILE = path.join(DB_DIR, 'nusaexport-v2-db.json');
+const DB_FILE = path.join(DB_DIR, 'nusaexport-v3-db.json');
 
 let memoryDb: NusaDatabase | null = null;
 let supabaseClient: SupabaseClient | null | undefined;
@@ -37,7 +37,7 @@ function readLocal(): NusaDatabase {
   try {
     if (fs.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as NusaDatabase;
-      if (Array.isArray(parsed.users) && Array.isArray(parsed.partnerships)) {
+      if (Array.isArray(parsed.users) && parsed.users.some((u) => u.username === 'adminkopi123')) {
         memoryDb = parsed;
         return memoryDb;
       }
@@ -78,7 +78,6 @@ export async function getDatabase(): Promise<NusaDatabase> {
     return readLocal();
   }
 
-  // Auto-seed empty Supabase instance on first load
   if ((uRes.data || []).length === 0) {
     const seed = createSeedData();
     await saveDatabase(seed);
@@ -98,6 +97,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
 
   const users: UserAccount[] = (uRes.data || []).map((r) => ({
     id: r.id,
+    username: r.username || r.email.split('@')[0],
     email: r.email,
     passwordHash: r.password_hash,
     name: r.name,
@@ -106,6 +106,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     region: r.region,
     bio: r.bio || '',
     verified: Boolean(r.verified),
+    verificationStatus: r.verification_status || (r.verified ? 'VERIFIED' : 'NEW'),
     createdAt: r.created_at,
   }));
 
@@ -150,9 +151,14 @@ export async function getDatabase(): Promise<NusaDatabase> {
     processMethod: r.process_method,
     readyKg: Number(r.ready_kg),
     availableKg: Number(r.available_kg),
+    minOrderKg: Number(r.min_order_kg || 25),
     moisturePct: Number(r.moisture_pct),
     cuppingScore: Number(r.cupping_score),
     unitPriceUsd: Number(r.unit_price_usd),
+    wholesaleTiers: r.wholesale_tiers || [],
+    featured: Boolean(r.featured),
+    verifiedListing: r.verified_listing !== false,
+    imageUrl: r.image_url || '/images/slide-mill.jpg',
     status: r.status,
     links: linksByBatch.get(r.id) || [],
     createdAt: r.created_at,
@@ -164,6 +170,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     exporterId: r.exporter_id,
     exporterName: r.exporter_name,
     buyerName: r.buyer_name,
+    orderChannel: r.order_channel || 'AGENT_B2B',
     destinationCountry: r.destination_country,
     incoterms: r.incoterms,
     variety: r.variety,
@@ -212,6 +219,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
     await sb.from('nusa_users').upsert(
       db.users.map((u) => ({
         id: u.id,
+        username: u.username,
         email: u.email,
         password_hash: u.passwordHash,
         name: u.name,
@@ -220,6 +228,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         region: u.region,
         bio: u.bio,
         verified: u.verified,
+        verification_status: u.verificationStatus,
         created_at: u.createdAt,
       }))
     );
@@ -276,9 +285,14 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         process_method: b.processMethod,
         ready_kg: b.readyKg,
         available_kg: b.availableKg,
+        min_order_kg: b.minOrderKg,
         moisture_pct: b.moisturePct,
         cupping_score: b.cuppingScore,
         unit_price_usd: b.unitPriceUsd,
+        wholesale_tiers: b.wholesaleTiers,
+        featured: b.featured,
+        verified_listing: b.verifiedListing,
+        image_url: b.imageUrl,
         status: b.status,
         created_at: b.createdAt,
       }))
@@ -302,6 +316,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         exporter_id: p.exporterId,
         exporter_name: p.exporterName,
         buyer_name: p.buyerName,
+        order_channel: p.orderChannel,
         destination_country: p.destinationCountry,
         incoterms: p.incoterms,
         variety: p.variety,
@@ -343,20 +358,4 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
       }))
     );
   }
-}
-
-export async function resetDatabase(): Promise<NusaDatabase> {
-  const seed = createSeedData();
-  const sb = getSupabase();
-  if (sb) {
-    await sb.from('agent_runs').delete().neq('id', '');
-    await sb.from('purchase_orders').delete().neq('id', '');
-    await sb.from('batch_harvest_links').delete().neq('batch_id', '');
-    await sb.from('processed_batches').delete().neq('id', '');
-    await sb.from('harvest_lots').delete().neq('id', '');
-    await sb.from('partnerships').delete().neq('id', '');
-    await sb.from('nusa_users').delete().neq('id', '');
-  }
-  await saveDatabase(seed);
-  return seed;
 }
