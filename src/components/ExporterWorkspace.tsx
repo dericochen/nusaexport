@@ -12,7 +12,6 @@ interface Props {
   busy: boolean;
   onAction: (fn: () => Promise<void>) => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
-  onQuickSwitchAccount: (userId: string) => Promise<void>;
 }
 
 const QUICK_GOALS = [
@@ -28,7 +27,6 @@ export default function ExporterWorkspace({
   busy,
   onAction,
   onFeedback,
-  onQuickSwitchAccount,
 }: Props) {
   const supplierPartnerships = state.partnerships.filter(
     (p) => p.type === 'SUPPLIER_TO_EXPORTER' && p.targetId === user.id
@@ -393,15 +391,6 @@ export default function ExporterWorkspace({
                           <StatusBadge
                             status={alloc.approvedAt ? 'APPROVED' : alloc.rejectedAt ? 'REJECTED' : 'PENDING'}
                           />
-                          {po.status === 'AWAITING_SUPPLIERS' && !alloc.approvedAt && !alloc.rejectedAt && (
-                            <button
-                              type="button"
-                              onClick={() => onQuickSwitchAccount(alloc.supplierId)}
-                              className="text-[11px] font-medium text-accent underline-offset-2 hover:underline"
-                            >
-                              Masuk akun supplier →
-                            </button>
-                          )}
                         </div>
                       </div>
                     ))}

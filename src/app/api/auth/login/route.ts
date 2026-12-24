@@ -3,23 +3,19 @@ import { SESSION_COOKIE, signSessionToken, toPublicUser, verifyPassword } from '
 import { getDatabase } from '@/lib/store';
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string; demoUserId?: string };
-  const db = await getDatabase();
+  const body = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
 
-  let user = null;
-  if (body.demoUserId) {
-    user = db.users.find((u) => u.id === body.demoUserId) || null;
-  } else {
-    const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    const found = db.users.find((u) => u.email.toLowerCase() === email);
-    if (!found || !verifyPassword(password, found.passwordHash)) {
-      return NextResponse.json({ error: 'Email atau password tidak sesuai' }, { status: 401 });
-    }
-    user = found;
+  if (!email || !password) {
+    return NextResponse.json({ error: 'Email dan password wajib diisi' }, { status: 400 });
   }
 
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
+  const db = await getDatabase();
+  const user = db.users.find((u) => u.email.toLowerCase() === email);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return NextResponse.json({ error: 'Email atau password tidak sesuai' }, { status: 401 });
+  }
 
   const token = signSessionToken(user.id);
   const res = NextResponse.json({ user: toPublicUser(user) });

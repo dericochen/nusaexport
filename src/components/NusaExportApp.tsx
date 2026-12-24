@@ -1,25 +1,26 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Factory,
   GitBranch,
   Layers,
   LogOut,
-  RotateCcw,
   Send,
   Sprout,
   Truck,
   Users,
   X,
 } from 'lucide-react';
-import AuthGate from './AuthGate';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
 import SupplierWorkspace from './SupplierWorkspace';
 import { AppState, roleLabel } from './ui';
 
 export default function NusaExportApp() {
+  const router = useRouter();
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -30,11 +31,17 @@ export default function NusaExportApp() {
     try {
       const res = await fetch('/api/state', { cache: 'no-store' });
       const data = await res.json();
-      if (res.ok) setState(data as AppState);
+      if (res.ok) {
+        if (!data.currentUser) {
+          router.replace('/login');
+          return;
+        }
+        setState(data as AppState);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     loadState();
@@ -54,45 +61,18 @@ export default function NusaExportApp() {
   }
 
   async function handleLogout() {
-    await runAction(async () => {
-      await fetch('/api/auth/logout', { method: 'POST' });
-      setTab('main');
-    });
+    setBusy(true);
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/');
+    router.refresh();
   }
 
-  async function handleQuickSwitch(userId: string) {
-    await runAction(async () => {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ demoUserId: userId }),
-      });
-      if (!res.ok) throw new Error('Gagal beralih akun');
-      setTab('main');
-    });
-  }
-
-  async function handleReset() {
-    await runAction(async () => {
-      await fetch('/api/state', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset' }),
-      });
-      setFeedback({ type: 'ok', text: 'Data demo dikembalikan ke kondisi awal.' });
-    });
-  }
-
-  if (loading || !state) {
+  if (loading || !state || !state.currentUser) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-secondary">
-        Memuat NusaExport...
+        Memuat ruang kerja NusaExport...
       </div>
     );
-  }
-
-  if (!state.currentUser) {
-    return <AuthGate users={state.users} onAuthenticated={loadState} />;
   }
 
   const user = state.currentUser;
@@ -144,48 +124,28 @@ export default function NusaExportApp() {
       <header className="sticky top-0 z-20 border-b border-border bg-surface/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-              <Layers className="h-4 w-4" strokeWidth={1.75} />
-            </div>
-            <div className="flex items-baseline gap-2.5">
+            <Link href="/" className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
+                <Layers className="h-4 w-4" strokeWidth={1.75} />
+              </div>
               <span className="text-base font-semibold tracking-tight text-ink">NusaExport</span>
-              <span className="rounded bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-secondary">
-                {roleLabel(user.role)}
-              </span>
-            </div>
+            </Link>
+            <span className="rounded bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-secondary">
+              {roleLabel(user.role)}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="hidden items-center gap-2 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary md:flex">
               <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>
               <span className="text-ink-muted">·</span>
-              <span className="font-mono text-ink-muted">
-                {state.storageMode === 'supabase' ? 'Supabase' : 'Demo store'}
-              </span>
+              <span className="font-mono text-ink-muted">{state.fx.mode}</span>
             </div>
 
-            <select
-              aria-label="Ganti akun demo cepat"
-              value={user.id}
-              onChange={(e) => handleQuickSwitch(e.target.value)}
-              className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-            >
-              {state.users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {roleLabel(u.role)} · {u.name} ({u.organization})
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={busy}
-              title="Reset data demo"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-medium text-ink">{user.name}</p>
+              <p className="text-[11px] text-ink-muted">{user.organization}</p>
+            </div>
 
             <button
               type="button"
@@ -261,7 +221,6 @@ export default function NusaExportApp() {
               busy={busy}
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}
-              onQuickSwitchAccount={handleQuickSwitch}
             />
           )}
 

@@ -1,0 +1,106 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Layers } from 'lucide-react';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Email atau password tidak sesuai');
+      router.push('/dashboard');
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login gagal');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas px-6 py-8">
+      <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
+            <Layers className="h-4 w-4" strokeWidth={1.75} />
+          </div>
+          <span className="text-base font-semibold tracking-tight text-ink">NusaExport</span>
+        </Link>
+        <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-ink">
+          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke beranda
+        </Link>
+      </div>
+
+      <div className="mx-auto my-auto w-full max-w-[420px] py-12">
+        <div className="rounded-2xl border border-border bg-surface p-7">
+          <h1 className="text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
+          <p className="mt-1.5 text-xs text-ink-secondary">
+            Gunakan akun Petani, Supplier Pengelola, atau Pengekspor yang sudah terdaftar.
+          </p>
+
+          {error && (
+            <div className="mt-4 rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-2 text-xs text-[#8a2f22]">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div>
+              <label className="mb-1 block text-xs text-ink-secondary">Email</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@perusahaan.id"
+                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm focus:border-accent focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-ink-secondary">Password</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm focus:border-accent focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            >
+              <span>{busy ? 'Memeriksa...' : 'Masuk'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+
+          <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
+            Belum punya akun?{' '}
+            <Link href="/register" className="font-medium text-accent hover:underline">
+              Daftar sekarang
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
