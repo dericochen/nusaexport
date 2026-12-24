@@ -2,10 +2,18 @@ import fs from 'fs';
 import path from 'path';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSeedData } from './seed';
-import { AgentRun, HarvestLot, NusaDatabase, ProcessedBatch, PurchaseOrder } from './types';
+import type {
+  AgentRun,
+  HarvestLot,
+  NusaDatabase,
+  Partnership,
+  ProcessedBatch,
+  PurchaseOrder,
+  UserAccount,
+} from './types';
 
 const DB_DIR = path.join(process.cwd(), '.data');
-const DB_FILE = path.join(DB_DIR, 'nusaexport-db.json');
+const DB_FILE = path.join(DB_DIR, 'nusaexport-v2-db.json');
 
 let memoryDb: NusaDatabase | null = null;
 let supabaseClient: SupabaseClient | null | undefined;
@@ -28,11 +36,14 @@ function readLocal(): NusaDatabase {
   if (memoryDb) return memoryDb;
   try {
     if (fs.existsSync(DB_FILE)) {
-      memoryDb = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as NusaDatabase;
-      return memoryDb;
+      const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as NusaDatabase;
+      if (Array.isArray(parsed.users) && Array.isArray(parsed.partnerships)) {
+        memoryDb = parsed;
+        return memoryDb;
+      }
     }
   } catch {
-    // Re-seed if local cache file is invalid
+    // Re-seed if local file is stale/corrupt
   }
   memoryDb = createSeedData();
   writeLocal(memoryDb);
@@ -45,7 +56,7 @@ function writeLocal(db: NusaDatabase): void {
     if (!fs.existsSync(DB_DIR)) fs.mkdirSync(DB_DIR, { recursive: true });
     fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
   } catch {
-    // Read-only serverless filesystem fallback keeps memoryDb alive for the instance
+    // Serverless read-only filesystem fallback keeps memoryDb active
   }
 }
 
@@ -53,7 +64,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
   const sb = getSupabase();
   if (!sb) return readLocal();
 
-  const [hlRes, pbRes, linkRes, poRes, runRes] = await Promise.all([
+  const [uRes, pRes, hlRes, pbRes, linkRes, poRes, runRes] = await Promise.all([
+    sb.from('nusa_users').select('*').order('created_at', { ascending: true }),
+    sb.from('partnerships').select('*').order('created_at', { ascending: false }),
     sb.from('harvest_lots').select('*').order('harvested_at', { ascending: false }),
     sb.from('processed_batches').select('*').order('created_at', { ascending: false }),
     sb.from('batch_harvest_links').select('*'),
@@ -61,21 +74,58 @@ export async function getDatabase(): Promise<NusaDatabase> {
     sb.from('agent_runs').select('*').order('created_at', { ascending: false }),
   ]);
 
-  if (hlRes.error || pbRes.error || poRes.error || runRes.error) {
-    // Fall back safely so demo never crashes if tables aren't migrated yet
+  if (uRes.error || pRes.error || hlRes.error || pbRes.error || poRes.error || runRes.error) {
     return readLocal();
   }
 
-  const linksByBatch = new Map<string, { harvestLotId: string; allocatedKg: number }[]>();
+  // Auto-seed empty Supabase instance on first load
+  if ((uRes.data || []).length === 0) {
+    const seed = createSeedData();
+    await saveDatabase(seed);
+    return seed;
+  }
+
+  const linksByBatch = new Map<string, { harvestLotId: string; farmerId: string; allocatedKg: number }[]>();
   for (const row of linkRes.data || []) {
     const arr = linksByBatch.get(row.batch_id) || [];
-    arr.push({ harvestLotId: row.harvest_lot_id, allocatedKg: Number(row.allocated_kg) });
+    arr.push({
+      harvestLotId: row.harvest_lot_id,
+      farmerId: row.farmer_id,
+      allocatedKg: Number(row.allocated_kg),
+    });
     linksByBatch.set(row.batch_id, arr);
   }
+
+  const users: UserAccount[] = (uRes.data || []).map((r) => ({
+    id: r.id,
+    email: r.email,
+    passwordHash: r.password_hash,
+    name: r.name,
+    organization: r.organization,
+    role: r.role,
+    region: r.region,
+    bio: r.bio || '',
+    verified: Boolean(r.verified),
+    createdAt: r.created_at,
+  }));
+
+  const partnerships: Partnership[] = (pRes.data || []).map((r) => ({
+    id: r.id,
+    type: r.type,
+    applicantId: r.applicant_id,
+    targetId: r.target_id,
+    initiatedBy: r.initiated_by,
+    status: r.status,
+    pitch: r.pitch || '',
+    proposedRate: r.proposed_rate || '',
+    createdAt: r.created_at,
+    decidedAt: r.decided_at,
+  }));
 
   const harvestLots: HarvestLot[] = (hlRes.data || []).map((r) => ({
     id: r.id,
     code: r.code,
+    farmerId: r.farmer_id,
     farmerName: r.farmer_name,
     cooperative: r.cooperative,
     region: r.region,
@@ -93,6 +143,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
   const processedBatches: ProcessedBatch[] = (pbRes.data || []).map((r) => ({
     id: r.id,
     code: r.code,
+    supplierId: r.supplier_id,
     processorName: r.processor_name,
     region: r.region,
     variety: r.variety,
@@ -110,6 +161,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
   const purchaseOrders: PurchaseOrder[] = (poRes.data || []).map((r) => ({
     id: r.id,
     poNumber: r.po_number,
+    exporterId: r.exporter_id,
     exporterName: r.exporter_name,
     buyerName: r.buyer_name,
     destinationCountry: r.destination_country,
@@ -117,7 +169,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     variety: r.variety,
     requestedKg: Number(r.requested_kg),
     allocatedKg: Number(r.allocated_kg),
-    batchIds: r.batch_ids || [],
+    allocations: r.allocations || [],
     unitPriceUsd: Number(r.unit_price_usd),
     fxRateIdr: Number(r.fx_rate_idr),
     totalUsd: Number(r.total_usd),
@@ -127,7 +179,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     requiredDocs: r.required_docs || [],
     status: r.status,
     exporterApprovedAt: r.exporter_approved_at,
-    processorApprovedAt: r.processor_approved_at,
+    allSuppliersApprovedAt: r.all_suppliers_approved_at,
     exportedAt: r.exported_at,
     sha256Hash: r.sha256_hash,
     webhookStatus: r.webhook_status,
@@ -137,7 +189,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
 
   const agentRuns: AgentRun[] = (runRes.data || []).map((r) => ({
     id: r.id,
+    exporterId: r.exporter_id,
     goal: r.goal,
+    selectedSupplierIds: r.selected_supplier_ids || [],
     parsedIntent: r.parsed_intent,
     summary: r.summary,
     status: r.status,
@@ -146,7 +200,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     createdAt: r.created_at,
   }));
 
-  return { harvestLots, processedBatches, purchaseOrders, agentRuns };
+  return { users, partnerships, harvestLots, processedBatches, purchaseOrders, agentRuns };
 }
 
 export async function saveDatabase(db: NusaDatabase): Promise<void> {
@@ -154,12 +208,46 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
 
-  // Upsert all entities to keep Supabase in sync when configured
-  if (db.harvestLots.length > 0) {
+  if (db.users.length) {
+    await sb.from('nusa_users').upsert(
+      db.users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        password_hash: u.passwordHash,
+        name: u.name,
+        organization: u.organization,
+        role: u.role,
+        region: u.region,
+        bio: u.bio,
+        verified: u.verified,
+        created_at: u.createdAt,
+      }))
+    );
+  }
+
+  if (db.partnerships.length) {
+    await sb.from('partnerships').upsert(
+      db.partnerships.map((p) => ({
+        id: p.id,
+        type: p.type,
+        applicant_id: p.applicantId,
+        target_id: p.targetId,
+        initiated_by: p.initiatedBy,
+        status: p.status,
+        pitch: p.pitch,
+        proposed_rate: p.proposedRate,
+        created_at: p.createdAt,
+        decided_at: p.decidedAt,
+      }))
+    );
+  }
+
+  if (db.harvestLots.length) {
     await sb.from('harvest_lots').upsert(
       db.harvestLots.map((h) => ({
         id: h.id,
         code: h.code,
+        farmer_id: h.farmerId,
         farmer_name: h.farmerName,
         cooperative: h.cooperative,
         region: h.region,
@@ -176,11 +264,12 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
     );
   }
 
-  if (db.processedBatches.length > 0) {
+  if (db.processedBatches.length) {
     await sb.from('processed_batches').upsert(
       db.processedBatches.map((b) => ({
         id: b.id,
         code: b.code,
+        supplier_id: b.supplierId,
         processor_name: b.processorName,
         region: b.region,
         variety: b.variety,
@@ -198,19 +287,19 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
       b.links.map((l) => ({
         batch_id: b.id,
         harvest_lot_id: l.harvestLotId,
+        farmer_id: l.farmerId,
         allocated_kg: l.allocatedKg,
       }))
     );
-    if (links.length > 0) {
-      await sb.from('batch_harvest_links').upsert(links);
-    }
+    if (links.length) await sb.from('batch_harvest_links').upsert(links);
   }
 
-  if (db.purchaseOrders.length > 0) {
+  if (db.purchaseOrders.length) {
     await sb.from('purchase_orders').upsert(
       db.purchaseOrders.map((p) => ({
         id: p.id,
         po_number: p.poNumber,
+        exporter_id: p.exporterId,
         exporter_name: p.exporterName,
         buyer_name: p.buyerName,
         destination_country: p.destinationCountry,
@@ -218,7 +307,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         variety: p.variety,
         requested_kg: p.requestedKg,
         allocated_kg: p.allocatedKg,
-        batch_ids: p.batchIds,
+        allocations: p.allocations,
         unit_price_usd: p.unitPriceUsd,
         fx_rate_idr: p.fxRateIdr,
         total_usd: p.totalUsd,
@@ -228,7 +317,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         required_docs: p.requiredDocs,
         status: p.status,
         exporter_approved_at: p.exporterApprovedAt,
-        processor_approved_at: p.processorApprovedAt,
+        all_suppliers_approved_at: p.allSuppliersApprovedAt,
         exported_at: p.exportedAt,
         sha256_hash: p.sha256Hash,
         webhook_status: p.webhookStatus,
@@ -238,11 +327,13 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
     );
   }
 
-  if (db.agentRuns.length > 0) {
+  if (db.agentRuns.length) {
     await sb.from('agent_runs').upsert(
       db.agentRuns.map((r) => ({
         id: r.id,
+        exporter_id: r.exporterId,
         goal: r.goal,
+        selected_supplier_ids: r.selectedSupplierIds,
         parsed_intent: r.parsedIntent,
         summary: r.summary,
         status: r.status,
@@ -263,6 +354,8 @@ export async function resetDatabase(): Promise<NusaDatabase> {
     await sb.from('batch_harvest_links').delete().neq('batch_id', '');
     await sb.from('processed_batches').delete().neq('id', '');
     await sb.from('harvest_lots').delete().neq('id', '');
+    await sb.from('partnerships').delete().neq('id', '');
+    await sb.from('nusa_users').delete().neq('id', '');
   }
   await saveDatabase(seed);
   return seed;

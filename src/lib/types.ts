@@ -1,12 +1,44 @@
-export type Role = 'farmer' | 'processor' | 'exporter';
+export type Role = 'farmer' | 'supplier' | 'exporter';
 export type CoffeeVariety = 'Arabika' | 'Robusta' | 'Liberika';
 export type ProcessMethod = 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey';
 export type DestinationCountry = 'DE' | 'JP' | 'US';
 export type Incoterms = 'FOB' | 'CIF';
 
+export interface UserAccount {
+  id: string;
+  email: string;
+  passwordHash: string;
+  name: string;
+  organization: string;
+  role: Role;
+  region: string;
+  bio: string;
+  verified: boolean;
+  createdAt: string;
+}
+
+export type PublicUser = Omit<UserAccount, 'passwordHash'>;
+
+export type PartnershipType = 'FARMER_TO_SUPPLIER' | 'SUPPLIER_TO_EXPORTER';
+export type PartnershipStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface Partnership {
+  id: string;
+  type: PartnershipType;
+  applicantId: string;
+  targetId: string;
+  initiatedBy: 'applicant' | 'target';
+  status: PartnershipStatus;
+  pitch: string;
+  proposedRate: string;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
 export interface HarvestLot {
   id: string;
   code: string;
+  farmerId: string;
   farmerName: string;
   cooperative: string;
   region: string;
@@ -23,12 +55,14 @@ export interface HarvestLot {
 
 export interface BatchLink {
   harvestLotId: string;
+  farmerId: string;
   allocatedKg: number;
 }
 
 export interface ProcessedBatch {
   id: string;
   code: string;
+  supplierId: string;
   processorName: string;
   region: string;
   variety: CoffeeVariety;
@@ -43,9 +77,20 @@ export interface ProcessedBatch {
   createdAt: string;
 }
 
+export interface SupplierAllocation {
+  supplierId: string;
+  supplierName: string;
+  batchId: string;
+  batchCode: string;
+  allocatedKg: number;
+  unitPriceUsd: number;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+}
+
 export type OrderStatus =
   | 'AWAITING_EXPORTER'
-  | 'AWAITING_PROCESSOR'
+  | 'AWAITING_SUPPLIERS'
   | 'APPROVED_READY'
   | 'EXPORTED'
   | 'REJECTED';
@@ -53,6 +98,7 @@ export type OrderStatus =
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
+  exporterId: string;
   exporterName: string;
   buyerName: string;
   destinationCountry: DestinationCountry;
@@ -60,7 +106,7 @@ export interface PurchaseOrder {
   variety: CoffeeVariety;
   requestedKg: number;
   allocatedKg: number;
-  batchIds: string[];
+  allocations: SupplierAllocation[];
   unitPriceUsd: number;
   fxRateIdr: number;
   totalUsd: number;
@@ -70,7 +116,7 @@ export interface PurchaseOrder {
   requiredDocs: string[];
   status: OrderStatus;
   exporterApprovedAt: string | null;
-  processorApprovedAt: string | null;
+  allSuppliersApprovedAt: string | null;
   exportedAt: string | null;
   sha256Hash: string | null;
   webhookStatus: 'PENDING' | 'DISPATCHED';
@@ -99,7 +145,9 @@ export interface ParsedIntent {
 
 export interface AgentRun {
   id: string;
+  exporterId: string;
   goal: string;
+  selectedSupplierIds: string[];
   parsedIntent: ParsedIntent;
   summary: string;
   status: 'COMPLETED' | 'WAITING_APPROVAL' | 'FAILED';
@@ -109,6 +157,8 @@ export interface AgentRun {
 }
 
 export interface NusaDatabase {
+  users: UserAccount[];
+  partnerships: Partnership[];
   harvestLots: HarvestLot[];
   processedBatches: ProcessedBatch[];
   purchaseOrders: PurchaseOrder[];

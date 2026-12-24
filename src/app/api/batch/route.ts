@@ -1,20 +1,26 @@
 import { NextResponse } from 'next/server';
+import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import { ProcessMethod, ProcessedBatch } from '@/lib/types';
+import type { ProcessMethod, ProcessedBatch } from '@/lib/types';
 
 const VALID_METHODS: ProcessMethod[] = ['Washed', 'Wet-Hulled', 'Natural', 'Honey'];
 
 export async function POST(req: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Supplier' }, { status: 401 });
+
+  const db = await getDatabase();
+  const supplier = db.users.find((u) => u.id === userId);
+  if (!supplier || supplier.role !== 'supplier') {
+    return NextResponse.json({ error: 'Hanya akun Supplier / Pengelola yang dapat merilis batch' }, { status: 403 });
+  }
+
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const processorName = String(body.processorName || '').trim();
   const processMethod = String(body.processMethod || 'Washed') as ProcessMethod;
   const cuppingScore = Number(body.cuppingScore);
   const unitPriceUsd = Number(body.unitPriceUsd);
   const lotIds = Array.isArray(body.lotIds) ? body.lotIds.map(String) : [];
 
-  if (!processorName) {
-    return NextResponse.json({ error: 'Nama pengelola wajib diisi' }, { status: 400 });
-  }
   if (!VALID_METHODS.includes(processMethod)) {
     return NextResponse.json({ error: 'Metode proses tidak valid' }, { status: 400 });
   }
@@ -25,13 +31,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Harga USD/kg harus antara 1–50' }, { status: 400 });
   }
   if (lotIds.length === 0) {
-    return NextResponse.json({ error: 'Pilih minimal 1 lot panen petani' }, { status: 400 });
+    return NextResponse.json({ error: 'Pilih minimal 1 lot panen dari petani mitra Anda' }, { status: 400 });
   }
 
-  const db = await getDatabase();
-  const selectedLots = db.harvestLots.filter((l) => lotIds.includes(l.id) && l.status === 'AVAILABLE');
+  // Enforce that chosen lots belong to farmers partnered with this supplier
+  const approvedFarmerIds = new Set(
+    db.partnerships
+      .filter(
+        (p) =>
+          p.type === 'FARMER_TO_SUPPLIER' &&
+          p.targetId === supplier.id &&
+          p.status === 'APPROVED'
+      )
+      .map((p) => p.applicantId)
+  );
+
+  const selectedLots = db.harvestLots.filter(
+    (l) => lotIds.includes(l.id) && l.status === 'AVAILABLE' && approvedFarmerIds.has(l.farmerId)
+  );
   if (selectedLots.length === 0) {
-    return NextResponse.json({ error: 'Lot yang dipilih tidak tersedia untuk dibatch' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Lot tidak tersedia atau petani belum bermitra dengan akun Supplier Anda' },
+      { status: 400 }
+    );
   }
 
   const varieties = new Set(selectedLots.map((l) => l.variety));
@@ -45,13 +67,14 @@ export async function POST(req: Request) {
     (selectedLots.reduce((s, l) => s + l.moisturePct, 0) / selectedLots.length).toFixed(1)
   );
   const primary = selectedLots[0];
-  const prefix = primary.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
+  const prefix = supplier.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
 
   const batch: ProcessedBatch = {
     id: `pb-${Date.now()}`,
     code: `BTC-${prefix}-${String(db.processedBatches.length + 401).padStart(3, '0')}`,
-    processorName,
-    region: primary.region,
+    supplierId: supplier.id,
+    processorName: supplier.organization,
+    region: supplier.region,
     variety: primary.variety,
     processMethod,
     readyKg,
@@ -62,6 +85,7 @@ export async function POST(req: Request) {
     status: 'READY',
     links: selectedLots.map((l) => ({
       harvestLotId: l.id,
+      farmerId: l.farmerId,
       allocatedKg: Math.round(l.weightKg * 0.85),
     })),
     createdAt: new Date().toISOString(),

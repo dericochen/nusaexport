@@ -1,14 +1,21 @@
 import { NextResponse } from 'next/server';
+import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import { CoffeeVariety, HarvestLot } from '@/lib/types';
+import type { CoffeeVariety, HarvestLot } from '@/lib/types';
 
 const VALID_VARIETIES: CoffeeVariety[] = ['Arabika', 'Robusta', 'Liberika'];
 
 export async function POST(req: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Petani' }, { status: 401 });
+
+  const db = await getDatabase();
+  const farmer = db.users.find((u) => u.id === userId);
+  if (!farmer || farmer.role !== 'farmer') {
+    return NextResponse.json({ error: 'Hanya akun Petani yang dapat mencatat lot panen' }, { status: 403 });
+  }
+
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const farmerName = String(body.farmerName || '').trim();
-  const cooperative = String(body.cooperative || '').trim();
-  const region = String(body.region || '').trim();
   const variety = String(body.variety || 'Arabika') as CoffeeVariety;
   const weightKg = Number(body.weightKg);
   const moisturePct = Number(body.moisturePct);
@@ -17,9 +24,6 @@ export async function POST(req: Request) {
   const longitude = Number(body.longitude);
   const eudrVerified = Boolean(body.eudrVerified);
 
-  if (!farmerName || !cooperative || !region) {
-    return NextResponse.json({ error: 'Nama petani, koperasi, dan wilayah wajib diisi' }, { status: 400 });
-  }
   if (!VALID_VARIETIES.includes(variety)) {
     return NextResponse.json({ error: 'Varietas tidak valid' }, { status: 400 });
   }
@@ -36,14 +40,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Koordinat GPS tidak valid' }, { status: 400 });
   }
 
-  const db = await getDatabase();
-  const prefix = region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
+  const prefix = farmer.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
   const lot: HarvestLot = {
     id: `hl-${Date.now()}`,
     code: `LOT-${prefix}-${String(db.harvestLots.length + 101).padStart(3, '0')}`,
-    farmerName,
-    cooperative,
-    region,
+    farmerId: farmer.id,
+    farmerName: farmer.name,
+    cooperative: farmer.organization,
+    region: farmer.region,
     variety,
     weightKg,
     moisturePct,

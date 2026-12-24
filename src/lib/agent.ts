@@ -9,6 +9,8 @@ import type {
   NusaDatabase,
   ParsedIntent,
   PurchaseOrder,
+  SupplierAllocation,
+  UserAccount,
 } from './types';
 
 export const COMPLIANCE_RULES: Record<
@@ -44,7 +46,7 @@ export function parseGoalIntent(goal: string): ParsedIntent {
 
   const tonMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*ton/);
   const kgMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*kg/);
-  let requestedKg = 1500;
+  let requestedKg = 2200;
   if (tonMatch) requestedKg = Math.round(Number(tonMatch[1].replace(',', '.')) * 1000);
   else if (kgMatch) requestedKg = Math.round(Number(kgMatch[1].replace(',', '.')));
   requestedKg = Math.max(100, Math.min(requestedKg, 50_000));
@@ -55,7 +57,7 @@ export function parseGoalIntent(goal: string): ParsedIntent {
   let destinationCountry: DestinationCountry = 'DE';
   if (lower.includes('jepang') || lower.includes('japan') || lower.includes('tokyo') || lower.includes('kyoto')) {
     destinationCountry = 'JP';
-  } else if (lower.includes('amerika') || lower.includes('usa') || lower.includes(' seattle') || lower.includes(' us')) {
+  } else if (lower.includes('amerika') || lower.includes('usa') || lower.includes('seattle') || lower.includes(' us')) {
     destinationCountry = 'US';
   }
 
@@ -65,7 +67,6 @@ export function parseGoalIntent(goal: string): ParsedIntent {
   if (lower.includes('gayo') || lower.includes('aceh')) regionHint = 'gayo';
   else if (lower.includes('toraja') || lower.includes('sulawesi')) regionHint = 'toraja';
   else if (lower.includes('lampung')) regionHint = 'lampung';
-  else if (lower.includes('jambi')) regionHint = 'jambi';
   else if (lower.includes('kintamani') || lower.includes('bali')) regionHint = 'bali';
 
   const buyerMap: Record<DestinationCountry, string> = {
@@ -105,7 +106,7 @@ export async function fetchUsdIdrRate(): Promise<FxRate> {
       }
     }
   } catch {
-    // Fallback below when offline or rate-limited
+    // Offline/timeout fallback
   }
   return { rate: 16250, source: 'fallback-cache', mode: 'FALLBACK', fetchedAt: new Date().toISOString() };
 }
@@ -113,39 +114,63 @@ export async function fetchUsdIdrRate(): Promise<FxRate> {
 export function buildOrderDigest(po: PurchaseOrder): string {
   const payload = JSON.stringify({
     poNumber: po.poNumber,
+    exporterId: po.exporterId,
     buyerName: po.buyerName,
     destinationCountry: po.destinationCountry,
     allocatedKg: po.allocatedKg,
     totalUsd: po.totalUsd,
-    batchIds: [...po.batchIds].sort(),
+    allocations: po.allocations.map((a) => ({
+      supplierId: a.supplierId,
+      batchId: a.batchId,
+      allocatedKg: a.allocatedKg,
+      approvedAt: a.approvedAt,
+    })),
     exporterApprovedAt: po.exporterApprovedAt,
-    processorApprovedAt: po.processorApprovedAt,
   });
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
 
 export async function runProcurementAgent(
   db: NusaDatabase,
-  goal: string
+  exporter: UserAccount,
+  goal: string,
+  selectedSupplierIds: string[]
 ): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder | null; fx: FxRate }> {
   const steps: AgentStep[] = [];
-  const t = () => Math.floor(80 + Math.random() * 140);
+  const t = () => Math.floor(75 + Math.random() * 135);
 
-  // Step 1: Parse high-level instruction into structured procurement intent
+  // Step 1: Parse goal into structured procurement requirements
   const intent = parseGoalIntent(goal);
   steps.push({
     step: 1,
     tool: 'decompose_goal',
     status: 'DONE',
-    summary: `Parsed target: ${intent.requestedKg} kg ${intent.variety}, cupping >= ${intent.minCupping}, ${intent.incoterms} ${intent.destinationCountry}`,
+    summary: `Target: ${intent.requestedKg} kg ${intent.variety}, cupping >= ${intent.minCupping}, ${intent.incoterms} ${intent.destinationCountry}`,
     durationMs: t(),
     outputPreview: JSON.stringify(intent),
   });
 
-  // Step 2: Query processor stock batches
+  // Step 2: Resolve approved supplier network & filter by exporter's selected suppliers
+  const approvedSupplierIds = new Set(
+    db.partnerships
+      .filter(
+        (p) =>
+          p.type === 'SUPPLIER_TO_EXPORTER' &&
+          p.targetId === exporter.id &&
+          p.status === 'APPROVED'
+      )
+      .map((p) => p.applicantId)
+  );
+
+  const scopeSupplierIds =
+    selectedSupplierIds.length > 0
+      ? selectedSupplierIds.filter((id) => approvedSupplierIds.has(id))
+      : Array.from(approvedSupplierIds);
+
   const candidates = db.processedBatches
     .filter(
       (b) =>
+        scopeSupplierIds.includes(b.supplierId) &&
         b.status === 'READY' &&
         b.availableKg > 0 &&
         b.variety === intent.variety &&
@@ -159,35 +184,49 @@ export async function runProcurementAgent(
     });
 
   let remaining = intent.requestedKg;
-  const selected = [];
+  const allocations: SupplierAllocation[] = [];
+  const selectedBatches = [];
+
   for (const batch of candidates) {
     if (remaining <= 0) break;
     const takeKg = Math.min(batch.availableKg, remaining);
-    selected.push({ batch, takeKg });
+    selectedBatches.push({ batch, takeKg });
+    allocations.push({
+      supplierId: batch.supplierId,
+      supplierName: batch.processorName,
+      batchId: batch.id,
+      batchCode: batch.code,
+      allocatedKg: takeKg,
+      unitPriceUsd: batch.unitPriceUsd,
+      approvedAt: null,
+      rejectedAt: null,
+    });
     remaining -= takeKg;
   }
 
-  const allocatedKg = selected.reduce((s, x) => s + x.takeKg, 0);
+  const allocatedKg = allocations.reduce((s, a) => s + a.allocatedKg, 0);
   steps.push({
     step: 2,
-    tool: 'query_processed_batches',
-    status: selected.length > 0 ? 'DONE' : 'FAILED',
+    tool: 'query_multi_supplier_stock',
+    status: allocations.length > 0 ? 'DONE' : 'FAILED',
     summary:
-      selected.length > 0
-        ? `Matched ${selected.length} batch (${allocatedKg} kg / ${intent.requestedKg} kg requested)`
-        : `No ready ${intent.variety} batch found with cupping >= ${intent.minCupping}`,
+      allocations.length > 0
+        ? `Allocated ${allocatedKg} kg across ${allocations.length} supplier batch(es) from ${scopeSupplierIds.length} partnered supplier(s)`
+        : `No ready ${intent.variety} batch (>= ${intent.minCupping}) among selected approved suppliers`,
     durationMs: t(),
-    outputPreview: selected.map((s) => `${s.batch.code}:${s.takeKg}kg`).join(', ') || '[]',
+    outputPreview: allocations.map((a) => `${a.supplierName}:${a.batchCode}(${a.allocatedKg}kg)`).join(', ') || '[]',
   });
 
   const fx = await fetchUsdIdrRate();
 
-  if (selected.length === 0) {
+  if (allocations.length === 0) {
     const failedRun: AgentRun = {
       id: `run-${Date.now()}`,
+      exporterId: exporter.id,
       goal,
+      selectedSupplierIds: scopeSupplierIds,
       parsedIntent: intent,
-      summary: 'No matching ready batch found. Ask processor to create a batch or lower cupping target.',
+      summary: 'Tidak ada batch cocok dari supplier terpilih. Setujui kemitraan supplier baru atau sesuaikan target.',
       status: 'FAILED',
       poId: null,
       steps,
@@ -197,8 +236,8 @@ export async function runProcurementAgent(
     return { run: failedRun, stagedOrder: null, fx };
   }
 
-  // Step 3: Verify linked farmer GPS coordinates & EUDR readiness
-  const linkedLotIds = new Set(selected.flatMap((s) => s.batch.links.map((l) => l.harvestLotId)));
+  // Step 3: Verify multi-farmer GPS coordinates & EUDR compliance across all allocated batches
+  const linkedLotIds = new Set(selectedBatches.flatMap((s) => s.batch.links.map((l) => l.harvestLotId)));
   const linkedLots = db.harvestLots.filter((h) => linkedLotIds.has(h.id));
   const eudrOk =
     linkedLots.length > 0 &&
@@ -208,15 +247,15 @@ export async function runProcurementAgent(
     step: 3,
     tool: 'verify_farm_traceability',
     status: 'DONE',
-    summary: `Checked ${linkedLots.length} linked farmer lot(s): EUDR ${eudrOk ? 'verified' : 'incomplete'}`,
+    summary: `Verified ${linkedLots.length} linked farmer lot(s) across ${allocations.length} supplier(s): EUDR ${eudrOk ? 'PASS' : 'INCOMPLETE'}`,
     durationMs: t(),
-    outputPreview: linkedLots.map((h) => `${h.code}(${h.latitude.toFixed(3)},${h.longitude.toFixed(3)})`).join('; '),
+    outputPreview: linkedLots.map((h) => `${h.code}(${h.farmerName})`).join('; '),
   });
 
-  // Step 4: Live FX + Incoterms pricing
+  // Step 4: Live FX & weighted multi-supplier pricing
   const rule = COMPLIANCE_RULES[intent.destinationCountry];
   const weightedBaseUsd =
-    selected.reduce((s, x) => s + x.batch.unitPriceUsd * x.takeKg, 0) / allocatedKg;
+    allocations.reduce((s, a) => s + a.unitPriceUsd * a.allocatedKg, 0) / allocatedKg;
   const unitPriceUsd = Number(
     (weightedBaseUsd + (intent.incoterms === 'CIF' ? rule.freightUsdPerKg : 0)).toFixed(2)
   );
@@ -227,7 +266,7 @@ export async function runProcurementAgent(
     step: 4,
     tool: 'fetch_fx_and_cost',
     status: 'DONE',
-    summary: `USD/IDR ${fx.rate.toLocaleString('id-ID')} (${fx.mode}) -> ${intent.incoterms} USD ${unitPriceUsd}/kg (Total USD ${totalUsd.toLocaleString('en-US')})`,
+    summary: `USD/IDR ${fx.rate.toLocaleString('id-ID')} (${fx.mode}) -> weighted ${intent.incoterms} USD ${unitPriceUsd}/kg (Total USD ${totalUsd.toLocaleString('en-US')})`,
     durationMs: t(),
     outputPreview: `source=${fx.source}, totalIdr=${totalIdr}`,
   });
@@ -245,21 +284,21 @@ export async function runProcurementAgent(
     outputPreview: rule.docs.join(', '),
   });
 
-  // Step 6: Stage Purchase Order and pause at Human-in-the-Loop Gate 1
-  const poCount = db.purchaseOrders.length + 1;
-  const poNumber = `PO-NUSA-${new Date().getFullYear()}-${String(poCount).padStart(3, '0')}`;
+  // Step 6: Stage Multi-Supplier PO & pause at Human-in-the-Loop Gate 1
+  const poNumber = `PO-NUSA-${new Date().getFullYear()}-${String(db.purchaseOrders.length + 1).padStart(3, '0')}`;
   const poId = `po-${Date.now()}`;
   const stagedOrder: PurchaseOrder = {
     id: poId,
     poNumber,
-    exporterName: 'NusaExport Trading PT',
+    exporterId: exporter.id,
+    exporterName: exporter.organization,
     buyerName: intent.buyerName,
     destinationCountry: intent.destinationCountry,
     incoterms: intent.incoterms,
     variety: intent.variety,
     requestedKg: intent.requestedKg,
     allocatedKg,
-    batchIds: selected.map((s) => s.batch.id),
+    allocations,
     unitPriceUsd,
     fxRateIdr: fx.rate,
     totalUsd,
@@ -269,33 +308,32 @@ export async function runProcurementAgent(
     requiredDocs: rule.docs,
     status: 'AWAITING_EXPORTER',
     exporterApprovedAt: null,
-    processorApprovedAt: null,
+    allSuppliersApprovedAt: null,
     exportedAt: null,
     sha256Hash: null,
     webhookStatus: 'PENDING',
-    note:
-      allocatedKg < intent.requestedKg
-        ? `Stok tersedia ${allocatedKg} kg dari target ${intent.requestedKg} kg.`
-        : `Alokasi penuh terpenuhi dari ${selected.length} batch siap ekspor.`,
+    note: `Alokasi ${allocatedKg.toLocaleString('id-ID')} kg dari ${allocations.length} supplier. Menunggu persetujuan Pengekspor (Gate 1).`,
     createdAt: new Date().toISOString(),
   };
 
   steps.push({
     step: 6,
-    tool: 'stage_purchase_order',
+    tool: 'stage_multi_supplier_po',
     status: 'WAITING_APPROVAL',
-    summary: `Staged ${poNumber}. Paused at Gate 1 (Exporter approval required before locking stock).`,
+    summary: `Staged ${poNumber} (${allocations.length} supplier). Paused at Gate 1 before notifying suppliers.`,
     durationMs: t(),
-    outputPreview: `poId=${poId}, status=AWAITING_EXPORTER`,
+    outputPreview: `poId=${poId}, suppliers=${allocations.map((a) => a.supplierId).join(',')}`,
   });
 
   db.purchaseOrders.unshift(stagedOrder);
 
   const run: AgentRun = {
     id: `run-${Date.now()}`,
+    exporterId: exporter.id,
     goal,
+    selectedSupplierIds: scopeSupplierIds,
     parsedIntent: intent,
-    summary: `Prepared ${poNumber} for ${allocatedKg.toLocaleString('id-ID')} kg ${intent.variety} (${intent.incoterms} ${intent.destinationCountry}). Waiting for human approval.`,
+    summary: `Prepared ${poNumber} across ${allocations.length} supplier(s) (${allocatedKg.toLocaleString('id-ID')} kg ${intent.variety}). Waiting at Gate 1.`,
     status: 'WAITING_APPROVAL',
     poId,
     steps,

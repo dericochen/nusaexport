@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSessionUserId } from '@/lib/auth';
 import { buildExportPackPdfBase64 } from '@/lib/pdf';
 import { getDatabase, saveDatabase } from '@/lib/store';
 
@@ -6,6 +7,9 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Silakan login terlebih dahulu' }, { status: 401 });
+
   const { id } = await context.params;
   const db = await getDatabase();
   const po = db.purchaseOrders.find((o) => o.id === id);
@@ -13,12 +17,13 @@ export async function GET(
 
   if (!['APPROVED_READY', 'EXPORTED'].includes(po.status)) {
     return NextResponse.json(
-      { error: 'Export pack hanya bisa diunduh setelah Gate 1 & Gate 2 disetujui' },
+      { error: 'Export pack hanya bisa diunduh setelah Gate 1 dan seluruh Gate 2 Supplier disetujui' },
       { status: 409 }
     );
   }
 
-  const batches = db.processedBatches.filter((b) => po.batchIds.includes(b.id));
+  const batchIds = po.allocations.map((a) => a.batchId);
+  const batches = db.processedBatches.filter((b) => batchIds.includes(b.id));
   const lotIds = new Set(batches.flatMap((b) => b.links.map((l) => l.harvestLotId)));
   const lots = db.harvestLots.filter((l) => lotIds.has(l.id));
 
