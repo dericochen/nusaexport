@@ -53,7 +53,16 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
     processMethod: 'Washed' as ProcessMethod,
     cuppingScore: '85.8',
     unitPriceUsd: '8.75',
+    minOrderKg: '25',
+    tier1MinKg: '100',
+    tier1Pct: '6',
+    tier2MinKg: '500',
+    tier2Pct: '12',
   });
+
+  const activeShipments = myOrders.filter((po) =>
+    ['APPROVED_READY', 'EXPORTED'].includes(po.status)
+  );
 
   const [applyExporterId, setApplyExporterId] = useState(exporters[0]?.id || '');
   const [exporterPitch, setExporterPitch] = useState(
@@ -105,6 +114,11 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
           processMethod: batchForm.processMethod,
           cuppingScore: Number(batchForm.cuppingScore),
           unitPriceUsd: Number(batchForm.unitPriceUsd),
+          minOrderKg: Number(batchForm.minOrderKg),
+          tier1MinKg: Number(batchForm.tier1MinKg),
+          tier1Pct: Number(batchForm.tier1Pct),
+          tier2MinKg: Number(batchForm.tier2MinKg),
+          tier2Pct: Number(batchForm.tier2Pct),
           lotIds: selectedLotIds,
         }),
       });
@@ -124,6 +138,19 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal memproses Gate 2');
+      onFeedback('ok', data.order.note);
+    });
+  }
+
+  async function handleAdvanceShipment(orderId: string) {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'advance_shipment' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui status pengiriman');
       onFeedback('ok', data.order.note);
     });
   }
@@ -398,6 +425,48 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
         </section>
 
         <section className="rounded-xl border border-border bg-surface p-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-ink">Pengiriman & Escrow Aktif</h2>
+            <span className="font-mono text-xs text-ink-muted">{activeShipments.length} PO</span>
+          </div>
+          {activeShipments.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-4 text-center text-xs text-ink-secondary">
+              Belum ada pengiriman aktif. Setelah Gate 2 selesai, perbarui progres kargo di sini.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {activeShipments.map((po) => (
+                <div key={po.id} className="rounded-lg border border-border bg-canvas p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={po.escrowStatus || 'UNPAID'} />
+                      <StatusBadge status={po.shipmentStage || 'PREPARING'} />
+                    </div>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} · {formatUsd(po.totalUsd)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink-muted">{po.note}</p>
+                  {po.shipmentStage !== 'DELIVERED' && (
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleAdvanceShipment(po.id)}
+                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                      >
+                        Lanjut tahap pengiriman →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-border bg-surface p-6">
           <h2 className="text-base font-semibold text-ink">Batch siap ekspor milik Anda</h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -501,6 +570,41 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   value={batchForm.unitPriceUsd}
                   onChange={(e) => setBatchForm({ ...batchForm, unitPriceUsd: e.target.value })}
                   className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 rounded-lg border border-border bg-canvas p-3">
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">MOQ (kg)</label>
+                <input
+                  type="number"
+                  min={10}
+                  value={batchForm.minOrderKg}
+                  onChange={(e) => setBatchForm({ ...batchForm, minOrderKg: e.target.value })}
+                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Grosir 1 (%) ≥{batchForm.tier1MinKg}kg</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={batchForm.tier1Pct}
+                  onChange={(e) => setBatchForm({ ...batchForm, tier1Pct: e.target.value })}
+                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Grosir 2 (%) ≥{batchForm.tier2MinKg}kg</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={35}
+                  value={batchForm.tier2Pct}
+                  onChange={(e) => setBatchForm({ ...batchForm, tier2Pct: e.target.value })}
+                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
                 />
               </div>
             </div>

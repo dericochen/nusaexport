@@ -2,14 +2,17 @@ import { NextResponse } from 'next/server';
 import { fetchUsdIdrRate } from '@/lib/agent';
 import { getSessionUserId, toPublicUser } from '@/lib/auth';
 import { getDatabase, getStorageMode } from '@/lib/store';
-import type { PublicUser } from '@/lib/types';
+import type { HarvestLot, PublicUser } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 function sanitizeDirectoryUser(u: PublicUser, viewerId: string | null, isAdmin: boolean): PublicUser {
   if (isAdmin || u.id === viewerId) return u;
-  // Hide personal emails of other accounts from non-admin clients
   return { ...u, email: '' };
+}
+
+function redactFarmGatePrice(lot: HarvestLot): HarvestLot {
+  return { ...lot, farmGateIdrPerKg: 0 };
 }
 
 export async function GET() {
@@ -29,7 +32,6 @@ export async function GET() {
     .map(toPublicUser)
     .map((u) => sanitizeDirectoryUser(u, currentUser?.id || null, isAdmin));
 
-  // Strict server-side data isolation by authenticated user & role
   if (!currentUser) {
     const publicBatchLotIds = new Set(
       db.processedBatches
@@ -40,7 +42,9 @@ export async function GET() {
       currentUser: null,
       users: users.filter((u) => u.role === 'supplier' || u.role === 'exporter'),
       partnerships: [],
-      harvestLots: db.harvestLots.filter((h) => publicBatchLotIds.has(h.id)),
+      harvestLots: db.harvestLots
+        .filter((h) => publicBatchLotIds.has(h.id))
+        .map(redactFarmGatePrice),
       processedBatches: db.processedBatches.filter((b) => b.status === 'READY'),
       purchaseOrders: [],
       agentRuns: [],
@@ -75,11 +79,41 @@ export async function GET() {
 
   const agentRuns = db.agentRuns.filter((r) => r.exporterId === currentUser.id);
 
+  // Strict harvest lot visibility by role
+  let harvestLots: HarvestLot[] = [];
+  if (currentUser.role === 'farmer') {
+    harvestLots = db.harvestLots.filter((l) => l.farmerId === currentUser.id);
+  } else if (currentUser.role === 'supplier') {
+    const approvedFarmerIds = new Set(
+      partnerships
+        .filter((p) => p.type === 'FARMER_TO_SUPPLIER' && p.status === 'APPROVED')
+        .map((p) => p.applicantId)
+    );
+    const myBatchLotIds = new Set(
+      db.processedBatches
+        .filter((b) => b.supplierId === currentUser.id)
+        .flatMap((b) => b.links.map((l) => l.harvestLotId))
+    );
+    harvestLots = db.harvestLots.filter(
+      (l) => approvedFarmerIds.has(l.farmerId) || myBatchLotIds.has(l.id)
+    );
+  } else {
+    // Exporters & global buyers see traceability coordinates/codes without private farm-gate prices
+    const visibleLotIds = new Set(
+      db.processedBatches
+        .filter((b) => b.status === 'READY' || purchaseOrders.some((po) => po.allocations.some((a) => a.batchId === b.id)))
+        .flatMap((b) => b.links.map((l) => l.harvestLotId))
+    );
+    harvestLots = db.harvestLots
+      .filter((l) => visibleLotIds.has(l.id))
+      .map(redactFarmGatePrice);
+  }
+
   return NextResponse.json({
     currentUser,
     users,
     partnerships,
-    harvestLots: db.harvestLots,
+    harvestLots,
     processedBatches: db.processedBatches,
     purchaseOrders,
     agentRuns,

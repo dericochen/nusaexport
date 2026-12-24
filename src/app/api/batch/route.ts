@@ -19,7 +19,11 @@ export async function POST(req: Request) {
   const processMethod = String(body.processMethod || 'Washed') as ProcessMethod;
   const cuppingScore = Number(body.cuppingScore);
   const unitPriceUsd = Number(body.unitPriceUsd);
-  const minOrderKg = Math.max(10, Number(body.minOrderKg) || 25);
+  const minOrderKg = Math.max(10, Math.min(5000, Number(body.minOrderKg) || 25));
+  const tier1MinKg = Math.max(minOrderKg, Number(body.tier1MinKg) || 100);
+  const tier1Pct = Math.max(0, Math.min(30, Number(body.tier1Pct) || 6));
+  const tier2MinKg = Math.max(tier1MinKg + 1, Number(body.tier2MinKg) || 500);
+  const tier2Pct = Math.max(tier1Pct, Math.min(35, Number(body.tier2Pct) || 12));
   const lotIds = Array.isArray(body.lotIds) ? body.lotIds.map(String) : [];
 
   if (!VALID_METHODS.includes(processMethod)) {
@@ -84,8 +88,8 @@ export async function POST(req: Request) {
     cuppingScore,
     unitPriceUsd,
     wholesaleTiers: [
-      { minKg: 100, discountPct: 6 },
-      { minKg: 500, discountPct: 12 },
+      { minKg: tier1MinKg, discountPct: tier1Pct },
+      { minKg: tier2MinKg, discountPct: tier2Pct },
     ],
     featured: false,
     verifiedListing: supplier.verified,

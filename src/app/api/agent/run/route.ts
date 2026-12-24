@@ -28,6 +28,12 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  if (goal.length > 400) {
+    return NextResponse.json(
+      { error: 'Instruksi maksimal 400 karakter agar pemrosesan agen tetap efisien.' },
+      { status: 400 }
+    );
+  }
 
   const result = await runProcurementAgent(db, exporter, goal, selectedSupplierIds);
   await saveDatabase(db);

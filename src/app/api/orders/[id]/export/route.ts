@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { buildExportPackPdfBase64 } from '@/lib/pdf';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getDatabase } from '@/lib/store';
 
 export async function GET(
   _req: Request,
@@ -12,8 +12,17 @@ export async function GET(
 
   const { id } = await context.params;
   const db = await getDatabase();
+  const user = db.users.find((u) => u.id === userId);
   const po = db.purchaseOrders.find((o) => o.id === id);
-  if (!po) return NextResponse.json({ error: 'Purchase order tidak ditemukan' }, { status: 404 });
+  if (!user || !po) return NextResponse.json({ error: 'Purchase order tidak ditemukan' }, { status: 404 });
+
+  // Strict authorization: only order owner, allocated supplier, or admin may download
+  const isOwner = po.exporterId === user.id;
+  const isAllocatedSupplier = po.allocations.some((a) => a.supplierId === user.id);
+  const isAdmin = user.role === 'admin';
+  if (!isOwner && !isAllocatedSupplier && !isAdmin) {
+    return NextResponse.json({ error: 'Anda tidak berwenang mengunduh dokumen PO ini' }, { status: 403 });
+  }
 
   if (!['APPROVED_READY', 'EXPORTED'].includes(po.status)) {
     return NextResponse.json(
@@ -27,13 +36,7 @@ export async function GET(
   const lotIds = new Set(batches.flatMap((b) => b.links.map((l) => l.harvestLotId)));
   const lots = db.harvestLots.filter((l) => lotIds.has(l.id));
 
-  if (po.status === 'APPROVED_READY') {
-    po.status = 'EXPORTED';
-    po.exportedAt = new Date().toISOString();
-    for (const b of batches) b.status = 'EXPORTED';
-    await saveDatabase(db);
-  }
-
+  // Read-only PDF generation: avoids mutating PO/batch status on HTTP GET
   const base64 = buildExportPackPdfBase64(po, batches, lots);
   const buffer = Buffer.from(base64, 'base64');
 
@@ -42,6 +45,7 @@ export async function GET(
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${po.poNumber}-export-pack.pdf"`,
+      'Cache-Control': 'no-store',
     },
   });
 }

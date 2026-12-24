@@ -7,18 +7,27 @@ import {
   runMarketplaceCheckoutAgent,
   runProcurementAgent,
 } from '../src/lib/agent.ts';
-import { signSessionToken, verifyPassword, verifySessionToken } from '../src/lib/auth.ts';
+import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from '../src/lib/auth.ts';
 
 const db = createSeedData();
 
-// 1. Admin account verification
+// 1. Admin account verification + per-user random salt + token expiration
 const admin = db.users.find((u) => u.username === 'adminkopi123');
 assert.ok(admin, 'Admin adminkopi123 must exist');
 assert.equal(admin.role, 'admin');
 assert.equal(verifyPassword(ADMIN_INITIAL_PASSWORD, admin.passwordHash), true);
 assert.equal(verifyPassword('wrongpass', admin.passwordHash), false);
+
+const h1 = hashPassword('same-secret-pass');
+const h2 = hashPassword('same-secret-pass');
+assert.notEqual(h1, h2, 'Random per-user salt must produce distinct hashes');
+assert.equal(verifyPassword('same-secret-pass', h1), true);
+assert.equal(verifyPassword('same-secret-pass', h2), true);
+
 const tok = signSessionToken(admin.id);
 assert.equal(verifySessionToken(tok), admin.id);
+const expiredTok = signSessionToken(admin.id, -1000);
+assert.equal(verifySessionToken(expiredTok), null, 'Expired session token must be rejected');
 
 // 2. Wholesale tier pricing check
 const gayoBatch = db.processedBatches.find((b) => b.id === 'pb-01')!;
