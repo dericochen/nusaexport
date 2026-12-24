@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Layers } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,7 +23,7 @@ export default function LoginPage() {
         body: JSON.stringify({ identifier, password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Email atau password tidak sesuai');
+      if (!res.ok) throw new Error(data.error || 'Username/email atau password tidak sesuai');
       router.push('/dashboard');
       router.refresh();
     } catch (err) {
@@ -34,24 +34,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas px-6 py-8">
-      <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-            <Layers className="h-4 w-4" strokeWidth={1.75} />
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="border-b border-[#332218] bg-roast text-[#f7efe4]">
+        <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
+              <Coffee className="h-4 w-4" strokeWidth={2} />
+            </div>
+            <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
+          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/marketplace" className="text-xs text-crema hover:text-white">
+              Katalog Marketplace
+            </Link>
+            <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#cbb8a4] hover:text-white">
+              <ArrowLeft className="h-3.5 w-3.5" /> Beranda
+            </Link>
           </div>
-          <span className="text-base font-semibold tracking-tight text-ink">NusaExport</span>
-        </Link>
-        <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-ink">
-          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke beranda
-        </Link>
-      </div>
+        </div>
+      </header>
 
-      <div className="mx-auto my-auto w-full max-w-[420px] py-12">
-        <div className="rounded-2xl border border-border bg-surface p-7">
-          <h1 className="text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
+      <div className="mx-auto my-auto w-full max-w-[430px] px-6 py-12">
+        <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+          <p className="font-mono text-xs text-caramel">Akses ruang kerja</p>
+          <h1 className="mt-1 text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
           <p className="mt-1.5 text-xs text-ink-secondary">
-            Gunakan akun Petani, Supplier Pengelola, atau Pengekspor yang sudah terdaftar.
+            Gunakan akun Pembeli Global, Petani, Supplier Pengelola, Pengekspor, atau Admin.
           </p>
 
           {error && (
@@ -68,8 +76,8 @@ export default function LoginPage() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="username atau nama@perusahaan.id"
-                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm focus:border-accent focus:outline-none"
+                placeholder="username atau nama@perusahaan.com"
+                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
               />
             </div>
             <div>
@@ -80,7 +88,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukkan password"
-                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm focus:border-accent focus:outline-none"
+                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
               />
             </div>
             <button

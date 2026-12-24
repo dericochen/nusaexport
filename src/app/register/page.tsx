@@ -3,14 +3,71 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Layers } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 import type { Role } from '@/lib/types';
+
+type RegisterRole = Exclude<Role, 'admin'>;
+
+const ROLE_FIELDS: Record<
+  RegisterRole,
+  {
+    subtitle: string;
+    orgLabel: string;
+    orgPlaceholder: string;
+    orgRequired: boolean;
+    regionLabel: string;
+    regionPlaceholder: string;
+    bioLabel: string;
+    bioPlaceholder: string;
+  }
+> = {
+  buyer: {
+    subtitle: 'Belanja kopi Indonesia langsung (eceran maupun borongan) dengan pengiriman & tarif diatur agen.',
+    orgLabel: 'Nama perusahaan / roastery (opsional)',
+    orgPlaceholder: 'Contoh: Nordic Bean Roastery GmbH (kosongkan jika perorangan)',
+    orgRequired: false,
+    regionLabel: 'Negara & kota tujuan',
+    regionPlaceholder: 'Contoh: Hamburg, Germany atau Singapore',
+    bioLabel: 'Deskripsi kebutuhan pembelian (opsional)',
+    bioPlaceholder: 'Contoh: Mencari Arabika single origin rutin 500 kg/bulan',
+  },
+  farmer: {
+    subtitle: 'Catat lot panen beserta koordinat kebun GPS/EUDR dan ajukan diri ke supplier pilihan.',
+    orgLabel: 'Nama kebun / kelompok tani',
+    orgPlaceholder: 'Contoh: Kebun Gayo Lestari (3 Ha)',
+    orgRequired: true,
+    regionLabel: 'Wilayah kebun',
+    regionPlaceholder: 'Contoh: Aceh Tengah, Gayo',
+    bioLabel: 'Deskripsi kebun & varietas (opsional)',
+    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl',
+  },
+  supplier: {
+    subtitle: 'Pilih beberapa petani mitra, olah batch green bean, dan jual di katalog global maupun ke pengekspor.',
+    orgLabel: 'Nama usaha / mill / koperasi',
+    orgPlaceholder: 'Contoh: Gayo Highland Mill',
+    orgRequired: true,
+    regionLabel: 'Wilayah operasional usaha',
+    regionPlaceholder: 'Contoh: Aceh Tengah, Sumatra',
+    bioLabel: 'Deskripsi usaha & kapasitas olah',
+    bioPlaceholder: 'Contoh: Prosesor Washed & Honey kapasitas 20 ton/bulan, tersertifikasi Q-Grader',
+  },
+  exporter: {
+    subtitle: 'Pilih beberapa supplier, jalankan agen pengadaan lintas mill, dan terbitkan Export Pack PDF.',
+    orgLabel: 'Nama perusahaan ekspor / trading',
+    orgPlaceholder: 'Contoh: PT Nusantara Kopi Ekspor',
+    orgRequired: true,
+    regionLabel: 'Kota / pelabuhan basis',
+    regionPlaceholder: 'Contoh: Jakarta Pusat / Surabaya',
+    bioLabel: 'Deskripsi usaha & negara tujuan ekspor',
+    bioPlaceholder: 'Contoh: Eksportir kopi spesialti tujuan Uni Eropa, Jepang, dan Amerika Serikat',
+  },
+};
 
 function RegisterFormInner() {
   const router = useRouter();
   const params = useSearchParams();
   const initialRole = params.get('role');
-  const defaultRole: Role =
+  const defaultRole: RegisterRole =
     initialRole === 'farmer' ||
     initialRole === 'supplier' ||
     initialRole === 'exporter' ||
@@ -29,6 +86,8 @@ function RegisterFormInner() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const meta = ROLE_FIELDS[form.role];
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,11 +111,10 @@ function RegisterFormInner() {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7">
-      <h1 className="text-xl font-semibold text-ink">Daftar akun NusaExport</h1>
-      <p className="mt-1.5 text-xs text-ink-secondary">
-        Pilih peran usaha Anda di rantai pasok kopi untuk mulai terhubung dan bertransaksi.
-      </p>
+    <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+      <p className="font-mono text-xs text-caramel">Pendaftaran akun baru</p>
+      <h1 className="mt-1 text-xl font-semibold text-ink">Daftar ke NusaExport</h1>
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{meta.subtitle}</p>
 
       {error && (
         <div className="mt-4 rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-2 text-xs text-[#8a2f22]">
@@ -66,14 +124,14 @@ function RegisterFormInner() {
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
         <div>
-          <label className="mb-1 block text-xs text-ink-secondary">Peran di rantai pasok</label>
+          <label className="mb-1 block text-xs font-medium text-ink-secondary">Pilih peran akun</label>
           <select
             value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value as Exclude<Role, 'admin'> })}
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+            onChange={(e) => setForm({ ...form, role: e.target.value as RegisterRole })}
+            className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
           >
-            <option value="buyer">Pembeli Global / Importir (Beli langsung & borongan)</option>
-            <option value="farmer">Petani (Pemilik kebun & lot panen)</option>
+            <option value="buyer">Pembeli Global / Importir (Beli eceran & borongan)</option>
+            <option value="farmer">Petani Kopi (Pemilik kebun & lot panen)</option>
             <option value="supplier">Supplier / Pengelola (Mill & koperasi)</option>
             <option value="exporter">Pengekspor (Perusahaan ekspor & trading)</option>
           </select>
@@ -87,27 +145,27 @@ function RegisterFormInner() {
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="Contoh: Rahmat Hidayat"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">Nama kebun / usaha</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{meta.orgLabel}</label>
             <input
-              required
+              required={meta.orgRequired}
               value={form.organization}
               onChange={(e) => setForm({ ...form, organization: e.target.value })}
-              placeholder="Contoh: Kebun Gayo Lestari"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+              placeholder={meta.orgPlaceholder}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">Wilayah</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{meta.regionLabel}</label>
             <input
               required
               value={form.region}
               onChange={(e) => setForm({ ...form, region: e.target.value })}
-              placeholder="Contoh: Aceh Tengah, Gayo"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+              placeholder={meta.regionPlaceholder}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
@@ -117,8 +175,8 @@ function RegisterFormInner() {
               required
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="nama@usaha.id"
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+              placeholder="nama@perusahaan.com"
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
         </div>
@@ -132,18 +190,18 @@ function RegisterFormInner() {
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             placeholder="Minimal 6 karakter"
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-ink-secondary">Profil singkat usaha (opsional)</label>
+          <label className="mb-1 block text-xs text-ink-secondary">{meta.bioLabel}</label>
           <textarea
             rows={2}
             value={form.bio}
             onChange={(e) => setForm({ ...form, bio: e.target.value })}
-            placeholder="Kapasitas panen, metode proses, atau negara tujuan ekspor"
-            className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-accent focus:outline-none"
+            placeholder={meta.bioPlaceholder}
+            className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
 
@@ -169,20 +227,27 @@ function RegisterFormInner() {
 
 export default function RegisterPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-canvas px-6 py-8">
-      <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-            <Layers className="h-4 w-4" strokeWidth={1.75} />
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="border-b border-[#332218] bg-roast text-[#f7efe4]">
+        <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
+              <Coffee className="h-4 w-4" strokeWidth={2} />
+            </div>
+            <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
+          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/marketplace" className="text-xs text-crema hover:text-white">
+              Katalog Marketplace
+            </Link>
+            <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#cbb8a4] hover:text-white">
+              <ArrowLeft className="h-3.5 w-3.5" /> Beranda
+            </Link>
           </div>
-          <span className="text-base font-semibold tracking-tight text-ink">NusaExport</span>
-        </Link>
-        <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-ink">
-          <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke beranda
-        </Link>
-      </div>
+        </div>
+      </header>
 
-      <div className="mx-auto my-auto w-full max-w-[520px] py-10">
+      <div className="mx-auto my-auto w-full max-w-[540px] px-6 py-10">
         <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat formulir...</div>}>
           <RegisterFormInner />
         </Suspense>

@@ -11,8 +11,9 @@ export async function POST(req: Request) {
   const rawUsername = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
   const password = String(body.password || '');
   const name = String(body.name || '').trim();
-  const organization = String(body.organization || '').trim();
+  const rawOrg = String(body.organization || '').trim();
   const role = String(body.role || '') as Role;
+  const organization = rawOrg || (role === 'buyer' ? 'Pembeli Perorangan' : '');
   const region = String(body.region || '').trim();
   const bio = String(body.bio || '').trim();
 
@@ -22,8 +23,8 @@ export async function POST(req: Request) {
   if (password.length < 6) {
     return NextResponse.json({ error: 'Password minimal 6 karakter' }, { status: 400 });
   }
-  if (!name || !organization || !region) {
-    return NextResponse.json({ error: 'Nama, nama usaha/kebun, dan wilayah wajib diisi' }, { status: 400 });
+  if (!name || !region || (!organization && role !== 'buyer')) {
+    return NextResponse.json({ error: 'Nama, nama usaha/kebun, dan lokasi wajib diisi' }, { status: 400 });
   }
   if (!REGISTERABLE_ROLES.includes(role)) {
     return NextResponse.json({ error: 'Peran tidak valid' }, { status: 400 });
