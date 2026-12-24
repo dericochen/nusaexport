@@ -1,0 +1,269 @@
+import fs from 'fs';
+import path from 'path';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createSeedData } from './seed';
+import { AgentRun, HarvestLot, NusaDatabase, ProcessedBatch, PurchaseOrder } from './types';
+
+const DB_DIR = path.join(process.cwd(), '.data');
+const DB_FILE = path.join(DB_DIR, 'nusaexport-db.json');
+
+let memoryDb: NusaDatabase | null = null;
+let supabaseClient: SupabaseClient | null | undefined;
+
+export function getStorageMode(): 'supabase' | 'local' {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return url && key ? 'supabase' : 'local';
+}
+
+function getSupabase(): SupabaseClient | null {
+  if (supabaseClient !== undefined) return supabaseClient;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  supabaseClient = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+  return supabaseClient;
+}
+
+function readLocal(): NusaDatabase {
+  if (memoryDb) return memoryDb;
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      memoryDb = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as NusaDatabase;
+      return memoryDb;
+    }
+  } catch {
+    // Re-seed if local cache file is invalid
+  }
+  memoryDb = createSeedData();
+  writeLocal(memoryDb);
+  return memoryDb;
+}
+
+function writeLocal(db: NusaDatabase): void {
+  memoryDb = db;
+  try {
+    if (!fs.existsSync(DB_DIR)) fs.mkdirSync(DB_DIR, { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+  } catch {
+    // Read-only serverless filesystem fallback keeps memoryDb alive for the instance
+  }
+}
+
+export async function getDatabase(): Promise<NusaDatabase> {
+  const sb = getSupabase();
+  if (!sb) return readLocal();
+
+  const [hlRes, pbRes, linkRes, poRes, runRes] = await Promise.all([
+    sb.from('harvest_lots').select('*').order('harvested_at', { ascending: false }),
+    sb.from('processed_batches').select('*').order('created_at', { ascending: false }),
+    sb.from('batch_harvest_links').select('*'),
+    sb.from('purchase_orders').select('*').order('created_at', { ascending: false }),
+    sb.from('agent_runs').select('*').order('created_at', { ascending: false }),
+  ]);
+
+  if (hlRes.error || pbRes.error || poRes.error || runRes.error) {
+    // Fall back safely so demo never crashes if tables aren't migrated yet
+    return readLocal();
+  }
+
+  const linksByBatch = new Map<string, { harvestLotId: string; allocatedKg: number }[]>();
+  for (const row of linkRes.data || []) {
+    const arr = linksByBatch.get(row.batch_id) || [];
+    arr.push({ harvestLotId: row.harvest_lot_id, allocatedKg: Number(row.allocated_kg) });
+    linksByBatch.set(row.batch_id, arr);
+  }
+
+  const harvestLots: HarvestLot[] = (hlRes.data || []).map((r) => ({
+    id: r.id,
+    code: r.code,
+    farmerName: r.farmer_name,
+    cooperative: r.cooperative,
+    region: r.region,
+    variety: r.variety,
+    weightKg: Number(r.weight_kg),
+    moisturePct: Number(r.moisture_pct),
+    farmGateIdrPerKg: Number(r.farm_gate_idr_per_kg),
+    latitude: Number(r.latitude),
+    longitude: Number(r.longitude),
+    eudrVerified: Boolean(r.eudr_verified),
+    status: r.status,
+    harvestedAt: r.harvested_at,
+  }));
+
+  const processedBatches: ProcessedBatch[] = (pbRes.data || []).map((r) => ({
+    id: r.id,
+    code: r.code,
+    processorName: r.processor_name,
+    region: r.region,
+    variety: r.variety,
+    processMethod: r.process_method,
+    readyKg: Number(r.ready_kg),
+    availableKg: Number(r.available_kg),
+    moisturePct: Number(r.moisture_pct),
+    cuppingScore: Number(r.cupping_score),
+    unitPriceUsd: Number(r.unit_price_usd),
+    status: r.status,
+    links: linksByBatch.get(r.id) || [],
+    createdAt: r.created_at,
+  }));
+
+  const purchaseOrders: PurchaseOrder[] = (poRes.data || []).map((r) => ({
+    id: r.id,
+    poNumber: r.po_number,
+    exporterName: r.exporter_name,
+    buyerName: r.buyer_name,
+    destinationCountry: r.destination_country,
+    incoterms: r.incoterms,
+    variety: r.variety,
+    requestedKg: Number(r.requested_kg),
+    allocatedKg: Number(r.allocated_kg),
+    batchIds: r.batch_ids || [],
+    unitPriceUsd: Number(r.unit_price_usd),
+    fxRateIdr: Number(r.fx_rate_idr),
+    totalUsd: Number(r.total_usd),
+    totalIdr: Number(r.total_idr),
+    complianceStatus: r.compliance_status,
+    hsCode: r.hs_code,
+    requiredDocs: r.required_docs || [],
+    status: r.status,
+    exporterApprovedAt: r.exporter_approved_at,
+    processorApprovedAt: r.processor_approved_at,
+    exportedAt: r.exported_at,
+    sha256Hash: r.sha256_hash,
+    webhookStatus: r.webhook_status,
+    note: r.note || '',
+    createdAt: r.created_at,
+  }));
+
+  const agentRuns: AgentRun[] = (runRes.data || []).map((r) => ({
+    id: r.id,
+    goal: r.goal,
+    parsedIntent: r.parsed_intent,
+    summary: r.summary,
+    status: r.status,
+    poId: r.po_id,
+    steps: r.steps || [],
+    createdAt: r.created_at,
+  }));
+
+  return { harvestLots, processedBatches, purchaseOrders, agentRuns };
+}
+
+export async function saveDatabase(db: NusaDatabase): Promise<void> {
+  writeLocal(db);
+  const sb = getSupabase();
+  if (!sb) return;
+
+  // Upsert all entities to keep Supabase in sync when configured
+  if (db.harvestLots.length > 0) {
+    await sb.from('harvest_lots').upsert(
+      db.harvestLots.map((h) => ({
+        id: h.id,
+        code: h.code,
+        farmer_name: h.farmerName,
+        cooperative: h.cooperative,
+        region: h.region,
+        variety: h.variety,
+        weight_kg: h.weightKg,
+        moisture_pct: h.moisturePct,
+        farm_gate_idr_per_kg: h.farmGateIdrPerKg,
+        latitude: h.latitude,
+        longitude: h.longitude,
+        eudr_verified: h.eudrVerified,
+        status: h.status,
+        harvested_at: h.harvestedAt,
+      }))
+    );
+  }
+
+  if (db.processedBatches.length > 0) {
+    await sb.from('processed_batches').upsert(
+      db.processedBatches.map((b) => ({
+        id: b.id,
+        code: b.code,
+        processor_name: b.processorName,
+        region: b.region,
+        variety: b.variety,
+        process_method: b.processMethod,
+        ready_kg: b.readyKg,
+        available_kg: b.availableKg,
+        moisture_pct: b.moisturePct,
+        cupping_score: b.cuppingScore,
+        unit_price_usd: b.unitPriceUsd,
+        status: b.status,
+        created_at: b.createdAt,
+      }))
+    );
+    const links = db.processedBatches.flatMap((b) =>
+      b.links.map((l) => ({
+        batch_id: b.id,
+        harvest_lot_id: l.harvestLotId,
+        allocated_kg: l.allocatedKg,
+      }))
+    );
+    if (links.length > 0) {
+      await sb.from('batch_harvest_links').upsert(links);
+    }
+  }
+
+  if (db.purchaseOrders.length > 0) {
+    await sb.from('purchase_orders').upsert(
+      db.purchaseOrders.map((p) => ({
+        id: p.id,
+        po_number: p.poNumber,
+        exporter_name: p.exporterName,
+        buyer_name: p.buyerName,
+        destination_country: p.destinationCountry,
+        incoterms: p.incoterms,
+        variety: p.variety,
+        requested_kg: p.requestedKg,
+        allocated_kg: p.allocatedKg,
+        batch_ids: p.batchIds,
+        unit_price_usd: p.unitPriceUsd,
+        fx_rate_idr: p.fxRateIdr,
+        total_usd: p.totalUsd,
+        total_idr: p.totalIdr,
+        compliance_status: p.complianceStatus,
+        hs_code: p.hsCode,
+        required_docs: p.requiredDocs,
+        status: p.status,
+        exporter_approved_at: p.exporterApprovedAt,
+        processor_approved_at: p.processorApprovedAt,
+        exported_at: p.exportedAt,
+        sha256_hash: p.sha256Hash,
+        webhook_status: p.webhookStatus,
+        note: p.note,
+        created_at: p.createdAt,
+      }))
+    );
+  }
+
+  if (db.agentRuns.length > 0) {
+    await sb.from('agent_runs').upsert(
+      db.agentRuns.map((r) => ({
+        id: r.id,
+        goal: r.goal,
+        parsed_intent: r.parsedIntent,
+        summary: r.summary,
+        status: r.status,
+        po_id: r.poId,
+        steps: r.steps,
+        created_at: r.createdAt,
+      }))
+    );
+  }
+}
+
+export async function resetDatabase(): Promise<NusaDatabase> {
+  const seed = createSeedData();
+  const sb = getSupabase();
+  if (sb) {
+    await sb.from('agent_runs').delete().neq('id', '');
+    await sb.from('purchase_orders').delete().neq('id', '');
+    await sb.from('batch_harvest_links').delete().neq('batch_id', '');
+    await sb.from('processed_batches').delete().neq('id', '');
+    await sb.from('harvest_lots').delete().neq('id', '');
+  }
+  await saveDatabase(seed);
+  return seed;
+}
