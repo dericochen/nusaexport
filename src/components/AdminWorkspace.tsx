@@ -67,6 +67,19 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
     });
   }
 
+  async function advanceShipment(orderId: string) {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'advance_shipment' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui pengiriman');
+      onFeedback('ok', data.order.note);
+    });
+  }
+
   return (
     <div className="space-y-6">
       {/* KPI strip */}
@@ -302,6 +315,24 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                   <p className="mt-1.5 text-xs text-ink-secondary">
                     Pembeli: {po.buyerName} · Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} supplier)
                   </p>
+                  {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={po.escrowStatus || 'UNPAID'} />
+                        <StatusBadge status={po.shipmentStage || 'PREPARING'} />
+                      </div>
+                      {po.shipmentStage !== 'DELIVERED' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => advanceShipment(po.id)}
+                          className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                        >
+                          Lanjut tahap pengiriman →
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

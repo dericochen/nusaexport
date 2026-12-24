@@ -224,15 +224,15 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             <div className="animate-fade-rise lg:col-span-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#443022] bg-[#261810] px-3 py-1 text-xs text-crema">
                 <Coffee className="h-3.5 w-3.5 text-caramel" />
-                <span>Ekosistem B2B Kopi Nusantara · Petani hingga Pengekspor</span>
+                <span>Khusus Roastery & Importir Kopi Global · Langsung dari Hulu Indonesia</span>
               </div>
 
               <h1 className="mt-5 text-4xl font-semibold leading-[1.13] tracking-tight text-[#fffaf2] sm:text-[46px]">
-                Dari kebun kopi nusantara menuju kontainer ekspor dunia
+                Beli kopi spesialti Indonesia secara borongan, rute & tarif diatur agen AI
               </h1>
 
               <p className="mt-5 max-w-xl text-base leading-relaxed text-[#cbb8a4]">
-                NusaExport menghubungkan petani kopi, supplier pengelola, dan pengekspor dalam satu jaringan terverifikasi. Petani mengajukan panen, supplier mengkurasi batch lintas kebun, dan pengekspor menjalankan agen pengadaan lintas supplier dengan kendali penuh di tangan manusia.
+                Dibangun khusus untuk roastery dan importir kopi global (25 kg hingga kontainer penuh). Pilih kopi terverifikasi langsung dari jaringan petani & mill Indonesia, biarkan agen menghitung rute pelabuhan, bea masuk FTA/CEPA, dan kepatuhan EUDR — sementara persetujuan akhir tetap di tangan Anda.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">

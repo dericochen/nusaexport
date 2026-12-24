@@ -348,15 +348,95 @@ export function parseGoalIntent(goal: string): ParsedIntent {
     ID: 'Nusantara Domestic Roastery',
   };
 
+  const budgetMatch = lower.match(/(?:budget|anggaran|maks(?:imal)?|max)\s*(?:usd|\$)?\s*(\d+(?:[.,]\d+)?)/);
+  let maxBudgetUsd: number | null = null;
+  if (budgetMatch) {
+    const raw = Number(budgetMatch[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'));
+    if (Number.isFinite(raw) && raw >= 500) maxBudgetUsd = raw;
+  }
+
   return {
     variety,
     requestedKg,
     minCupping,
+    maxBudgetUsd,
     destinationCountry,
     incoterms,
     regionHint,
     buyerName: buyerMap[destinationCountry],
   };
+}
+
+async function decomposeWithGeminiOrFallback(
+  goal: string
+): Promise<{ intent: ParsedIntent; aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback' }> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return { intent: parseGoalIntent(goal), aiEngine: 'deterministic-fallback' };
+  }
+  try {
+    const { GoogleGenAI, Type } = await import('@google/genai');
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `Extract structured coffee export procurement parameters from this instruction: "${goal}"`,
+      config: {
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: 'extract_procurement_intent',
+                description: 'Decompose a coffee export procurement request into structured tool parameters.',
+                parameters: {
+                  type: Type.OBJECT,
+                  properties: {
+                    variety: { type: Type.STRING, enum: ['Arabika', 'Robusta', 'Liberika'] },
+                    requestedKg: { type: Type.NUMBER },
+                    minCupping: { type: Type.NUMBER },
+                    maxBudgetUsd: { type: Type.NUMBER },
+                    destinationCountry: { type: Type.STRING, enum: ['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'] },
+                    incoterms: { type: Type.STRING, enum: ['FOB', 'CIF'] },
+                    regionHint: { type: Type.STRING },
+                  },
+                  required: ['variety', 'requestedKg', 'destinationCountry', 'incoterms'],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const call = response.functionCalls?.[0];
+    if (call && call.name === 'extract_procurement_intent' && call.args) {
+      const a = call.args as Record<string, unknown>;
+      const fallback = parseGoalIntent(goal);
+      const dest = (['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'].includes(String(a.destinationCountry))
+        ? String(a.destinationCountry)
+        : fallback.destinationCountry) as DestinationCountry;
+      return {
+        aiEngine: 'gemini-2.5-flash',
+        intent: {
+          variety: (['Arabika', 'Robusta', 'Liberika'].includes(String(a.variety))
+            ? String(a.variety)
+            : fallback.variety) as CoffeeVariety,
+          requestedKg: Math.max(20, Math.min(50000, Number(a.requestedKg) || fallback.requestedKg)),
+          minCupping: Math.max(70, Math.min(96, Number(a.minCupping) || fallback.minCupping)),
+          maxBudgetUsd:
+            typeof a.maxBudgetUsd === 'number' && a.maxBudgetUsd >= 500
+              ? a.maxBudgetUsd
+              : fallback.maxBudgetUsd,
+          destinationCountry: dest,
+          incoterms: a.incoterms === 'FOB' ? 'FOB' : 'CIF',
+          regionHint: typeof a.regionHint === 'string' && a.regionHint ? a.regionHint.toLowerCase() : fallback.regionHint,
+          buyerName: fallback.buyerName,
+        },
+      };
+    }
+  } catch {
+    // Graceful fallback so demo never fails on API quota or network timeout
+  }
+  return { intent: parseGoalIntent(goal), aiEngine: 'deterministic-fallback' };
 }
 
 let cachedFx: FxRate | null = null;
@@ -463,6 +543,8 @@ export async function runMarketplaceCheckoutAgent(
     hsCode: quote.hsCode,
     requiredDocs: quote.requiredDocs,
     status: 'AWAITING_SUPPLIERS',
+    escrowStatus: 'UNPAID',
+    shipmentStage: 'PENDING',
     exporterApprovedAt: now,
     allSuppliersApprovedAt: null,
     exportedAt: null,
@@ -489,12 +571,14 @@ export async function runMarketplaceCheckoutAgent(
   const run: AgentRun = {
     id: `run-${Date.now()}`,
     exporterId: buyer.id,
+    aiEngine: process.env.GEMINI_API_KEY ? 'gemini-2.5-flash' : 'deterministic-fallback',
     goal: `Checkout Borongan Marketplace: ${allocatedKg} kg via ${quote.shippingMode} ke ${rule.countryName} (${incoterms})`,
     selectedSupplierIds: allocations.map((a) => a.supplierId),
     parsedIntent: {
       variety: selectedBatches[0].batch.variety,
       requestedKg: allocatedKg,
       minCupping: 80,
+      maxBudgetUsd: null,
       destinationCountry,
       incoterms,
       regionHint: null,
@@ -520,12 +604,12 @@ export async function runProcurementAgent(
   const steps: AgentStep[] = [];
   const t = () => Math.floor(75 + Math.random() * 135);
 
-  const intent = parseGoalIntent(goal);
+  const { intent, aiEngine } = await decomposeWithGeminiOrFallback(goal);
   steps.push({
     step: 1,
     tool: 'decompose_goal',
     status: 'DONE',
-    summary: `Target: ${intent.requestedKg} kg ${intent.variety}, cupping >= ${intent.minCupping}, ${intent.incoterms} ${intent.destinationCountry}`,
+    summary: `[${aiEngine}] Target: ${intent.requestedKg} kg ${intent.variety}, cupping >= ${intent.minCupping}${intent.maxBudgetUsd ? `, max budget $${intent.maxBudgetUsd}` : ''}, ${intent.incoterms} ${intent.destinationCountry}`,
     durationMs: t(),
     outputPreview: JSON.stringify(intent),
   });
@@ -603,6 +687,7 @@ export async function runProcurementAgent(
     const failedRun: AgentRun = {
       id: `run-${Date.now()}`,
       exporterId: exporter.id,
+      aiEngine,
       goal,
       selectedSupplierIds: scopeSupplierIds,
       parsedIntent: intent,
@@ -615,6 +700,33 @@ export async function runProcurementAgent(
     db.agentRuns.unshift(failedRun);
     return { run: failedRun, stagedOrder: null, fx };
   }
+
+  // Adaptive re-planning if maxBudgetUsd is specified and initial allocation exceeds budget
+  const rulePreview = COMPLIANCE_RULES[intent.destinationCountry];
+  const initialEstUsd = allocations.reduce(
+    (s, a) => s + (a.unitPriceUsd + (intent.incoterms === 'CIF' ? rulePreview.freightUsdPerKg : 0)) * a.allocatedKg,
+    0
+  );
+  if (intent.maxBudgetUsd && initialEstUsd > intent.maxBudgetUsd) {
+    let budgetLeft = intent.maxBudgetUsd;
+    for (const a of allocations) {
+      const perKg = a.unitPriceUsd + (intent.incoterms === 'CIF' ? rulePreview.freightUsdPerKg : 0);
+      const maxAffordableKg = Math.max(0, Math.floor(budgetLeft / perKg));
+      a.allocatedKg = Math.min(a.allocatedKg, maxAffordableKg);
+      budgetLeft = Math.max(0, budgetLeft - a.allocatedKg * perKg);
+    }
+    const trimmed = allocations.filter((a) => a.allocatedKg > 0);
+    allocations.splice(0, allocations.length, ...trimmed);
+    steps.push({
+      step: steps.length + 1,
+      tool: 'replan_budget_constraint',
+      status: 'DONE',
+      summary: `Adaptive re-plan: menyesuaikan volume menjadi ${allocations.reduce((s, a) => s + a.allocatedKg, 0)} kg agar masuk batas anggaran $${intent.maxBudgetUsd}.`,
+      durationMs: t(),
+      outputPreview: allocations.map((a) => `${a.batchCode}:${a.allocatedKg}kg`).join(', '),
+    });
+  }
+  const finalAllocatedKg = allocations.reduce((s, a) => s + a.allocatedKg, 0);
 
   const linkedLotIds = new Set(selectedBatches.flatMap((s) => s.batch.links.map((l) => l.harvestLotId)));
   const linkedLots = db.harvestLots.filter((h) => linkedLotIds.has(h.id));
@@ -632,12 +744,13 @@ export async function runProcurementAgent(
   });
 
   const rule = COMPLIANCE_RULES[intent.destinationCountry];
+  const effectiveKg = finalAllocatedKg || allocatedKg;
   const weightedBaseUsd =
-    allocations.reduce((s, a) => s + a.unitPriceUsd * a.allocatedKg, 0) / allocatedKg;
+    allocations.reduce((s, a) => s + a.unitPriceUsd * a.allocatedKg, 0) / effectiveKg;
   const unitPriceUsd = Number(
     (weightedBaseUsd + (intent.incoterms === 'CIF' ? rule.freightUsdPerKg : 0)).toFixed(2)
   );
-  const totalUsd = Number((unitPriceUsd * allocatedKg).toFixed(2));
+  const totalUsd = Number((unitPriceUsd * effectiveKg).toFixed(2));
   const totalIdr = Math.round(totalUsd * fx.rate);
 
   steps.push({
@@ -674,7 +787,7 @@ export async function runProcurementAgent(
     incoterms: intent.incoterms,
     variety: intent.variety,
     requestedKg: intent.requestedKg,
-    allocatedKg,
+    allocatedKg: effectiveKg,
     allocations,
     unitPriceUsd,
     fxRateIdr: fx.rate,
@@ -684,6 +797,8 @@ export async function runProcurementAgent(
     hsCode: rule.hsCode,
     requiredDocs: rule.docs,
     status: 'AWAITING_EXPORTER',
+    escrowStatus: 'UNPAID',
+    shipmentStage: 'PENDING',
     exporterApprovedAt: null,
     allSuppliersApprovedAt: null,
     exportedAt: null,
@@ -707,10 +822,11 @@ export async function runProcurementAgent(
   const run: AgentRun = {
     id: `run-${Date.now()}`,
     exporterId: exporter.id,
+    aiEngine,
     goal,
     selectedSupplierIds: scopeSupplierIds,
     parsedIntent: intent,
-    summary: `Prepared ${poNumber} across ${allocations.length} supplier(s) (${allocatedKg.toLocaleString('id-ID')} kg ${intent.variety}). Waiting at Gate 1.`,
+    summary: `Prepared ${poNumber} across ${allocations.length} supplier(s) (${effectiveKg.toLocaleString('id-ID')} kg ${intent.variety}). Waiting at Gate 1.`,
     status: 'WAITING_APPROVAL',
     poId,
     steps,

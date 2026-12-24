@@ -49,19 +49,21 @@ assert.equal(checkout.quote.importDutyPct, 0);
 assert.ok(checkout.quote.freightUsd > 0);
 assert.ok(checkout.quote.exportHandlingUsd > 0);
 
-// 4. B2B Exporter multi-supplier agent check
-const intent = parseGoalIntent('Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman');
+// 4. B2B Exporter multi-supplier agent + adaptive budget re-planning check
+const intent = parseGoalIntent('Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman max budget $10000');
 assert.equal(intent.requestedKg, 2200);
+assert.equal(intent.maxBudgetUsd, 10000);
 const exporter = db.users.find((u) => u.id === 'usr-exp-1')!;
 const { run, stagedOrder } = await runProcurementAgent(
   db,
   exporter,
-  'Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman',
+  'Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman max budget $10000',
   ['usr-sup-1', 'usr-sup-2']
 );
 assert.ok(stagedOrder);
 assert.equal(run.status, 'WAITING_APPROVAL');
-assert.equal(stagedOrder.allocations.length, 2);
+assert.ok(stagedOrder.totalUsd <= 10050, `Expected adaptive re-plan within budget, got ${stagedOrder.totalUsd}`);
+assert.ok(run.steps.some((s) => s.tool === 'replan_budget_constraint'), 'Expected adaptive budget replan step');
 assert.equal(buildOrderDigest(stagedOrder).length, 64);
 
-console.log('PASS: admin auth, wholesale tiers, multi-seller marketplace checkout, and B2B agent checks passed.');
+console.log('PASS: admin auth, wholesale tiers, shipping agent, adaptive budget re-plan, and digest checks passed.');

@@ -270,7 +270,15 @@ export default function NusaExportApp() {
             />
           )}
 
-          {user.role === 'buyer' && <BuyerWorkspace user={user} state={state} />}
+          {user.role === 'buyer' && (
+            <BuyerWorkspace
+              user={user}
+              state={state}
+              busy={busy}
+              onAction={runAction}
+              onFeedback={(type, text) => setFeedback({ type, text })}
+            />
+          )}
 
           {user.role === 'farmer' && (
             <FarmerWorkspace

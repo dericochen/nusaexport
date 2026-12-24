@@ -65,6 +65,13 @@ export function StatusBadge({ status }: { status: string }) {
     COMPLETED: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },
     DONE: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },
     FAILED: { label: 'Gagal', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
+    UNPAID: { label: 'Escrow Belum Didanai', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    ESCROW_FUNDED: { label: 'Escrow Terdanai', cls: 'bg-accent-soft text-accent border-accent/20' },
+    RELEASED: { label: 'Escrow Cair', cls: 'bg-surface-muted text-ink border-border' },
+    PREPARING: { label: 'Persiapan Kargo', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
+    CUSTOMS_CLEARANCE: { label: 'Bea Cukai Ekspor', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    IN_TRANSIT: { label: 'Dalam Pengapalan', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
+    DELIVERED: { label: 'Tiba di Tujuan', cls: 'bg-accent-soft text-accent border-accent/20' },
   };
   const info = map[status] || { label: status, cls: 'bg-surface-muted text-ink-secondary border-border' };
   return (

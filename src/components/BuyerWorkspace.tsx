@@ -2,29 +2,45 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { ArrowRight, CreditCard, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
 interface Props {
   user: PublicUser;
   state: AppState;
+  busy: boolean;
+  onAction: (fn: () => Promise<void>) => Promise<void>;
+  onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
-export default function BuyerWorkspace({ user, state }: Props) {
+export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
+
+  async function handleFundEscrow(orderId: string) {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'fund_escrow' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengonfirmasi escrow');
+      onFeedback('ok', data.order.note);
+    });
+  }
 
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-roast p-6 text-[#f7efe4]">
         <div>
-          <p className="font-mono text-xs text-caramel">Pembeli Global · Borongan & Ekspor Langsung</p>
+          <p className="font-mono text-xs text-caramel">Target Utama · Roastery & Importir Kopi Global</p>
           <h1 className="mt-1 text-xl font-semibold text-[#fffaf2]">
-            Belanja kopi langsung dari supplier & petani Indonesia
+            Belanja kopi langsung & borongan dengan pengiriman diatur Agen AI
           </h1>
           <p className="mt-1 text-xs text-[#cbb8a4]">
-            Pilih beberapa supplier dalam satu keranjang, dapatkan diskon harga borongan otomatis, dan unduh Export Pack PDF setelah supplier mengonfirmasi stok.
+            Gabungkan beberapa mill dalam satu keranjang, verifikasi GPS/EUDR kebun petani, dan pantau status escrow hingga kargo tiba.
           </p>
         </div>
         <Link
@@ -40,7 +56,7 @@ export default function BuyerWorkspace({ user, state }: Props) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-7">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">Pesanan Borongan Anda</h2>
+            <h2 className="text-base font-semibold text-ink">Pesanan Borongan & Status Pengiriman</h2>
             <span className="font-mono text-xs text-ink-muted">{myOrders.length} pesanan</span>
           </div>
 
@@ -59,17 +75,25 @@ export default function BuyerWorkspace({ user, state }: Props) {
               {myOrders.map((po) => (
                 <div key={po.id} className="rounded-lg border border-border bg-canvas p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                       <StatusBadge status={po.status} />
+                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
+                        <>
+                          <StatusBadge status={po.escrowStatus || 'UNPAID'} />
+                          <StatusBadge status={po.shipmentStage || 'PREPARING'} />
+                        </>
+                      )}
                     </div>
                     <span className="font-mono text-sm font-semibold text-ink tabular-nums">
                       {formatUsd(po.totalUsd)}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-ink-secondary">
+                  <p className="mt-1.5 text-xs text-ink-secondary">
                     {formatKg(po.allocatedKg)} · {po.incoterms} {po.destinationCountry} · {formatIdr(po.totalIdr)}
                   </p>
+                  <p className="mt-1 text-xs text-ink-muted">{po.note}</p>
+
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
                     <p className="text-[11px] font-medium text-ink-muted">Konfirmasi stok per Supplier (Gate 2):</p>
                     {po.allocations.map((alloc) => (
@@ -83,19 +107,33 @@ export default function BuyerWorkspace({ user, state }: Props) {
                       </div>
                     ))}
                   </div>
+
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs text-ink-muted">
                       <ShieldCheck className="h-3.5 w-3.5" />
                       HS {po.hsCode} · {po.complianceStatus}
                     </span>
-                    {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
-                      <a
-                        href={`/api/orders/${po.id}/export`}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
-                      >
-                        <Download className="h-3.5 w-3.5" /> Unduh Export Pack PDF
-                      </a>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) &&
+                        (po.escrowStatus || 'UNPAID') === 'UNPAID' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleFundEscrow(po.id)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f7ebdc] px-3 py-1.5 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" /> Danai Escrow (L/C / DP)
+                          </button>
+                        )}
+                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
+                        <a
+                          href={`/api/orders/${po.id}/export`}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Unduh Export Pack PDF
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -104,21 +142,26 @@ export default function BuyerWorkspace({ user, state }: Props) {
         </section>
 
         <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-5">
-          <h2 className="text-base font-semibold text-ink">Jejak Agen Kepatuhan Ekspor</h2>
+          <h2 className="text-base font-semibold text-ink">Jejak Agen Logistik & Kepatuhan</h2>
           {myRuns.length === 0 ? (
             <p className="mt-4 text-xs text-ink-secondary">
-              Saat Anda checkout borongan di Marketplace, agen otomatis memeriksa EUDR, kurs FX, dan dokumen negara tujuan di sini.
+              Saat Anda checkout borongan di Marketplace, agen otomatis menghitung rute, tarif, EUDR, dan dokumen ekspor di sini.
             </p>
           ) : (
-            <ol className="relative mt-4 space-y-3 border-l border-border pl-4">
-              {myRuns[0].steps.map((s) => (
-                <li key={s.step} className="relative">
-                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-surface" />
-                  <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
-                  <p className="mt-0.5 text-xs text-ink-secondary">{s.summary}</p>
-                </li>
-              ))}
-            </ol>
+            <div className="mt-4 space-y-3">
+              <span className="inline-block rounded bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
+                Engine: {myRuns[0].aiEngine || 'deterministic-fallback'}
+              </span>
+              <ol className="relative space-y-3 border-l border-border pl-4">
+                {myRuns[0].steps.map((s) => (
+                  <li key={s.step} className="relative">
+                    <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-surface" />
+                    <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
+                    <p className="mt-0.5 text-xs text-ink-secondary">{s.summary}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
           )}
         </section>
       </div>

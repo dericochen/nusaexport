@@ -64,6 +64,17 @@ export async function POST(
       return NextResponse.json({ order: po });
     }
 
+    // Verify stock availability before committing Gate 2 lock (prevents overselling)
+    for (const alloc of myAllocations) {
+      const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
+      if (!batch || batch.availableKg < alloc.allocatedKg) {
+        return NextResponse.json(
+          { error: `Stok batch ${alloc.batchCode} tidak mencukupi (tersedia ${batch?.availableKg ?? 0} kg)` },
+          { status: 409 }
+        );
+      }
+    }
+
     for (const alloc of myAllocations) {
       if (!alloc.approvedAt) alloc.approvedAt = now;
     }
@@ -72,6 +83,7 @@ export async function POST(
     if (approvedCount === po.allocations.length) {
       po.allSuppliersApprovedAt = now;
       po.status = 'APPROVED_READY';
+      po.shipmentStage = 'PREPARING';
 
       // Lock stock across all allocated batches & linked farmer lots
       for (const alloc of po.allocations) {

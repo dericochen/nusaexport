@@ -136,6 +136,9 @@ export type OrderStatus =
   | 'EXPORTED'
   | 'REJECTED';
 
+export type EscrowStatus = 'UNPAID' | 'ESCROW_FUNDED' | 'RELEASED';
+export type ShipmentStage = 'PENDING' | 'PREPARING' | 'CUSTOMS_CLEARANCE' | 'IN_TRANSIT' | 'DELIVERED';
+
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
@@ -157,6 +160,8 @@ export interface PurchaseOrder {
   hsCode: string;
   requiredDocs: string[];
   status: OrderStatus;
+  escrowStatus: EscrowStatus;
+  shipmentStage: ShipmentStage;
   exporterApprovedAt: string | null;
   allSuppliersApprovedAt: string | null;
   exportedAt: string | null;
@@ -179,6 +184,7 @@ export interface ParsedIntent {
   variety: CoffeeVariety;
   requestedKg: number;
   minCupping: number;
+  maxBudgetUsd: number | null;
   destinationCountry: DestinationCountry;
   incoterms: Incoterms;
   regionHint: string | null;
@@ -188,6 +194,7 @@ export interface ParsedIntent {
 export interface AgentRun {
   id: string;
   exporterId: string;
+  aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback';
   goal: string;
   selectedSupplierIds: string[];
   parsedIntent: ParsedIntent;

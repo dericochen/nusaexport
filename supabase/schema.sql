@@ -109,6 +109,10 @@ create table public.purchase_orders (
   status text not null default 'AWAITING_EXPORTER' check (
     status in ('AWAITING_EXPORTER', 'AWAITING_SUPPLIERS', 'APPROVED_READY', 'EXPORTED', 'REJECTED')
   ),
+  escrow_status text not null default 'UNPAID' check (escrow_status in ('UNPAID', 'ESCROW_FUNDED', 'RELEASED')),
+  shipment_stage text not null default 'PENDING' check (
+    shipment_stage in ('PENDING', 'PREPARING', 'CUSTOMS_CLEARANCE', 'IN_TRANSIT', 'DELIVERED')
+  ),
   exporter_approved_at timestamptz,
   all_suppliers_approved_at timestamptz,
   exported_at timestamptz,
@@ -121,6 +125,7 @@ create table public.purchase_orders (
 create table public.agent_runs (
   id text primary key,
   exporter_id text not null references public.nusa_users(id) on delete cascade,
+  ai_engine text not null default 'deterministic-fallback',
   goal text not null,
   selected_supplier_ids text[] not null default '{}',
   parsed_intent jsonb not null,

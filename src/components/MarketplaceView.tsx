@@ -60,6 +60,7 @@ export default function MarketplaceView() {
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
+  const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
   const [destination, setDestination] = useState<DestinationCountry>('DE');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
   const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
@@ -437,20 +438,29 @@ export default function MarketplaceView() {
                       )}
                     </div>
 
-                    <div className="mt-4 flex items-center gap-2 pt-2">
+                    <div className="mt-4 space-y-2 pt-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => addToCart(batch, batch.minOrderKg)}
+                          className="flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+                        >
+                          {inCartQty > 0 ? `+ Tambah (${inCartQty} kg)` : `+ Beli (${batch.minOrderKg} kg)`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
+                          className="rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                        >
+                          Borong 500 kg
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => addToCart(batch, batch.minOrderKg)}
-                        className="flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+                        onClick={() => setDetailBatch(batch)}
+                        className="w-full rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                       >
-                        {inCartQty > 0 ? `+ Tambah (${inCartQty} kg di keranjang)` : `+ Beli (${batch.minOrderKg} kg)`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
-                        className="rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
-                      >
-                        Borong 500 kg
+                        Lihat detail & jejak kebun petani (EUDR)
                       </button>
                     </div>
                   </div>
@@ -460,6 +470,82 @@ export default function MarketplaceView() {
           </section>
         )}
       </main>
+
+      {/* Product Detail & Farmer Traceability Modal */}
+      {detailBatch && state && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
+            <div className="relative h-52 w-full bg-roast">
+              <img src={detailBatch.imageUrl} alt={detailBatch.code} className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => setDetailBatch(null)}
+                className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg bg-roast/80 text-white hover:bg-roast"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-6">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs text-caramel">{detailBatch.code}</span>
+                <span className="font-mono text-xs text-accent">SCA {detailBatch.cuppingScore} · Kadar air {detailBatch.moisturePct}%</span>
+              </div>
+              <h2 className="mt-1 text-xl font-semibold text-ink">
+                {detailBatch.variety} {detailBatch.region} ({detailBatch.processMethod})
+              </h2>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Dikelola oleh <span className="font-medium text-ink">{detailBatch.processorName}</span> · Stok siap {formatKg(detailBatch.availableKg)}
+              </p>
+
+              <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
+                <p className="text-xs font-semibold text-ink">Jejak Kebun Petani Asal (Traceability & EUDR)</p>
+                <div className="mt-3 space-y-2 border-l-2 border-accent/40 pl-3.5">
+                  {detailBatch.links.map((link) => {
+                    const lot = state.harvestLots.find((h) => h.id === link.harvestLotId);
+                    if (!lot) return null;
+                    return (
+                      <div key={lot.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-medium text-ink">
+                            <span className="font-mono">{lot.code}</span> · {lot.farmerName}
+                          </p>
+                          <p className="text-[11px] text-ink-secondary">{lot.cooperative} · {lot.region}</p>
+                        </div>
+                        <div className="text-right font-mono text-[11px]">
+                          <p className="text-ink-muted">{lot.latitude.toFixed(4)}, {lot.longitude.toFixed(4)}</p>
+                          <p className={lot.eudrVerified ? 'text-accent' : 'text-caramel'}>
+                            {lot.eudrVerified ? 'EUDR Verified' : 'EUDR Pending'}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailBatch(null)}
+                  className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addToCart(detailBatch, detailBatch.minOrderKg);
+                    setDetailBatch(null);
+                  }}
+                  className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+                >
+                  Tambah ke Keranjang Borongan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Slide-over Multi-Seller Wholesale Cart Drawer */}
       {cartOpen && (

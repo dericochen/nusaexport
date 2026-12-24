@@ -185,6 +185,8 @@ export async function getDatabase(): Promise<NusaDatabase> {
     hsCode: r.hs_code,
     requiredDocs: r.required_docs || [],
     status: r.status,
+    escrowStatus: r.escrow_status || 'UNPAID',
+    shipmentStage: r.shipment_stage || 'PENDING',
     exporterApprovedAt: r.exporter_approved_at,
     allSuppliersApprovedAt: r.all_suppliers_approved_at,
     exportedAt: r.exported_at,
@@ -197,6 +199,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
   const agentRuns: AgentRun[] = (runRes.data || []).map((r) => ({
     id: r.id,
     exporterId: r.exporter_id,
+    aiEngine: r.ai_engine || 'deterministic-fallback',
     goal: r.goal,
     selectedSupplierIds: r.selected_supplier_ids || [],
     parsedIntent: r.parsed_intent,
@@ -331,6 +334,8 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         hs_code: p.hsCode,
         required_docs: p.requiredDocs,
         status: p.status,
+        escrow_status: p.escrowStatus || 'UNPAID',
+        shipment_stage: p.shipmentStage || 'PENDING',
         exporter_approved_at: p.exporterApprovedAt,
         all_suppliers_approved_at: p.allSuppliersApprovedAt,
         exported_at: p.exportedAt,
@@ -347,6 +352,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
       db.agentRuns.map((r) => ({
         id: r.id,
         exporter_id: r.exporterId,
+        ai_engine: r.aiEngine || 'deterministic-fallback',
         goal: r.goal,
         selected_supplier_ids: r.selectedSupplierIds,
         parsed_intent: r.parsedIntent,
