@@ -4,6 +4,34 @@ export type CoffeeVariety = 'Arabika' | 'Robusta' | 'Liberika';
 export type ProcessMethod = 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey';
 export type DestinationCountry = 'DE' | 'JP' | 'US' | 'SG' | 'AU' | 'AE' | 'ID';
 export type Incoterms = 'FOB' | 'CIF';
+export type ShippingPriority = 'BALANCED' | 'FASTEST' | 'CHEAPEST';
+
+export interface LogisticsQuote {
+  originPort: string;
+  destinationPort: string;
+  shippingMode: 'Air Freight' | 'Sea LCL' | 'Sea FCL 20ft' | 'Domestic Cargo';
+  carrierLabel: string;
+  etaDays: number;
+  bagCount: number;
+  grossWeightKg: number;
+  subtotalCoffeeUsd: number;
+  freightUsd: number;
+  exportHandlingUsd: number;
+  insuranceUsd: number;
+  importDutyPct: number;
+  importDutyUsd: number;
+  vatPct: number;
+  vatUsd: number;
+  tariffScheme: string;
+  totalPayableUsd: number;
+  totalPayableIdr: number;
+  estimatedLandedUsd: number;
+  fxRateIdr: number;
+  hsCode: string;
+  requiredDocs: string[];
+  eudrCompliant: boolean;
+  steps: AgentStep[];
+}
 
 export interface UserAccount {
   id: string;

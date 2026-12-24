@@ -26,7 +26,7 @@ assert.equal(getEffectiveWholesalePrice(gayoBatch, 50).discountPct, 0);
 assert.equal(getEffectiveWholesalePrice(gayoBatch, 150).discountPct, 6);
 assert.equal(getEffectiveWholesalePrice(gayoBatch, 600).discountPct, 12);
 
-// 3. Shopee-style multi-seller borongan marketplace checkout
+// 3. Shopee-style multi-seller borongan marketplace checkout + Shipping & Tariff Agent
 const buyer = db.users.find((u) => u.role === 'buyer')!;
 const checkout = await runMarketplaceCheckoutAgent(
   db,
@@ -36,12 +36,18 @@ const checkout = await runMarketplaceCheckoutAgent(
     { batchId: 'pb-02', qtyKg: 400 },
   ],
   'SG',
-  'CIF'
+  'CIF',
+  'BALANCED'
 );
 assert.equal(checkout.stagedOrder.orderChannel, 'MARKETPLACE');
 assert.equal(checkout.stagedOrder.allocations.length, 2);
 assert.equal(checkout.stagedOrder.allocatedKg, 900);
 assert.equal(checkout.stagedOrder.status, 'AWAITING_SUPPLIERS');
+assert.equal(checkout.quote.shippingMode, 'Sea LCL');
+assert.equal(checkout.quote.steps.length, 5);
+assert.equal(checkout.quote.importDutyPct, 0);
+assert.ok(checkout.quote.freightUsd > 0);
+assert.ok(checkout.quote.exportHandlingUsd > 0);
 
 // 4. B2B Exporter multi-supplier agent check
 const intent = parseGoalIntent('Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman');

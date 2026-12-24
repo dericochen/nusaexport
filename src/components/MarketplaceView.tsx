@@ -17,7 +17,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { CoffeeVariety, DestinationCountry, Incoterms, ProcessedBatch } from '@/lib/types';
+import type {
+  CoffeeVariety,
+  DestinationCountry,
+  Incoterms,
+  LogisticsQuote,
+  ProcessedBatch,
+  ShippingPriority,
+} from '@/lib/types';
 import { AppState, formatIdr, formatKg, formatUsd } from './ui';
 
 const DESTINATIONS: { code: DestinationCountry; label: string; freight: number }[] = [
@@ -55,6 +62,9 @@ export default function MarketplaceView() {
   const [cartOpen, setCartOpen] = useState(false);
   const [destination, setDestination] = useState<DestinationCountry>('DE');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
+  const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
+  const [quote, setQuote] = useState<LogisticsQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -150,6 +160,36 @@ export default function MarketplaceView() {
     }));
   }
 
+  // Auto-run Shipping & Tariff Agent whenever cart, destination, incoterms, or priority changes
+  useEffect(() => {
+    if (!cartOpen || cartItems.length === 0) {
+      setQuote(null);
+      return;
+    }
+    let cancelled = false;
+    setQuoteLoading(true);
+    fetch('/api/marketplace/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: cartItems.map((i) => ({ batchId: i.batch.id, qtyKg: i.qtyKg })),
+        destinationCountry: destination,
+        incoterms,
+        priority,
+      }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d.quote) setQuote(d.quote as LogisticsQuote);
+      })
+      .finally(() => {
+        if (!cancelled) setQuoteLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartOpen, cartItems, destination, incoterms, priority]);
+
   async function handleCheckout() {
     if (!state?.currentUser) {
       router.push('/login');
@@ -165,6 +205,7 @@ export default function MarketplaceView() {
           items: cartItems.map((i) => ({ batchId: i.batch.id, qtyKg: i.qtyKg })),
           destinationCountry: destination,
           incoterms,
+          priority,
         }),
       });
       const data = await res.json();
@@ -496,9 +537,12 @@ export default function MarketplaceView() {
 
               {cartItems.length > 0 && (
                 <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                    <Globe className="h-3.5 w-3.5 text-accent" />
-                    <span>Pengiriman & Tujuan Ekspor</span>
+                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink">
+                    <span className="flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-accent" />
+                      Agen Pengatur Pengiriman & Tarif
+                    </span>
+                    {quoteLoading && <span className="font-mono text-[11px] text-caramel">Menghitung...</span>}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
@@ -522,11 +566,70 @@ export default function MarketplaceView() {
                         onChange={(e) => setIncoterms(e.target.value as Incoterms)}
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
                       >
-                        <option value="CIF">CIF (Termasuk ongkir laut)</option>
+                        <option value="CIF">CIF (Termasuk ongkir & asuransi)</option>
                         <option value="FOB">FOB (Pelabuhan Indonesia)</option>
                       </select>
                     </div>
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-[11px] text-ink-secondary">Prioritas rute agen</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { id: 'BALANCED', label: 'Seimbang' },
+                          { id: 'FASTEST', label: 'Tercepat (Air)' },
+                          { id: 'CHEAPEST', label: 'Termurah (Laut)' },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setPriority(opt.id)}
+                            className={`rounded-md border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                              priority === opt.id
+                                ? 'border-accent bg-accent-soft text-accent'
+                                : 'border-border bg-surface text-ink-secondary'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
+
+                  {quote && (
+                    <div className="space-y-2 border-t border-border pt-3 text-xs">
+                      <div className="rounded-lg bg-surface p-2.5">
+                        <p className="font-mono text-[11px] font-medium text-accent">
+                          {quote.shippingMode} · ETA {quote.etaDays} hari · {quote.bagCount} karung ({quote.grossWeightKg} kg gross)
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-ink-secondary">
+                          {quote.originPort} → {quote.destinationPort}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">{quote.carrierLabel}</p>
+                      </div>
+
+                      <div className="rounded-lg bg-surface p-2.5 text-[11px]">
+                        <p className="font-medium text-ink">Skema Tarif & Bea ({quote.hsCode}):</p>
+                        <p className="mt-0.5 text-ink-secondary">{quote.tariffScheme}</p>
+                        <p className="mt-1 font-mono text-ink-muted">
+                          Est. Bea Masuk: {formatUsd(quote.importDutyUsd)} · Pajak: {formatUsd(quote.vatUsd)}
+                        </p>
+                      </div>
+
+                      <details className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[11px]">
+                        <summary className="cursor-pointer font-medium text-ink">
+                          Lihat {quote.steps.length} langkah tool-call agen logistik
+                        </summary>
+                        <ol className="mt-2 space-y-1.5 border-l border-border pl-2.5">
+                          {quote.steps.map((s) => (
+                            <li key={s.step}>
+                              <span className="font-mono text-ink">{s.tool}</span>
+                              <p className="text-ink-secondary">{s.summary}</p>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -535,19 +638,32 @@ export default function MarketplaceView() {
               <div className="border-t border-border bg-surface p-5">
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between text-ink-secondary">
-                    <span>Total volume</span>
-                    <span className="font-mono tabular-nums">{formatKg(totals.totalKg)}</span>
+                    <span>Subtotal kopi ({formatKg(totals.totalKg)})</span>
+                    <span className="font-mono tabular-nums">{formatUsd(quote?.subtotalCoffeeUsd ?? totals.subtotalUsd)}</span>
                   </div>
                   <div className="flex justify-between text-ink-secondary">
-                    <span>Estimasi ongkir ({incoterms})</span>
-                    <span className="font-mono tabular-nums">{formatUsd(totals.freightUsd)}</span>
+                    <span>Freight ({quote?.shippingMode || incoterms})</span>
+                    <span className="font-mono tabular-nums">{formatUsd(quote?.freightUsd ?? totals.freightUsd)}</span>
                   </div>
+                  {quote && (
+                    <>
+                      <div className="flex justify-between text-ink-secondary">
+                        <span>Handling, Phytosanitary & Dokumen</span>
+                        <span className="font-mono tabular-nums">{formatUsd(quote.exportHandlingUsd)}</span>
+                      </div>
+                      <div className="flex justify-between text-ink-secondary">
+                        <span>Asuransi kargo laut/udara (0.65%)</span>
+                        <span className="font-mono tabular-nums">{formatUsd(quote.insuranceUsd)}</span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between pt-2 text-sm font-semibold text-ink">
-                    <span>Total pembayaran</span>
-                    <span className="font-mono tabular-nums">{formatUsd(totals.grandTotalUsd)}</span>
+                    <span>Total Tagihan ({incoterms})</span>
+                    <span className="font-mono tabular-nums">{formatUsd(quote?.totalPayableUsd ?? totals.grandTotalUsd)}</span>
                   </div>
                   <p className="text-right font-mono text-[11px] text-ink-muted tabular-nums">
-                    ≈ {formatIdr(totals.grandTotalIdr)}
+                    ≈ {formatIdr(quote?.totalPayableIdr ?? totals.grandTotalIdr)}
+                    {quote ? ` · Est. Landed: ${formatUsd(quote.estimatedLandedUsd)}` : ''}
                   </p>
                 </div>
 

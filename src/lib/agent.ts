@@ -6,61 +6,290 @@ import type {
   DestinationCountry,
   FxRate,
   Incoterms,
+  LogisticsQuote,
   NusaDatabase,
   ParsedIntent,
   ProcessedBatch,
   PurchaseOrder,
+  ShippingPriority,
   SupplierAllocation,
   UserAccount,
 } from './types';
 
 export const COMPLIANCE_RULES: Record<
   DestinationCountry,
-  { countryName: string; hsCode: string; docs: string[]; freightUsdPerKg: number }
+  {
+    countryName: string;
+    destPort: string;
+    hsCode: string;
+    docs: string[];
+    freightUsdPerKg: number;
+    airUsdPerKg: number;
+    seaEtaDays: number;
+    airEtaDays: number;
+    importDutyPct: number;
+    vatPct: number;
+    tariffScheme: string;
+  }
 > = {
   DE: {
     countryName: 'Jerman (Uni Eropa)',
+    destPort: 'Port of Hamburg, DE',
     hsCode: '0901.11.20',
     docs: ['Commercial Invoice', 'Packing List', 'COO Form A', 'Phytosanitary Cert', 'EUDR Geo-Statement'],
     freightUsdPerKg: 0.42,
+    airUsdPerKg: 4.8,
+    seaEtaDays: 32,
+    airEtaDays: 5,
+    importDutyPct: 0,
+    vatPct: 7,
+    tariffScheme: 'EU MFN 0% Green Bean + 7% Reduced Import VAT',
   },
   JP: {
     countryName: 'Jepang',
+    destPort: 'Port of Kobe, JP',
     hsCode: '0901.11.10',
     docs: ['Commercial Invoice', 'Packing List', 'SKA Form IJEPA', 'Phytosanitary Cert', 'MRL Lab Report'],
     freightUsdPerKg: 0.28,
+    airUsdPerKg: 3.4,
+    seaEtaDays: 16,
+    airEtaDays: 4,
+    importDutyPct: 0,
+    vatPct: 8,
+    tariffScheme: 'IJEPA Preferential 0% Duty + 8% Consumption Tax',
   },
   US: {
     countryName: 'Amerika Serikat',
+    destPort: 'Port of Seattle, US',
     hsCode: '0901.11.00',
     docs: ['Commercial Invoice', 'Packing List', 'COO', 'Phytosanitary Cert', 'FDA Prior Notice'],
     freightUsdPerKg: 0.36,
+    airUsdPerKg: 5.1,
+    seaEtaDays: 28,
+    airEtaDays: 5,
+    importDutyPct: 0,
+    vatPct: 0,
+    tariffScheme: 'US HTS 0901.11 Duty-Free (0%)',
   },
   SG: {
     countryName: 'Singapura',
+    destPort: 'PSA Singapore, SG',
     hsCode: '0901.11.10',
     docs: ['Commercial Invoice', 'Packing List', 'SKA Form D (ATIGA)', 'Phytosanitary Cert'],
     freightUsdPerKg: 0.14,
+    airUsdPerKg: 1.9,
+    seaEtaDays: 5,
+    airEtaDays: 2,
+    importDutyPct: 0,
+    vatPct: 9,
+    tariffScheme: 'ASEAN ATIGA 0% Duty + 9% GST',
   },
   AU: {
     countryName: 'Australia',
+    destPort: 'Port Botany Sydney, AU',
     hsCode: '0901.11.00',
     docs: ['Commercial Invoice', 'Packing List', 'IA-CEPA COO', 'Phytosanitary & BICON Cert'],
     freightUsdPerKg: 0.24,
+    airUsdPerKg: 3.6,
+    seaEtaDays: 14,
+    airEtaDays: 4,
+    importDutyPct: 0,
+    vatPct: 10,
+    tariffScheme: 'IA-CEPA 0% Duty + 10% GST',
   },
   AE: {
     countryName: 'Uni Emirat Arab',
+    destPort: 'Jebel Ali Port Dubai, AE',
     hsCode: '0901.11.00',
     docs: ['Commercial Invoice', 'Packing List', 'COO', 'Phytosanitary Cert', 'Halal Logistics Cert'],
     freightUsdPerKg: 0.32,
+    airUsdPerKg: 4.1,
+    seaEtaDays: 21,
+    airEtaDays: 4,
+    importDutyPct: 5,
+    vatPct: 5,
+    tariffScheme: 'GCC 5% Customs Duty + 5% VAT',
   },
   ID: {
     countryName: 'Domestik Indonesia',
+    destPort: 'Gudang Tujuan Domestik, ID',
     hsCode: '0901.11.10',
     docs: ['Commercial Invoice', 'Packing List', 'Surat Jalan Domestik'],
     freightUsdPerKg: 0.05,
+    airUsdPerKg: 0.45,
+    seaEtaDays: 4,
+    airEtaDays: 2,
+    importDutyPct: 0,
+    vatPct: 11,
+    tariffScheme: 'Domestik 0% Bea Masuk + 11% PPN',
   },
 };
+
+export async function runShippingLogisticsAgent(
+  db: NusaDatabase,
+  items: Array<{ batchId: string; qtyKg: number }>,
+  destinationCountry: DestinationCountry,
+  incoterms: Incoterms,
+  priority: ShippingPriority = 'BALANCED'
+): Promise<LogisticsQuote> {
+  const steps: AgentStep[] = [];
+  const t = () => Math.floor(60 + Math.random() * 110);
+
+  const selected: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number }> = [];
+  for (const item of items) {
+    const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
+    if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
+    if (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg) {
+      throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
+    }
+    const { unitPriceUsd } = getEffectiveWholesalePrice(batch, item.qtyKg);
+    selected.push({ batch, qtyKg: item.qtyKg, unitPriceUsd });
+  }
+
+  const totalKg = selected.reduce((s, x) => s + x.qtyKg, 0);
+  const grossWeightKg = Math.round(totalKg * 1.03);
+  const bagSize = totalKg >= 300 ? 60 : 25;
+  const bagCount = Math.ceil(totalKg / bagSize);
+  const subtotalCoffeeUsd = Number(
+    selected.reduce((s, x) => s + x.unitPriceUsd * x.qtyKg, 0).toFixed(2)
+  );
+
+  // Step 1: Cargo & packaging analysis
+  const rule = COMPLIANCE_RULES[destinationCountry];
+  let shippingMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
+  if (destinationCountry === 'ID') {
+    shippingMode = 'Domestic Cargo';
+  } else if (priority === 'FASTEST' && totalKg <= 1000) {
+    shippingMode = 'Air Freight';
+  } else if (totalKg >= 12000) {
+    shippingMode = 'Sea FCL 20ft';
+  } else if (totalKg <= 80 && priority !== 'CHEAPEST') {
+    shippingMode = 'Air Freight';
+  }
+
+  steps.push({
+    step: 1,
+    tool: 'analyze_cargo_volume',
+    status: 'DONE',
+    summary: `${totalKg} kg net (${grossWeightKg} kg gross, ${bagCount} karung GrainPro ${bagSize}kg) -> moda ${shippingMode}`,
+    durationMs: t(),
+    outputPreview: `mode=${shippingMode}, bags=${bagCount}`,
+  });
+
+  // Step 2: Origin port & carrier route selection
+  const regions = new Set(selected.map((s) => s.batch.region.toLowerCase()));
+  let originPort = 'Tanjung Priok Consolidation Hub, Jakarta';
+  if (regions.size === 1) {
+    const r = Array.from(regions)[0];
+    if (r.includes('gayo') || r.includes('aceh')) originPort = 'Port of Belawan, Medan';
+    else if (r.includes('toraja') || r.includes('sulawesi')) originPort = 'Port of Makassar, Sulawesi';
+    else if (r.includes('lampung')) originPort = 'Port of Panjang, Lampung';
+  }
+  const isAir = shippingMode === 'Air Freight';
+  const etaDays = isAir
+    ? rule.airEtaDays
+    : shippingMode === 'Sea FCL 20ft'
+    ? Math.max(3, rule.seaEtaDays - 3)
+    : rule.seaEtaDays;
+  const carrierLabel = isAir
+    ? 'Garuda Cargo / DHL Global Air'
+    : shippingMode === 'Domestic Cargo'
+    ? 'Nusantara Cold-Dry Freight'
+    : shippingMode === 'Sea FCL 20ft'
+    ? 'Maersk / ONE 20ft Dry Container'
+    : 'Hapag-Lloyd / Samudera LCL Pallet';
+
+  steps.push({
+    step: 2,
+    tool: 'select_port_and_carrier_route',
+    status: 'DONE',
+    summary: `Rute: ${originPort} -> ${rule.destPort} via ${carrierLabel} (ETA ${etaDays} hari)`,
+    durationMs: t(),
+    outputPreview: `eta=${etaDays}d, carrier=${carrierLabel}`,
+  });
+
+  // Step 3: Freight, handling & marine cargo insurance calculation
+  const perKgRate = isAir
+    ? rule.airUsdPerKg
+    : shippingMode === 'Sea FCL 20ft'
+    ? Number((rule.freightUsdPerKg * 0.78).toFixed(2))
+    : rule.freightUsdPerKg;
+
+  const freightUsd = incoterms === 'CIF' ? Number((totalKg * perKgRate).toFixed(2)) : 0;
+  const exportHandlingUsd = destinationCountry === 'ID' ? 18 : Math.min(260, 85 + bagCount * 2);
+  const insuranceUsd =
+    incoterms === 'CIF' ? Number(((subtotalCoffeeUsd + freightUsd) * 0.0065).toFixed(2)) : 0;
+
+  steps.push({
+    step: 3,
+    tool: 'calculate_shipping_and_insurance',
+    status: 'DONE',
+    summary: `${incoterms}: Freight $${freightUsd.toFixed(2)}, Handling & Phytosanitary $${exportHandlingUsd.toFixed(2)}, Asuransi $${insuranceUsd.toFixed(2)}`,
+    durationMs: t(),
+    outputPreview: `freight=${freightUsd}, handling=${exportHandlingUsd}, ins=${insuranceUsd}`,
+  });
+
+  // Step 4: Destination tariff, duty & VAT calculation
+  const fx = await fetchUsdIdrRate();
+  const cifBaseUsd = subtotalCoffeeUsd + freightUsd + insuranceUsd;
+  const importDutyUsd = Number(((cifBaseUsd * rule.importDutyPct) / 100).toFixed(2));
+  const vatUsd = Number((((cifBaseUsd + importDutyUsd) * rule.vatPct) / 100).toFixed(2));
+  const totalPayableUsd = Number((subtotalCoffeeUsd + freightUsd + exportHandlingUsd + insuranceUsd).toFixed(2));
+  const totalPayableIdr = Math.round(totalPayableUsd * fx.rate);
+  const estimatedLandedUsd = Number((totalPayableUsd + importDutyUsd + vatUsd).toFixed(2));
+
+  steps.push({
+    step: 4,
+    tool: 'calculate_import_duty_and_tax',
+    status: 'DONE',
+    summary: `${rule.tariffScheme} -> Bea Masuk $${importDutyUsd.toFixed(2)}, Pajak $${vatUsd.toFixed(2)}, Landed $${estimatedLandedUsd.toFixed(2)}`,
+    durationMs: t(),
+    outputPreview: `duty=${importDutyUsd}, vat=${vatUsd}, fx=${fx.rate}`,
+  });
+
+  // Step 5: Traceability & export docs readiness
+  const linkedLotIds = new Set(selected.flatMap((s) => s.batch.links.map((l) => l.harvestLotId)));
+  const linkedLots = db.harvestLots.filter((h) => linkedLotIds.has(h.id));
+  const eudrCompliant =
+    linkedLots.length > 0 &&
+    linkedLots.every((h) => h.eudrVerified && Number.isFinite(h.latitude) && Number.isFinite(h.longitude));
+
+  steps.push({
+    step: 5,
+    tool: 'verify_export_readiness',
+    status: 'DONE',
+    summary: `HS ${rule.hsCode} · ${rule.docs.length} dokumen wajib siap · EUDR ${eudrCompliant ? 'PASS' : 'PERLU VERIFIKASI'}`,
+    durationMs: t(),
+    outputPreview: rule.docs.join(', '),
+  });
+
+  return {
+    originPort,
+    destinationPort: rule.destPort,
+    shippingMode,
+    carrierLabel,
+    etaDays,
+    bagCount,
+    grossWeightKg,
+    subtotalCoffeeUsd,
+    freightUsd,
+    exportHandlingUsd,
+    insuranceUsd,
+    importDutyPct: rule.importDutyPct,
+    importDutyUsd,
+    vatPct: rule.vatPct,
+    vatUsd,
+    tariffScheme: rule.tariffScheme,
+    totalPayableUsd,
+    totalPayableIdr,
+    estimatedLandedUsd,
+    fxRateIdr: fx.rate,
+    hsCode: rule.hsCode,
+    requiredDocs: rule.docs,
+    eudrCompliant,
+    steps,
+  };
+}
 
 export function getEffectiveWholesalePrice(batch: ProcessedBatch, qtyKg: number): {
   unitPriceUsd: number;
@@ -179,18 +408,14 @@ export async function runMarketplaceCheckoutAgent(
   buyer: UserAccount,
   items: Array<{ batchId: string; qtyKg: number }>,
   destinationCountry: DestinationCountry,
-  incoterms: Incoterms
-): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; fx: FxRate }> {
-  const steps: AgentStep[] = [];
-  const t = () => Math.floor(70 + Math.random() * 120);
+  incoterms: Incoterms,
+  priority: ShippingPriority = 'BALANCED'
+): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; quote: LogisticsQuote; fx: FxRate }> {
+  const quote = await runShippingLogisticsAgent(db, items, destinationCountry, incoterms, priority);
 
   const selectedBatches: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number }> = [];
   for (const item of items) {
-    const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
-    if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
-    if (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg) {
-      throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
-    }
+    const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY')!;
     const { unitPriceUsd } = getEffectiveWholesalePrice(batch, item.qtyKg);
     selectedBatches.push({ batch, qtyKg: item.qtyKg, unitPriceUsd });
   }
@@ -207,66 +432,16 @@ export async function runMarketplaceCheckoutAgent(
     rejectedAt: null,
   }));
 
-  steps.push({
-    step: 1,
-    tool: 'validate_wholesale_cart',
-    status: 'DONE',
-    summary: `Validated ${selectedBatches.length} item(s) across ${new Set(allocations.map((a) => a.supplierId)).size} supplier(s), total ${allocatedKg} kg.`,
-    durationMs: t(),
-    outputPreview: allocations.map((a) => `${a.batchCode}:${a.allocatedKg}kg@$${a.unitPriceUsd}`).join(', '),
-  });
-
-  const linkedLotIds = new Set(selectedBatches.flatMap((s) => s.batch.links.map((l) => l.harvestLotId)));
-  const linkedLots = db.harvestLots.filter((h) => linkedLotIds.has(h.id));
-  const eudrOk =
-    linkedLots.length > 0 &&
-    linkedLots.every((h) => h.eudrVerified && Number.isFinite(h.latitude) && Number.isFinite(h.longitude));
-
-  steps.push({
-    step: 2,
-    tool: 'verify_farm_traceability',
-    status: 'DONE',
-    summary: `Verified ${linkedLots.length} linked farmer lot(s): EUDR ${eudrOk ? 'PASS' : 'INCOMPLETE'}.`,
-    durationMs: t(),
-    outputPreview: linkedLots.map((h) => h.code).join(', '),
-  });
-
   const fx = await fetchUsdIdrRate();
   const rule = COMPLIANCE_RULES[destinationCountry];
-  const weightedBaseUsd =
-    selectedBatches.reduce((s, x) => s + x.unitPriceUsd * x.qtyKg, 0) / allocatedKg;
-  const unitPriceUsd = Number(
-    (weightedBaseUsd + (incoterms === 'CIF' ? rule.freightUsdPerKg : 0)).toFixed(2)
-  );
-  const totalUsd = Number((unitPriceUsd * allocatedKg).toFixed(2));
-  const totalIdr = Math.round(totalUsd * fx.rate);
-
-  steps.push({
-    step: 3,
-    tool: 'fetch_fx_and_wholesale_cost',
-    status: 'DONE',
-    summary: `FX USD/IDR ${fx.rate.toLocaleString('id-ID')} (${fx.mode}) -> ${incoterms} ${destinationCountry} Total USD ${totalUsd.toLocaleString('en-US')}.`,
-    durationMs: t(),
-    outputPreview: `totalIdr=${totalIdr}`,
-  });
-
+  const unitPriceUsd = Number((quote.totalPayableUsd / allocatedKg).toFixed(2));
   const complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED' =
-    destinationCountry === 'DE' && !eudrOk ? 'ACTION_REQUIRED' : 'COMPLIANT';
-
-  steps.push({
-    step: 4,
-    tool: 'check_export_compliance',
-    status: 'DONE',
-    summary: `${rule.countryName} · HS ${rule.hsCode} · ${rule.docs.length} docs · ${complianceStatus}.`,
-    durationMs: t(),
-    outputPreview: rule.docs.join(', '),
-  });
+    destinationCountry === 'DE' && !quote.eudrCompliant ? 'ACTION_REQUIRED' : 'COMPLIANT';
 
   const poNumber = `ORD-NUSA-${new Date().getFullYear()}-${String(db.purchaseOrders.length + 1).padStart(3, '0')}`;
   const poId = `po-${Date.now()}`;
   const now = new Date().toISOString();
 
-  // Buyer checkout auto-confirms Gate 1 (buyer order placement), pauses at Gate 2 for each Supplier
   const stagedOrder: PurchaseOrder = {
     id: poId,
     poNumber,
@@ -281,37 +456,40 @@ export async function runMarketplaceCheckoutAgent(
     allocatedKg,
     allocations,
     unitPriceUsd,
-    fxRateIdr: fx.rate,
-    totalUsd,
-    totalIdr,
+    fxRateIdr: quote.fxRateIdr,
+    totalUsd: quote.totalPayableUsd,
+    totalIdr: quote.totalPayableIdr,
     complianceStatus,
-    hsCode: rule.hsCode,
-    requiredDocs: rule.docs,
+    hsCode: quote.hsCode,
+    requiredDocs: quote.requiredDocs,
     status: 'AWAITING_SUPPLIERS',
     exporterApprovedAt: now,
     allSuppliersApprovedAt: null,
     exportedAt: null,
     sha256Hash: null,
     webhookStatus: 'PENDING',
-    note: `Pesanan borongan marketplace ${poNumber} dikonfirmasi pembeli. Menunggu konfirmasi stok fisik (Gate 2) dari ${allocations.length} supplier.`,
+    note: `${quote.shippingMode} (${quote.originPort} → ${quote.destinationPort}, ETA ${quote.etaDays}h). Menunggu konfirmasi stok Gate 2 dari ${allocations.length} supplier.`,
     createdAt: now,
   };
 
-  steps.push({
-    step: 5,
-    tool: 'stage_multi_supplier_po',
-    status: 'WAITING_APPROVAL',
-    summary: `Order ${poNumber} created & routed to ${allocations.length} supplier(s) for Gate 2 stock confirmation.`,
-    durationMs: t(),
-    outputPreview: `poId=${poId}, status=AWAITING_SUPPLIERS`,
-  });
+  const steps: AgentStep[] = [
+    ...quote.steps,
+    {
+      step: quote.steps.length + 1,
+      tool: 'stage_multi_supplier_po',
+      status: 'WAITING_APPROVAL',
+      summary: `Order ${poNumber} created with agent shipping plan (${quote.shippingMode}, $${quote.totalPayableUsd}). Routed to ${allocations.length} supplier(s) for Gate 2.`,
+      durationMs: 90,
+      outputPreview: `poId=${poId}, mode=${quote.shippingMode}`,
+    },
+  ];
 
   db.purchaseOrders.unshift(stagedOrder);
 
   const run: AgentRun = {
     id: `run-${Date.now()}`,
     exporterId: buyer.id,
-    goal: `Checkout Borongan Marketplace: ${allocatedKg} kg ke ${rule.countryName} (${incoterms})`,
+    goal: `Checkout Borongan Marketplace: ${allocatedKg} kg via ${quote.shippingMode} ke ${rule.countryName} (${incoterms})`,
     selectedSupplierIds: allocations.map((a) => a.supplierId),
     parsedIntent: {
       variety: selectedBatches[0].batch.variety,
@@ -322,7 +500,7 @@ export async function runMarketplaceCheckoutAgent(
       regionHint: null,
       buyerName: buyer.organization,
     },
-    summary: `Checkout ${poNumber} (${allocatedKg} kg, ${allocations.length} supplier) siap menunggu konfirmasi Gate 2 supplier.`,
+    summary: `Checkout ${poNumber} (${quote.shippingMode}, ETA ${quote.etaDays} hari, Total $${quote.totalPayableUsd}) menunggu Gate 2 supplier.`,
     status: 'WAITING_APPROVAL',
     poId,
     steps,
@@ -330,7 +508,7 @@ export async function runMarketplaceCheckoutAgent(
   };
   db.agentRuns.unshift(run);
 
-  return { run, stagedOrder, fx };
+  return { run, stagedOrder, quote, fx };
 }
 
 export async function runProcurementAgent(
