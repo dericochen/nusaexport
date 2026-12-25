@@ -60,6 +60,19 @@ export function buildExportPackPdfBase64(
     y += 14;
   }
 
+  if (po.shippingAddress) {
+    const a = po.shippingAddress;
+    ensureSpace(32);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Alamat Pengiriman Tujuan:', 44, y);
+    y += 14;
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${a.recipientName} (${a.phone})`, 52, y);
+    y += 13;
+    doc.text(`${a.streetAddress}, ${a.city} ${a.postalCode} — ${rule.countryName}`, 52, y);
+    y += 14;
+  }
+
   if (po.logisticsBreakdown) {
     const lb = po.logisticsBreakdown;
     y += 8;

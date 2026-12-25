@@ -66,6 +66,13 @@ export default function MarketplaceView() {
   const [destination, setDestination] = useState<DestinationCountry>('DE');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
   const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
+  const [address, setAddress] = useState({
+    recipientName: '',
+    phone: '',
+    streetAddress: '',
+    city: '',
+    postalCode: '',
+  });
   const [quote, setQuote] = useState<LogisticsQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -90,6 +97,8 @@ export default function MarketplaceView() {
     try {
       const saved = window.localStorage.getItem('nusaexport_cart_v1');
       if (saved) setCart(JSON.parse(saved) as Record<string, number>);
+      const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
+      if (savedAddr) setAddress(JSON.parse(savedAddr));
     } catch {
       // Ignore corrupt storage
     } finally {
@@ -101,10 +110,11 @@ export default function MarketplaceView() {
     if (!cartHydrated) return;
     try {
       window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(cart));
+      window.localStorage.setItem('nusaexport_addr_v1', JSON.stringify(address));
     } catch {
       // Ignore storage quota issues
     }
-  }, [cart, cartHydrated]);
+  }, [cart, address, cartHydrated]);
 
   const readyBatches = useMemo(() => {
     if (!state) return [];
@@ -223,6 +233,19 @@ export default function MarketplaceView() {
       router.push('/login');
       return;
     }
+    if (
+      address.recipientName.trim().length < 2 ||
+      address.phone.trim().length < 7 ||
+      address.streetAddress.trim().length < 6 ||
+      address.city.trim().length < 2 ||
+      address.postalCode.trim().length < 3
+    ) {
+      setNotice({
+        type: 'err',
+        text: 'Mohon lengkapi nama penerima, telepon, alamat lengkap, kota, dan kode pos sebelum checkout.',
+      });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -234,6 +257,7 @@ export default function MarketplaceView() {
           destinationCountry: destination,
           incoterms,
           priority,
+          shippingAddress: address,
         }),
       });
       const data = await res.json();
@@ -716,6 +740,43 @@ export default function MarketplaceView() {
                           </button>
                         ))}
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Full Shipping Address Form */}
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <p className="text-[11px] font-medium text-ink">Alamat Lengkap Pengiriman / Gudang Tujuan</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        placeholder="Nama penerima"
+                        value={address.recipientName}
+                        onChange={(e) => setAddress({ ...address, recipientName: e.target.value })}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
+                        placeholder="No. telepon / WA (+62/+49)"
+                        value={address.phone}
+                        onChange={(e) => setAddress({ ...address, phone: e.target.value })}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
+                        placeholder="Alamat jalan, gedung, atau gudang"
+                        value={address.streetAddress}
+                        onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
+                        className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
+                        placeholder="Kota"
+                        value={address.city}
+                        onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
+                        placeholder="Kode pos"
+                        value={address.postalCode}
+                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono focus:border-caramel focus:outline-none"
+                      />
                     </div>
                   </div>
 

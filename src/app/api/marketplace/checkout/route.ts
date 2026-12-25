@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { runMarketplaceCheckoutAgent } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import type { DestinationCountry, Incoterms, ShippingPriority } from '@/lib/types';
+import type { DestinationCountry, Incoterms, ShippingAddress, ShippingPriority } from '@/lib/types';
 
 const VALID_COUNTRIES: DestinationCountry[] = ['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'];
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
     priority?: ShippingPriority;
+    shippingAddress?: Partial<ShippingAddress>;
   };
 
   const items = Array.isArray(body.items) ? body.items : [];
@@ -31,15 +32,44 @@ export async function POST(req: Request) {
     ? (body.priority as ShippingPriority)
     : 'BALANCED';
 
+  const rawAddr = body.shippingAddress || {};
+  const shippingAddress: ShippingAddress = {
+    recipientName: String(rawAddr.recipientName || '').trim(),
+    phone: String(rawAddr.phone || '').trim(),
+    streetAddress: String(rawAddr.streetAddress || '').trim(),
+    city: String(rawAddr.city || '').trim(),
+    postalCode: String(rawAddr.postalCode || '').trim(),
+  };
+
   if (items.length === 0) {
     return NextResponse.json({ error: 'Keranjang borongan masih kosong' }, { status: 400 });
   }
   if (!VALID_COUNTRIES.includes(destinationCountry)) {
     return NextResponse.json({ error: 'Negara tujuan tidak valid' }, { status: 400 });
   }
+  if (
+    shippingAddress.recipientName.length < 2 ||
+    shippingAddress.phone.length < 7 ||
+    shippingAddress.streetAddress.length < 6 ||
+    shippingAddress.city.length < 2 ||
+    shippingAddress.postalCode.length < 3
+  ) {
+    return NextResponse.json(
+      { error: 'Lengkapi alamat pengiriman: nama penerima, nomor telepon, alamat jalan, kota, dan kode pos.' },
+      { status: 400 }
+    );
+  }
 
   try {
-    const result = await runMarketplaceCheckoutAgent(db, user, items, destinationCountry, incoterms, priority);
+    const result = await runMarketplaceCheckoutAgent(
+      db,
+      user,
+      items,
+      destinationCountry,
+      incoterms,
+      priority,
+      shippingAddress
+    );
     await saveDatabase(db);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

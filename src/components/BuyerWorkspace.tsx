@@ -92,6 +92,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <p className="mt-1.5 text-xs text-ink-secondary">
                     {formatKg(po.allocatedKg)} · {po.incoterms} {po.destinationCountry} · {formatIdr(po.totalIdr)}
                   </p>
+                  {po.shippingAddress && (
+                    <p className="mt-1 text-[11px] text-ink-secondary">
+                      Kirim ke: <span className="font-medium text-ink">{po.shippingAddress.recipientName}</span> ({po.shippingAddress.phone}) — {po.shippingAddress.streetAddress}, {po.shippingAddress.city} {po.shippingAddress.postalCode}
+                    </p>
+                  )}
                   <p className="mt-1 text-xs text-ink-muted">{po.note}</p>
 
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">

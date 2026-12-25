@@ -447,6 +447,11 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   <p className="mt-1 text-xs text-ink-secondary">
                     Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} · {formatUsd(po.totalUsd)}
                   </p>
+                  {po.shippingAddress && (
+                    <p className="mt-0.5 text-[11px] text-ink-secondary">
+                      Alamat: {po.shippingAddress.recipientName} ({po.shippingAddress.phone}) — {po.shippingAddress.streetAddress}, {po.shippingAddress.city} {po.shippingAddress.postalCode}
+                    </p>
+                  )}
                   <p className="mt-0.5 text-[11px] text-ink-muted">{po.note}</p>
                   {po.shipmentStage !== 'DELIVERED' && (
                     <div className="mt-3 flex justify-end">

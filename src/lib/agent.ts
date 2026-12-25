@@ -11,6 +11,7 @@ import type {
   ParsedIntent,
   ProcessedBatch,
   PurchaseOrder,
+  ShippingAddress,
   ShippingPriority,
   SupplierAllocation,
   UserAccount,
@@ -532,7 +533,8 @@ export async function runMarketplaceCheckoutAgent(
   items: Array<{ batchId: string; qtyKg: number }>,
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
-  priority: ShippingPriority = 'BALANCED'
+  priority: ShippingPriority = 'BALANCED',
+  shippingAddress?: ShippingAddress
 ): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; quote: LogisticsQuote; fx: FxRate }> {
   const quote = await runShippingLogisticsAgent(db, items, destinationCountry, incoterms, priority);
 
@@ -597,6 +599,7 @@ export async function runMarketplaceCheckoutAgent(
       tariffScheme: quote.tariffScheme,
       estimatedLandedUsd: quote.estimatedLandedUsd,
     },
+    shippingAddress,
     complianceStatus,
     hsCode: quote.hsCode,
     requiredDocs: quote.requiredDocs,

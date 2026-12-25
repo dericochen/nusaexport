@@ -155,6 +155,14 @@ export interface LogisticsBreakdown {
   estimatedLandedUsd: number;
 }
 
+export interface ShippingAddress {
+  recipientName: string;
+  phone: string;
+  streetAddress: string;
+  city: string;
+  postalCode: string;
+}
+
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
@@ -173,6 +181,7 @@ export interface PurchaseOrder {
   totalUsd: number;
   totalIdr: number;
   logisticsBreakdown?: LogisticsBreakdown;
+  shippingAddress?: ShippingAddress;
   complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED';
   hsCode: string;
   requiredDocs: string[];
