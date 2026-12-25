@@ -163,12 +163,54 @@ export function isCoffeeExportDomainGoal(goal: string): { allowed: boolean; reas
   return { allowed: true };
 }
 
+export function getComplianceRule(country: string) {
+  const key = country.trim().toUpperCase();
+  if (COMPLIANCE_RULES[key]) return COMPLIANCE_RULES[key];
+  const label = country.trim() || 'Tujuan Internasional';
+  return {
+    countryName: label,
+    destPort: `Pelabuhan / Bandara Utama, ${label}`,
+    hsCode: '0901.11.00',
+    docs: ['Commercial Invoice', 'Packing List', 'Certificate of Origin', 'Phytosanitary Cert'],
+    freightUsdPerKg: 0.45,
+    airUsdPerKg: 5.2,
+    seaEtaDays: 28,
+    airEtaDays: 5,
+    importDutyPct: 0,
+    vatPct: 10,
+    tariffScheme: `Estimasi tarif kopi hijau (HS 0901.11) untuk ${label}`,
+  };
+}
+
 export async function runShippingLogisticsAgent(
   db: NusaDatabase,
   items: CartItemInput[],
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
-  priority: ShippingPriority = 'BALANCED'
+  priority: ShippingPriority = 'BALANCED',
+  shippingAddress?: Partial<ShippingAddress>,
+  liveEstimate?: {
+    originPort: string;
+    destinationPort: string;
+    destinationCountryLabel?: string;
+    destinationCoords?: { lat: number; lng: number; displayName: string };
+    distanceKm?: number;
+    shippingMode: LogisticsQuote['shippingMode'];
+    carrierLabel: string;
+    etaDays: number;
+    freightUsd: number;
+    lastMileUsd: number;
+    exportHandlingUsd: number;
+    insuranceUsd: number;
+    importDutyPct: number;
+    vatPct: number;
+    tariffScheme: string;
+    hsCode: string;
+    requiredDocs: string[];
+    estimationSource: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash' | 'haversine-distance-fallback';
+    rationale?: string;
+    sources?: Array<{ title: string; url: string }>;
+  }
 ): Promise<LogisticsQuote> {
   const steps: AgentStep[] = [];
   let t0 = Date.now();
@@ -208,9 +250,12 @@ export async function runShippingLogisticsAgent(
   );
 
   // Step 1: Cargo & packaging analysis
-  const rule = COMPLIANCE_RULES[destinationCountry];
+  const rule = getComplianceRule(destinationCountry);
+  const isDom =
+    destinationCountry.trim().toLowerCase() === 'id' ||
+    destinationCountry.trim().toLowerCase() === 'indonesia';
   let shippingMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
-  if (destinationCountry === 'ID') {
+  if (isDom) {
     shippingMode = 'Domestic Cargo';
   } else if (allSample || (priority === 'FASTEST' && totalKg <= 1000)) {
     shippingMode = 'Air Freight';
@@ -219,81 +264,108 @@ export async function runShippingLogisticsAgent(
   } else if (totalKg <= 80 && priority !== 'CHEAPEST') {
     shippingMode = 'Air Freight';
   }
+  if (liveEstimate?.shippingMode) shippingMode = liveEstimate.shippingMode;
 
   steps.push({
     step: 1,
     tool: 'analyze_cargo_volume',
     status: 'DONE',
-    summary: `${totalKg} kg net (${grossWeightKg} kg gross, ${bagCount} karung GrainPro ${bagSize}kg) -> moda ${shippingMode}`,
+    summary: `${totalKg} kg bersih (${grossWeightKg} kg kotor, ${bagCount} karung) → moda ${shippingMode}${liveEstimate?.distanceKm ? ` · jarak nyata ${liveEstimate.distanceKm.toLocaleString('id-ID')} km` : ''}`,
     durationMs: elapsed(),
-    outputPreview: `mode=${shippingMode}, bags=${bagCount}`,
+    outputPreview: `mode=${shippingMode}, bags=${bagCount}, distKm=${liveEstimate?.distanceKm ?? 'n/a'}`,
   });
 
   // Step 2: Origin port & carrier route selection
   const regions = new Set(selected.map((s) => s.batch.region.toLowerCase()));
-  let originPort = 'Tanjung Priok Consolidation Hub, Jakarta';
-  if (regions.size === 1) {
+  let originPort = liveEstimate?.originPort || 'Tanjung Priok Consolidation Hub, Jakarta';
+  if (!liveEstimate?.originPort && regions.size === 1) {
     const r = Array.from(regions)[0];
     if (r.includes('gayo') || r.includes('aceh')) originPort = 'Port of Belawan, Medan';
     else if (r.includes('toraja') || r.includes('sulawesi')) originPort = 'Port of Makassar, Sulawesi';
     else if (r.includes('lampung')) originPort = 'Port of Panjang, Lampung';
+    else if (r.includes('bali') || r.includes('kintamani')) originPort = 'Port of Benoa, Bali';
   }
   const isAir = shippingMode === 'Air Freight';
-  const etaDays = isAir
-    ? rule.airEtaDays
-    : shippingMode === 'Sea FCL 20ft'
-    ? Math.max(3, rule.seaEtaDays - 3)
-    : rule.seaEtaDays;
-  const carrierLabel = isAir
-    ? 'Garuda Cargo / DHL Global Air'
-    : shippingMode === 'Domestic Cargo'
-    ? 'Nusantara Cold-Dry Freight'
-    : shippingMode === 'Sea FCL 20ft'
-    ? 'Maersk / ONE 20ft Dry Container'
-    : 'Hapag-Lloyd / Samudera LCL Pallet';
+  const destinationPort = liveEstimate?.destinationPort || rule.destPort;
+  const etaDays =
+    liveEstimate?.etaDays ??
+    (isAir
+      ? rule.airEtaDays
+      : shippingMode === 'Sea FCL 20ft'
+      ? Math.max(3, rule.seaEtaDays - 3)
+      : rule.seaEtaDays);
+  const carrierLabel =
+    liveEstimate?.carrierLabel ||
+    (isAir
+      ? 'Garuda Cargo / DHL Global Air'
+      : shippingMode === 'Domestic Cargo'
+      ? 'JNE Trucking / Kargo Domestik'
+      : shippingMode === 'Sea FCL 20ft'
+      ? 'Maersk / ONE 20ft Dry Container'
+      : 'Hapag-Lloyd / Samudera LCL Pallet');
 
   steps.push({
     step: 2,
     tool: 'select_port_and_carrier_route',
     status: 'DONE',
-    summary: `Rute: ${originPort} -> ${rule.destPort} via ${carrierLabel} (ETA ${etaDays} hari)`,
+    summary: `Rute: ${originPort} → ${destinationPort}${shippingAddress?.city ? ` (${shippingAddress.city})` : ''} via ${carrierLabel} (ETA ${etaDays} hari)`,
     durationMs: elapsed(),
     outputPreview: `eta=${etaDays}d, carrier=${carrierLabel}`,
   });
 
-  // Step 3: Freight, handling & marine cargo insurance calculation
+  // Step 3: Freight, last-mile delivery, handling & marine cargo insurance calculation
   const perKgRate = isAir
     ? rule.airUsdPerKg
     : shippingMode === 'Sea FCL 20ft'
     ? Number((rule.freightUsdPerKg * 0.78).toFixed(2))
     : rule.freightUsdPerKg;
 
-  const freightUsd = incoterms === 'CIF' ? Number((totalKg * perKgRate).toFixed(2)) : 0;
-  const exportHandlingUsd = allSample
-    ? destinationCountry === 'ID'
-      ? 4
-      : 18
-    : destinationCountry === 'ID'
-    ? 18
-    : Math.min(260, 85 + bagCount * 2);
+  const freightUsd =
+    liveEstimate !== undefined
+      ? liveEstimate.freightUsd
+      : incoterms === 'CIF'
+      ? Number((totalKg * perKgRate).toFixed(2))
+      : 0;
+  const lastMileUsd = liveEstimate?.lastMileUsd ?? 0;
+  const exportHandlingUsd =
+    liveEstimate !== undefined
+      ? liveEstimate.exportHandlingUsd
+      : allSample
+      ? isDom
+        ? 4
+        : 18
+      : isDom
+      ? 18
+      : Math.min(260, 85 + bagCount * 2);
   const insuranceUsd =
-    incoterms === 'CIF' ? Number(((subtotalCoffeeUsd + freightUsd) * 0.0065).toFixed(2)) : 0;
+    liveEstimate !== undefined
+      ? liveEstimate.insuranceUsd
+      : incoterms === 'CIF'
+      ? Number(((subtotalCoffeeUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
+      : 0;
 
   steps.push({
     step: 3,
     tool: 'calculate_shipping_and_insurance',
     status: 'DONE',
-    summary: `${incoterms}: Freight $${freightUsd.toFixed(2)}, Handling & Phytosanitary $${exportHandlingUsd.toFixed(2)}, Asuransi $${insuranceUsd.toFixed(2)}`,
+    summary: `${incoterms}: Ongkir Utama $${freightUsd.toFixed(2)}, Antar ke Alamat $${lastMileUsd.toFixed(2)}, Dokumen/Handling $${exportHandlingUsd.toFixed(2)}, Asuransi $${insuranceUsd.toFixed(2)}`,
     durationMs: elapsed(),
-    outputPreview: `freight=${freightUsd}, handling=${exportHandlingUsd}, ins=${insuranceUsd}`,
+    outputPreview: `freight=${freightUsd}, lastMile=${lastMileUsd}, handling=${exportHandlingUsd}, ins=${insuranceUsd}`,
   });
 
   // Step 4: Destination tariff, duty & VAT calculation
   const fx = await fetchUsdIdrRate();
-  const cifBaseUsd = subtotalCoffeeUsd + freightUsd + insuranceUsd;
-  const importDutyUsd = Number(((cifBaseUsd * rule.importDutyPct) / 100).toFixed(2));
-  const vatUsd = Number((((cifBaseUsd + importDutyUsd) * rule.vatPct) / 100).toFixed(2));
-  const totalPayableUsd = Number((subtotalCoffeeUsd + freightUsd + exportHandlingUsd + insuranceUsd).toFixed(2));
+  const importDutyPct = liveEstimate?.importDutyPct ?? rule.importDutyPct;
+  const vatPct = liveEstimate?.vatPct ?? rule.vatPct;
+  const tariffScheme = liveEstimate?.tariffScheme || rule.tariffScheme;
+  const hsCode = liveEstimate?.hsCode || rule.hsCode;
+  const requiredDocs = liveEstimate?.requiredDocs?.length ? liveEstimate.requiredDocs : rule.docs;
+  const cifBaseUsd = subtotalCoffeeUsd + freightUsd + lastMileUsd + insuranceUsd;
+  const importDutyUsd = Number(((cifBaseUsd * importDutyPct) / 100).toFixed(2));
+  const vatUsd = Number((((cifBaseUsd + importDutyUsd) * vatPct) / 100).toFixed(2));
+  const totalPayableUsd = Number(
+    (subtotalCoffeeUsd + freightUsd + lastMileUsd + exportHandlingUsd + insuranceUsd).toFixed(2)
+  );
   const totalPayableIdr = Math.round(totalPayableUsd * fx.rate);
   const estimatedLandedUsd = Number((totalPayableUsd + importDutyUsd + vatUsd).toFixed(2));
 
@@ -301,7 +373,7 @@ export async function runShippingLogisticsAgent(
     step: 4,
     tool: 'calculate_import_duty_and_tax',
     status: 'DONE',
-    summary: `${rule.tariffScheme} -> Bea Masuk $${importDutyUsd.toFixed(2)}, Pajak $${vatUsd.toFixed(2)}, Landed $${estimatedLandedUsd.toFixed(2)}`,
+    summary: `${tariffScheme} → Bea Masuk $${importDutyUsd.toFixed(2)} (${importDutyPct}%), Pajak $${vatUsd.toFixed(2)} (${vatPct}%), Total sampai alamat $${estimatedLandedUsd.toFixed(2)}`,
     durationMs: elapsed(),
     outputPreview: `duty=${importDutyUsd}, vat=${vatUsd}, fx=${fx.rate}`,
   });
@@ -317,14 +389,17 @@ export async function runShippingLogisticsAgent(
     step: 5,
     tool: 'verify_export_readiness',
     status: 'DONE',
-    summary: `HS ${rule.hsCode} · ${rule.docs.length} dokumen wajib siap · EUDR ${eudrCompliant ? 'PASS' : 'PERLU VERIFIKASI'}`,
+    summary: `HS ${hsCode} · ${requiredDocs.length} dokumen wajib · Sumber: ${liveEstimate?.estimationSource || 'haversine-distance-fallback'}`,
     durationMs: elapsed(),
-    outputPreview: rule.docs.join(', '),
+    outputPreview: requiredDocs.join(', '),
   });
 
   return {
     originPort,
-    destinationPort: rule.destPort,
+    destinationPort,
+    destinationCountryLabel: liveEstimate?.destinationCountryLabel || rule.countryName,
+    destinationCoords: liveEstimate?.destinationCoords,
+    distanceKm: liveEstimate?.distanceKm,
     shippingMode,
     carrierLabel,
     etaDays,
@@ -332,20 +407,24 @@ export async function runShippingLogisticsAgent(
     grossWeightKg,
     subtotalCoffeeUsd,
     freightUsd,
+    lastMileUsd,
     exportHandlingUsd,
     insuranceUsd,
-    importDutyPct: rule.importDutyPct,
+    importDutyPct,
     importDutyUsd,
-    vatPct: rule.vatPct,
+    vatPct,
     vatUsd,
-    tariffScheme: rule.tariffScheme,
+    tariffScheme,
     totalPayableUsd,
     totalPayableIdr,
     estimatedLandedUsd,
     fxRateIdr: fx.rate,
-    hsCode: rule.hsCode,
-    requiredDocs: rule.docs,
+    hsCode,
+    requiredDocs,
     eudrCompliant,
+    estimationSource: liveEstimate?.estimationSource || 'haversine-distance-fallback',
+    rationale: liveEstimate?.rationale,
+    sources: liveEstimate?.sources,
     steps,
   };
 }
@@ -551,9 +630,18 @@ export async function runMarketplaceCheckoutAgent(
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
   priority: ShippingPriority = 'BALANCED',
-  shippingAddress?: ShippingAddress
+  shippingAddress?: ShippingAddress,
+  liveEstimate?: Parameters<typeof runShippingLogisticsAgent>[6]
 ): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; quote: LogisticsQuote; fx: FxRate }> {
-  const quote = await runShippingLogisticsAgent(db, items, destinationCountry, incoterms, priority);
+  const quote = await runShippingLogisticsAgent(
+    db,
+    items,
+    destinationCountry,
+    incoterms,
+    priority,
+    shippingAddress,
+    liveEstimate
+  );
   const isSampleOrder = items.length > 0 && items.every((i) => i.orderType === 'SAMPLE');
 
   const selectedBatches: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number }> = [];
@@ -579,7 +667,7 @@ export async function runMarketplaceCheckoutAgent(
   }));
 
   const fx = await fetchUsdIdrRate();
-  const rule = COMPLIANCE_RULES[destinationCountry];
+  const rule = getComplianceRule(destinationCountry);
   const unitPriceUsd = Number((quote.totalPayableUsd / allocatedKg).toFixed(2));
   const complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED' =
     destinationCountry === 'DE' && !quote.eudrCompliant ? 'ACTION_REQUIRED' : 'COMPLIANT';
@@ -614,12 +702,15 @@ export async function runMarketplaceCheckoutAgent(
       etaDays: quote.etaDays,
       subtotalCoffeeUsd: quote.subtotalCoffeeUsd,
       freightUsd: quote.freightUsd,
+      lastMileUsd: quote.lastMileUsd,
+      distanceKm: quote.distanceKm,
       exportHandlingUsd: quote.exportHandlingUsd,
       insuranceUsd: quote.insuranceUsd,
       importDutyUsd: quote.importDutyUsd,
       vatUsd: quote.vatUsd,
       tariffScheme: quote.tariffScheme,
       estimatedLandedUsd: quote.estimatedLandedUsd,
+      estimationSource: quote.estimationSource,
     },
     shippingAddress,
     auditEvents: [
@@ -663,8 +754,12 @@ export async function runMarketplaceCheckoutAgent(
   const run: AgentRun = {
     id: `run-${Date.now()}`,
     exporterId: buyer.id,
-    aiEngine: 'deterministic-shipping-agent',
-    goal: `Checkout Borongan Marketplace: ${allocatedKg} kg via ${quote.shippingMode} ke ${rule.countryName} (${incoterms})`,
+    aiEngine:
+      quote.estimationSource === 'gemini-2.5-flash-live-search' ||
+      quote.estimationSource === 'gemini-2.5-flash'
+        ? 'gemini-2.5-flash'
+        : 'deterministic-shipping-agent',
+    goal: `Checkout Marketplace: ${allocatedKg} kg via ${quote.shippingMode} ke ${shippingAddress?.city ? `${shippingAddress.city}, ` : ''}${rule.countryName} (${incoterms})`,
     selectedSupplierIds: allocations.map((a) => a.supplierId),
     parsedIntent: {
       variety: selectedBatches[0].batch.variety,

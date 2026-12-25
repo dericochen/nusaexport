@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import { ADMIN_INITIAL_PASSWORD, createSeedData } from '../src/lib/seed.ts';
 import {
   buildOrderDigest,
+  getComplianceRule,
   getEffectiveWholesalePrice,
   isCoffeeExportDomainGoal,
   parseGoalIntent,
   runMarketplaceCheckoutAgent,
   runProcurementAgent,
 } from '../src/lib/agent.ts';
+import {
+  haversineDistanceKm,
+  isDomesticIndonesia,
+  resolveCountryName,
+} from '../src/lib/shipping.ts';
 import {
   hashPassword,
   normalizeUsername,
@@ -118,4 +124,13 @@ assert.equal(sampleCheckout.quote.shippingMode, 'Air Freight');
 assert.equal(sampleCheckout.stagedOrder.allocatedKg, 1);
 assert.ok((sampleCheckout.stagedOrder.auditEvents?.length ?? 0) >= 1, 'Order must record initial audit event');
 
-console.log('PASS: auth (salt + exp + username + reset token), sample order, wholesale tiers, shipping agent, domain guardrail, adaptive budget re-plan, and digest checks passed.');
+// 7. Real-world Haversine distance & worldwide country support
+const medanToHamburg = haversineDistanceKm(3.7905, 98.6939, 53.5511, 9.9937);
+assert.ok(medanToHamburg > 9500 && medanToHamburg < 10500, `Expected ~9900 km, got ${medanToHamburg}`);
+assert.equal(resolveCountryName('NL'), 'Netherlands');
+assert.equal(resolveCountryName('United Kingdom'), 'United Kingdom');
+assert.equal(isDomesticIndonesia('Indonesia'), true);
+assert.equal(isDomesticIndonesia('Netherlands'), false);
+assert.equal(getComplianceRule('United Kingdom').countryName, 'United Kingdom');
+
+console.log('PASS: auth, reset token, sample order, Haversine real distance, worldwide country rules, shipping agent, domain guardrail, and digest checks passed.');

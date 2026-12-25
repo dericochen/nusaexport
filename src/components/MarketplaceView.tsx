@@ -29,14 +29,30 @@ import type {
 } from '@/lib/types';
 import { AppState, formatIdr, formatKg, formatUsd } from './ui';
 
-const DESTINATIONS: { code: DestinationCountry; label: string; freight: number }[] = [
-  { code: 'DE', label: 'Jerman (Uni Eropa)', freight: 0.42 },
-  { code: 'JP', label: 'Jepang', freight: 0.28 },
-  { code: 'US', label: 'Amerika Serikat', freight: 0.36 },
-  { code: 'SG', label: 'Singapura', freight: 0.14 },
-  { code: 'AU', label: 'Australia', freight: 0.24 },
-  { code: 'AE', label: 'Uni Emirat Arab', freight: 0.32 },
-  { code: 'ID', label: 'Domestik Indonesia', freight: 0.05 },
+const WORLD_COUNTRIES = [
+  'Germany',
+  'Japan',
+  'United States',
+  'Singapore',
+  'Australia',
+  'United Arab Emirates',
+  'Indonesia',
+  'Netherlands',
+  'United Kingdom',
+  'France',
+  'Italy',
+  'South Korea',
+  'Malaysia',
+  'Canada',
+  'Saudi Arabia',
+  'Switzerland',
+  'Norway',
+  'Sweden',
+  'Spain',
+  'Taiwan',
+  'Hong Kong',
+  'Thailand',
+  'New Zealand',
 ];
 
 function computeTierPrice(batch: ProcessedBatch, qtyKg: number) {
@@ -66,7 +82,7 @@ export default function MarketplaceView() {
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
-  const [destination, setDestination] = useState<DestinationCountry>('DE');
+  const [destination, setDestination] = useState<DestinationCountry>('Germany');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
   const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
   const [address, setAddress] = useState({
@@ -173,10 +189,10 @@ export default function MarketplaceView() {
   }, [cart, sampleKeys, state]);
 
   const totals = useMemo(() => {
-    const destObj = DESTINATIONS.find((d) => d.code === destination) || DESTINATIONS[0];
     const totalKg = cartItems.reduce((s, i) => s + i.qtyKg, 0);
     const subtotalUsd = cartItems.reduce((s, i) => s + i.unitPriceUsd * i.qtyKg, 0);
-    const freightUsd = incoterms === 'CIF' ? totalKg * destObj.freight : 0;
+    const estPerKg = destination.trim().toLowerCase() === 'indonesia' ? 0.08 : 0.42;
+    const freightUsd = incoterms === 'CIF' ? totalKg * estPerKg : 0;
     const grandTotalUsd = Number((subtotalUsd + freightUsd).toFixed(2));
     const fx = state?.fx.rate || 16250;
     return {
@@ -231,39 +247,50 @@ export default function MarketplaceView() {
     }));
   }
 
-  // Auto-run Shipping & Tariff Agent whenever cart, destination, incoterms, or priority changes
-  useEffect(() => {
-    if (!cartOpen || cartItems.length === 0) {
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const requestLiveQuote = useCallback(async () => {
+    if (cartItems.length === 0) {
       setQuote(null);
       return;
     }
-    let cancelled = false;
     setQuoteLoading(true);
-    fetch('/api/marketplace/quote', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: cartItems.map((i): CartItemInput => ({
-          batchId: i.batch.id,
-          qtyKg: i.qtyKg,
-          orderType: i.orderType,
-        })),
-        destinationCountry: destination,
-        incoterms,
-        priority,
-      }),
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!cancelled && d.quote) setQuote(d.quote as LogisticsQuote);
-      })
-      .finally(() => {
-        if (!cancelled) setQuoteLoading(false);
+    setQuoteError(null);
+    try {
+      const res = await fetch('/api/marketplace/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: cartItems.map((i): CartItemInput => ({
+            batchId: i.batch.id,
+            qtyKg: i.qtyKg,
+            orderType: i.orderType,
+          })),
+          destinationCountry: destination,
+          incoterms,
+          priority,
+          shippingAddress: {
+            streetAddress: address.streetAddress,
+            city: address.city,
+            postalCode: address.postalCode,
+            country: destination,
+          },
+        }),
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [cartOpen, cartItems, destination, incoterms, priority]);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Gagal menghitung ongkir');
+      if (d.quote) setQuote(d.quote as LogisticsQuote);
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'Gagal menghitung ongkir');
+    } finally {
+      setQuoteLoading(false);
+    }
+  }, [cartItems, destination, incoterms, priority, address.streetAddress, address.city, address.postalCode]);
+
+  // Clear stale quote when cart empties
+  useEffect(() => {
+    if (cartItems.length === 0) setQuote(null);
+  }, [cartItems.length]);
 
   async function handleCheckout() {
     if (!state?.currentUser) {
@@ -298,7 +325,7 @@ export default function MarketplaceView() {
           destinationCountry: destination,
           incoterms,
           priority,
-          shippingAddress: address,
+          shippingAddress: { ...address, country: destination },
         }),
       });
       const data = await res.json();
@@ -773,18 +800,19 @@ export default function MarketplaceView() {
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan</label>
-                      <select
+                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan (semua negara)</label>
+                      <input
+                        list="nusa-countries"
                         value={destination}
-                        onChange={(e) => setDestination(e.target.value as DestinationCountry)}
+                        onChange={(e) => setDestination(e.target.value)}
+                        placeholder="Germany / Japan / Indonesia..."
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
-                      >
-                        {DESTINATIONS.map((d) => (
-                          <option key={d.code} value={d.code}>
-                            {d.label}
-                          </option>
+                      />
+                      <datalist id="nusa-countries">
+                        {WORLD_COUNTRIES.map((c) => (
+                          <option key={c} value={c} />
                         ))}
-                      </select>
+                      </datalist>
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] text-ink-secondary">Incoterms</label>
@@ -857,27 +885,83 @@ export default function MarketplaceView() {
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono focus:border-caramel focus:outline-none"
                       />
                     </div>
+                    <button
+                      type="button"
+                      disabled={quoteLoading || !destination.trim()}
+                      onClick={requestLiveQuote}
+                      className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#6e4110] transition-colors hover:bg-[#efddc5] disabled:opacity-50"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      {quoteLoading
+                        ? 'Menghitung jarak & mencari tarif asli (Gemini)...'
+                        : 'Hitung Ongkir & Pajak Asli (AI + Koordinat)'}
+                    </button>
+                    {quoteError && (
+                      <p className="rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-2.5 py-1.5 text-[11px] text-[#8a2f22]">
+                        {quoteError}
+                      </p>
+                    )}
                   </div>
 
                   {quote && (
                     <div className="space-y-2 border-t border-border pt-3 text-xs">
                       <div className="rounded-lg bg-surface p-2.5">
-                        <p className="font-mono text-[11px] font-medium text-accent">
-                          {quote.shippingMode} · ETA {quote.etaDays} hari · {quote.bagCount} karung ({quote.grossWeightKg} kg gross)
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-ink-secondary">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <p className="font-mono text-[11px] font-medium text-accent">
+                            {quote.shippingMode} · ETA {quote.etaDays} hari · {quote.bagCount} karung
+                          </p>
+                          <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                            {quote.estimationSource === 'gemini-2.5-flash-live-search'
+                              ? 'Gemini + Live Search'
+                              : quote.estimationSource === 'gemini-2.5-flash'
+                              ? 'Gemini + Koordinat'
+                              : 'Jarak Koordinat'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-ink-secondary">
                           {quote.originPort} → {quote.destinationPort}
+                          {quote.distanceKm ? ` (${quote.distanceKm.toLocaleString('id-ID')} km)` : ''}
                         </p>
+                        {quote.destinationCoords && (
+                          <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                            Titik tujuan: {quote.destinationCoords.lat.toFixed(4)}, {quote.destinationCoords.lng.toFixed(4)}
+                          </p>
+                        )}
                         <p className="mt-0.5 text-[11px] text-ink-muted">{quote.carrierLabel}</p>
+                        {quote.rationale && (
+                          <p className="mt-1.5 border-t border-border pt-1.5 text-[11px] leading-relaxed text-ink-secondary">
+                            {quote.rationale}
+                          </p>
+                        )}
                       </div>
 
                       <div className="rounded-lg bg-surface p-2.5 text-[11px]">
                         <p className="font-medium text-ink">Skema Tarif & Bea ({quote.hsCode}):</p>
                         <p className="mt-0.5 text-ink-secondary">{quote.tariffScheme}</p>
                         <p className="mt-1 font-mono text-ink-muted">
-                          Est. Bea Masuk: {formatUsd(quote.importDutyUsd)} · Pajak: {formatUsd(quote.vatUsd)}
+                          Est. Bea Masuk: {formatUsd(quote.importDutyUsd)} ({quote.importDutyPct}%) · Pajak: {formatUsd(quote.vatUsd)} ({quote.vatPct}%)
                         </p>
+                        {quote.sources && quote.sources.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 border-t border-border pt-1.5">
+                            <span className="text-ink-muted">Sumber:</span>
+                            {quote.sources.slice(0, 3).map((src) => (
+                              <a
+                                key={src.url}
+                                href={src.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="max-w-[140px] truncate text-accent underline"
+                              >
+                                {src.title}
+                              </a>
+                            ))}
+                          </div>
+                        )}
                       </div>
+
+                      <p className="text-[10px] leading-relaxed text-ink-muted">
+                        Catatan: Harga dihitung dari jarak koordinat nyata + riset AI real-time. Nilai tagihan akhir yang mengikat dikonfirmasi ulang bersama kurir/ekspedisi saat konfirmasi pesanan.
+                      </p>
 
                       <details className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[11px]">
                         <summary className="cursor-pointer font-medium text-ink">
@@ -906,17 +990,21 @@ export default function MarketplaceView() {
                     <span className="font-mono tabular-nums">{formatUsd(quote?.subtotalCoffeeUsd ?? totals.subtotalUsd)}</span>
                   </div>
                   <div className="flex justify-between text-ink-secondary">
-                    <span>Freight ({quote?.shippingMode || incoterms})</span>
+                    <span>Ongkir utama ({quote?.shippingMode || incoterms})</span>
                     <span className="font-mono tabular-nums">{formatUsd(quote?.freightUsd ?? totals.freightUsd)}</span>
                   </div>
                   {quote && (
                     <>
                       <div className="flex justify-between text-ink-secondary">
-                        <span>Handling, Phytosanitary & Dokumen</span>
+                        <span>Antar ke alamat akhir (Last-Mile)</span>
+                        <span className="font-mono tabular-nums">{formatUsd(quote.lastMileUsd ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between text-ink-secondary">
+                        <span>Dokumen, Karantina & Handling</span>
                         <span className="font-mono tabular-nums">{formatUsd(quote.exportHandlingUsd)}</span>
                       </div>
                       <div className="flex justify-between text-ink-secondary">
-                        <span>Asuransi kargo laut/udara (0.65%)</span>
+                        <span>Asuransi pengiriman (0.65%)</span>
                         <span className="font-mono tabular-nums">{formatUsd(quote.insuranceUsd)}</span>
                       </div>
                     </>

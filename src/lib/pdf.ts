@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { COMPLIANCE_RULES } from './agent';
+import { getComplianceRule } from './agent';
 import type { HarvestLot, ProcessedBatch, PurchaseOrder } from './types';
 
 export function buildExportPackPdfBase64(
@@ -8,7 +8,7 @@ export function buildExportPackPdfBase64(
   lots: HarvestLot[]
 ): string {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const rule = COMPLIANCE_RULES[po.destinationCountry];
+  const rule = getComplianceRule(po.destinationCountry);
   let y = 48;
 
   const ensureSpace = (needed = 24) => {
@@ -82,10 +82,10 @@ export function buildExportPackPdfBase64(
     y += 14;
     doc.setFont('helvetica', 'normal');
     const costLines = [
-      `Rute: ${lb.originPort} -> ${lb.destinationPort} (${lb.shippingMode}, ETA ${lb.etaDays} hari)`,
-      `Subtotal Kopi: USD ${lb.subtotalCoffeeUsd.toFixed(2)}  |  Freight: USD ${lb.freightUsd.toFixed(2)}  |  Handling: USD ${lb.exportHandlingUsd.toFixed(2)}`,
-      `Asuransi: USD ${lb.insuranceUsd.toFixed(2)}  |  Est. Bea Masuk: USD ${lb.importDutyUsd.toFixed(2)}  |  Pajak: USD ${lb.vatUsd.toFixed(2)}`,
-      `Estimasi Total Landed: USD ${lb.estimatedLandedUsd.toFixed(2)}`,
+      `Rute: ${lb.originPort} -> ${lb.destinationPort} (${lb.shippingMode}, ETA ${lb.etaDays} hari)${lb.distanceKm ? ` · ${lb.distanceKm.toLocaleString('id-ID')} km` : ''}`,
+      `Subtotal Kopi: USD ${lb.subtotalCoffeeUsd.toFixed(2)}  |  Freight: USD ${lb.freightUsd.toFixed(2)}  |  Last-Mile: USD ${(lb.lastMileUsd ?? 0).toFixed(2)}`,
+      `Handling: USD ${lb.exportHandlingUsd.toFixed(2)}  |  Asuransi: USD ${lb.insuranceUsd.toFixed(2)}  |  Bea: USD ${lb.importDutyUsd.toFixed(2)}  |  Pajak: USD ${lb.vatUsd.toFixed(2)}`,
+      `Estimasi Total Landed: USD ${lb.estimatedLandedUsd.toFixed(2)}  |  Sumber: ${lb.estimationSource || 'standar'}`,
     ];
     for (const cl of costLines) {
       ensureSpace(15);

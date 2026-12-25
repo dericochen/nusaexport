@@ -1,16 +1,28 @@
 import { NextResponse } from 'next/server';
-import { runMarketplaceCheckoutAgent } from '@/lib/agent';
+import {
+  fetchUsdIdrRate,
+  getEffectiveWholesalePrice,
+  runMarketplaceCheckoutAgent,
+} from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
+import {
+  estimateShippingWithGemini,
+  geocodeAddress,
+  haversineDistanceKm,
+  isDomesticIndonesia,
+  pickOriginPort,
+  resolveCountryName,
+} from '@/lib/shipping';
 import { getDatabase, saveDatabase } from '@/lib/store';
 import type {
   CartItemInput,
   DestinationCountry,
   Incoterms,
+  LogisticsQuote,
   ShippingAddress,
   ShippingPriority,
 } from '@/lib/types';
 
-const VALID_COUNTRIES: DestinationCountry[] = ['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'];
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
 
 export async function POST(req: Request) {
@@ -35,25 +47,26 @@ export async function POST(req: Request) {
   };
 
   const items = Array.isArray(body.items) ? body.items : [];
-  const destinationCountry = body.destinationCountry || 'SG';
+  const rawAddr = body.shippingAddress || {};
+  const destinationCountry = String(body.destinationCountry || rawAddr.country || 'SG').trim();
   const incoterms: Incoterms = body.incoterms === 'FOB' ? 'FOB' : 'CIF';
   const priority: ShippingPriority = VALID_PRIORITIES.includes(body.priority as ShippingPriority)
     ? (body.priority as ShippingPriority)
     : 'BALANCED';
 
-  const rawAddr = body.shippingAddress || {};
   const shippingAddress: ShippingAddress = {
     recipientName: String(rawAddr.recipientName || '').trim(),
     phone: String(rawAddr.phone || '').trim(),
     streetAddress: String(rawAddr.streetAddress || '').trim(),
     city: String(rawAddr.city || '').trim(),
     postalCode: String(rawAddr.postalCode || '').trim(),
+    country: resolveCountryName(destinationCountry),
   };
 
   if (items.length === 0) {
     return NextResponse.json({ error: 'Keranjang masih kosong' }, { status: 400 });
   }
-  if (!VALID_COUNTRIES.includes(destinationCountry)) {
+  if (destinationCountry.length < 2 || destinationCountry.length > 60) {
     return NextResponse.json({ error: 'Negara tujuan tidak valid' }, { status: 400 });
   }
   if (
@@ -70,6 +83,82 @@ export async function POST(req: Request) {
   }
 
   try {
+    const validBatches = items.map((item) => {
+      const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
+      if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
+      const isSample = item.orderType === 'SAMPLE';
+      const price = isSample
+        ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
+        : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
+      return { batch, qtyKg: item.qtyKg, price, isSample };
+    });
+
+    const totalKg = validBatches.reduce((s, x) => s + x.qtyKg, 0);
+    const grossWeightKg = Math.round(totalKg * 1.03 * 10) / 10;
+    const allSample = validBatches.every((x) => x.isSample);
+    const bagSize = allSample ? 1 : totalKg >= 300 ? 60 : 25;
+    const bagCount = Math.ceil(totalKg / bagSize);
+    const subtotalUsd = Number(validBatches.reduce((s, x) => s + x.price * x.qtyKg, 0).toFixed(2));
+    const domestic = isDomesticIndonesia(destinationCountry);
+
+    let suggestedMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
+    if (domestic) suggestedMode = 'Domestic Cargo';
+    else if (allSample || (priority === 'FASTEST' && totalKg <= 1000)) suggestedMode = 'Air Freight';
+    else if (totalKg >= 12000) suggestedMode = 'Sea FCL 20ft';
+    else if (totalKg <= 80 && priority !== 'CHEAPEST') suggestedMode = 'Air Freight';
+
+    const { portName: originPort, coords: originCoords } = pickOriginPort(
+      validBatches.map((x) => x.batch.region)
+    );
+    const [destCoords, fx] = await Promise.all([
+      geocodeAddress(destinationCountry, shippingAddress),
+      fetchUsdIdrRate(),
+    ]);
+    const distanceKm = destCoords
+      ? haversineDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
+      : null;
+
+    const geminiEst = await estimateShippingWithGemini({
+      originPort,
+      destinationCountry,
+      shippingAddress,
+      distanceKm,
+      totalKg,
+      grossWeightKg,
+      bagCount,
+      subtotalUsd,
+      incoterms,
+      priority,
+      allSample,
+      fxRateIdr: fx.rate,
+      suggestedMode,
+    });
+
+    const liveEstimate = geminiEst
+      ? {
+          originPort,
+          destinationPort: geminiEst.destinationPort,
+          destinationCountryLabel: resolveCountryName(destinationCountry),
+          destinationCoords: destCoords || undefined,
+          distanceKm: distanceKm ?? undefined,
+          shippingMode: geminiEst.shippingMode,
+          carrierLabel: geminiEst.carrierLabel,
+          etaDays: geminiEst.etaDays,
+          freightUsd: geminiEst.freightUsd,
+          lastMileUsd: geminiEst.lastMileUsd,
+          exportHandlingUsd: geminiEst.exportHandlingUsd,
+          insuranceUsd: geminiEst.insuranceUsd,
+          importDutyPct: geminiEst.importDutyPct,
+          vatPct: geminiEst.vatPct,
+          tariffScheme: geminiEst.tariffScheme,
+          hsCode: geminiEst.hsCode,
+          requiredDocs: geminiEst.requiredDocs,
+          estimationSource: geminiEst.estimationSource,
+          rationale: geminiEst.rationale,
+          sources: geminiEst.sources,
+        }
+      : undefined;
+
     const result = await runMarketplaceCheckoutAgent(
       db,
       user,
@@ -77,7 +166,8 @@ export async function POST(req: Request) {
       destinationCountry,
       incoterms,
       priority,
-      shippingAddress
+      shippingAddress,
+      liveEstimate
     );
     await saveDatabase(db);
     return NextResponse.json(result, { status: 201 });

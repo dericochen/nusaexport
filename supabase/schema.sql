@@ -109,7 +109,7 @@ create table public.purchase_orders (
   buyer_name text not null,
   order_channel text not null default 'AGENT_B2B' check (order_channel in ('MARKETPLACE', 'AGENT_B2B')),
   order_type text not null default 'BULK' check (order_type in ('BULK', 'SAMPLE')),
-  destination_country text not null check (destination_country in ('DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID')),
+  destination_country text not null check (char_length(destination_country) between 2 and 60),
   incoterms text not null check (incoterms in ('FOB', 'CIF')),
   variety text not null,
   requested_kg numeric not null,

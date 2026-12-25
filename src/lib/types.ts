@@ -2,7 +2,7 @@ export type Role = 'farmer' | 'supplier' | 'exporter' | 'buyer' | 'admin';
 export type VerificationStatus = 'NEW' | 'VERIFIED' | 'SUSPENDED';
 export type CoffeeVariety = 'Arabika' | 'Robusta' | 'Liberika';
 export type ProcessMethod = 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey';
-export type DestinationCountry = 'DE' | 'JP' | 'US' | 'SG' | 'AU' | 'AE' | 'ID';
+export type DestinationCountry = string;
 export type Incoterms = 'FOB' | 'CIF';
 export type ShippingPriority = 'BALANCED' | 'FASTEST' | 'CHEAPEST';
 export type OrderType = 'BULK' | 'SAMPLE';
@@ -16,6 +16,9 @@ export interface CartItemInput {
 export interface LogisticsQuote {
   originPort: string;
   destinationPort: string;
+  destinationCountryLabel?: string;
+  destinationCoords?: { lat: number; lng: number; displayName: string };
+  distanceKm?: number;
   shippingMode: 'Air Freight' | 'Sea LCL' | 'Sea FCL 20ft' | 'Domestic Cargo';
   carrierLabel: string;
   etaDays: number;
@@ -23,6 +26,7 @@ export interface LogisticsQuote {
   grossWeightKg: number;
   subtotalCoffeeUsd: number;
   freightUsd: number;
+  lastMileUsd?: number;
   exportHandlingUsd: number;
   insuranceUsd: number;
   importDutyPct: number;
@@ -37,6 +41,9 @@ export interface LogisticsQuote {
   hsCode: string;
   requiredDocs: string[];
   eudrCompliant: boolean;
+  estimationSource?: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash' | 'haversine-distance-fallback';
+  rationale?: string;
+  sources?: Array<{ title: string; url: string }>;
   steps: AgentStep[];
 }
 
@@ -169,12 +176,15 @@ export interface LogisticsBreakdown {
   etaDays: number;
   subtotalCoffeeUsd: number;
   freightUsd: number;
+  lastMileUsd?: number;
+  distanceKm?: number;
   exportHandlingUsd: number;
   insuranceUsd: number;
   importDutyUsd: number;
   vatUsd: number;
   tariffScheme: string;
   estimatedLandedUsd: number;
+  estimationSource?: string;
 }
 
 export interface ShippingAddress {
@@ -183,6 +193,7 @@ export interface ShippingAddress {
   streetAddress: string;
   city: string;
   postalCode: string;
+  country?: string;
 }
 
 export interface ShipmentMeta {
