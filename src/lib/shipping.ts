@@ -187,6 +187,7 @@ function sanitizeEstimate(
     totalKg: number;
     subtotalUsd: number;
     domestic: boolean;
+    distanceKm?: number | null;
   },
   estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite',
   sources: Array<{ title: string; url: string }>
@@ -205,8 +206,23 @@ function sanitizeEstimate(
   const destinationPort = String(raw.destinationPort || '').trim();
   const carrierLabel = String(raw.carrierLabel || '').trim();
   const etaDays = Number(raw.etaDays);
-  const freightUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number(raw.freightUsd)) : 0;
-  const lastMileUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number(raw.lastMileUsd)) : 0;
+  const freightRaw = Number(raw.freightUsd);
+  const lastMileRaw = Number(raw.lastMileUsd);
+  // Sanity floor: on CIF orders, freight must be itemized as a positive real cost (never 0)
+  let freightUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(freightRaw) ? freightRaw : 0) : 0;
+  let lastMileUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(lastMileRaw) ? lastMileRaw : 0) : 0;
+  if (defaults.incoterms === 'CIF' && freightUsd <= 0) {
+    const km = Math.max(50, defaults.distanceKm || (defaults.domestic ? 800 : 6000));
+    const perKg = defaults.domestic
+      ? 0.05 + (km / 1000) * 0.14
+      : shippingMode === 'Air Freight'
+      ? 1.5 + (km / 1000) * 0.36
+      : 0.1 + (km / 1000) * 0.036;
+    freightUsd = Number((defaults.totalKg * perKg).toFixed(2));
+  }
+  if (defaults.incoterms === 'CIF' && lastMileUsd <= 0) {
+    lastMileUsd = Number((defaults.domestic ? Math.max(3, defaults.totalKg * 0.12) : Math.min(220, 18 + Math.ceil(defaults.totalKg / 25) * 3)).toFixed(2));
+  }
   const exportHandlingUsd = Math.max(0, Number(raw.exportHandlingUsd));
   const importDutyPct = Math.max(0, Math.min(100, Number(raw.importDutyPct)));
   const vatPct = Math.max(0, Math.min(40, Number(raw.vatPct)));
@@ -228,7 +244,7 @@ function sanitizeEstimate(
   const rawIns = Number(raw.insuranceUsd);
   const insuranceUsd =
     defaults.incoterms === 'CIF'
-      ? Number.isFinite(rawIns) && rawIns >= 0
+      ? Number.isFinite(rawIns) && rawIns > 0
         ? Number(rawIns.toFixed(2))
         : Number(((defaults.subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
       : 0;
@@ -309,11 +325,11 @@ export async function estimateShippingWithGemini(params: {
     `Origin: ${params.originPort}, Indonesia`,
     `Full destination address: ${fullAddr}`,
     params.distanceKm ? `Great-circle distance: ${params.distanceKm} km` : '',
-    `Cargo: ${params.totalKg} kg net (${params.grossWeightKg} kg gross, ${params.bagCount} bag(s)), value USD ${params.subtotalUsd.toFixed(2)}`,
+    `Cargo: ${params.totalKg} kg net (${params.grossWeightKg} kg gross, ${params.bagCount} bag(s)), coffee-only value USD ${params.subtotalUsd.toFixed(2)}`,
     `Order type: ${params.allSample ? 'Sample pack (1-5 kg courier/air)' : 'Commercial/wholesale bulk'}`,
-    `Incoterms: ${params.incoterms} (if FOB, freightUsd=0, lastMileUsd=0, insuranceUsd=0)`,
+    `Incoterms: ${params.incoterms}. IMPORTANT: Because the coffee-only value excludes shipping, when Incoterms is CIF you MUST output SEPARATE POSITIVE USD numbers for freightUsd (main ocean/air/domestic leg), lastMileUsd (port/hub delivery to the exact street & postal code), and insuranceUsd (approx 0.65% of coffee+freight). Do NOT set freightUsd to 0 for CIF! Only set freightUsd=0, lastMileUsd=0, insuranceUsd=0 if Incoterms is FOB.`,
     `Priority: ${params.priority}, Suggested mode: ${params.suggestedMode}, Live FX: 1 USD = ${params.fxRateIdr} IDR`,
-    `Is domestic Indonesia: ${domestic ? 'YES (use real domestic courier/cargo rates like JNE Trucking/Lion Parcel/Pos Indonesia and 11% PPN, 0% import duty)' : 'NO (international export)'}`,
+    `Is domestic Indonesia: ${domestic ? 'YES (use real domestic Indonesian courier/cargo market rates in USD equivalent like JNE Trucking/Lion Parcel/Pos Indonesia, exportHandlingUsd ~ 0-5 USD, importDutyPct=0, vatPct=11)' : 'NO (international export)'}`,
     `Respond ONLY with a single valid JSON object (no extra prose) matching these keys:`,
     `{`,
     `  "destinationPort": "exact real nearest seaport/airport/city hub to the destination address",`,
@@ -363,6 +379,7 @@ export async function estimateShippingWithGemini(params: {
           totalKg: params.totalKg,
           subtotalUsd: params.subtotalUsd,
           domestic,
+          distanceKm: params.distanceKm,
         },
         'gemini-3.5-flash-lite',
         []
