@@ -10,11 +10,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Coffee,
-  Factory,
   FileCheck2,
   Layers,
   MapPin,
   ShieldCheck,
+  ShoppingBag,
   Sprout,
   Truck,
 } from 'lucide-react';
@@ -28,119 +28,76 @@ interface SlideItem {
   origin: string;
   metricLabel: string;
   metricValue: string;
-  code: string;
 }
 
 const SLIDES: SlideItem[] = [
   {
     id: 'harvest',
     image: '/images/slide-harvest.jpg',
-    stage: '01 · Kebun Petani',
-    title: 'Panen petik merah dengan koordinat kebun terverifikasi',
+    stage: 'Langkah 1 · Dari Kebun Petani',
+    title: 'Dipetik langsung dari kebun petani Indonesia yang jelas asalnya',
     caption:
-      'Petani dan koperasi mencatat lot panen, kadar air, harga kebun, serta titik GPS untuk kepatuhan EUDR sebelum dijual langsung ke pembeli global maupun pengekspor.',
-    origin: 'Aceh Tengah · Dataran Tinggi Gayo (1.450 mdpl)',
-    metricLabel: 'Standar kadar air',
-    metricValue: '11.4% – 12.0%',
-    code: 'LOT-GYO-041',
+      'Petani mencatat hasil panen, jumlah stok, dan lokasi kebunnya agar pembeli tahu persis dari mana biji kopi berasal dan petani mendapat harga yang adil.',
+    origin: 'Aceh, Sulawesi, Bali, Lampung, hingga Jambi',
+    metricLabel: 'Kondisi biji kopi',
+    metricValue: 'Kering & Siap Kirim',
   },
   {
     id: 'mill',
     image: '/images/slide-mill.jpg',
-    stage: '02 · Pasca-Panen Koperasi',
-    title: 'Kurasi batch green bean ekspor langsung dari hulu',
+    stage: 'Langkah 2 · Dijemur & Dipilih',
+    title: 'Biji kopi disortir rapi agar kualitasnya tetap terjaga',
     caption:
-      'Petani dan koperasi mengolah hasil panen menjadi batch Washed, Wet-Hulled, atau Honey lengkap dengan skor cupping, MOQ, dan harga borongan transparan tanpa perantara.',
-    origin: 'Tana Toraja & Gayo · Fasilitas Pasca-Panen Koperasi',
-    metricLabel: 'Skor cupping spesialti',
-    metricValue: '85.2 – 86.8 SCA',
-    code: 'BTC-TRJ-204',
+      'Setelah dipanen, petani dan kelompok tani mengeringkan serta memilih biji terbaik. Harga satuan maupun harga grosir tertulis jelas sejak awal.',
+    origin: 'Langsung dari petani & kelompok tani daerah',
+    metricLabel: 'Kualitas rasa',
+    metricValue: 'Pilihan Terbaik',
   },
   {
     id: 'export',
     image: '/images/slide-export.jpg',
-    stage: '03 · Pengapalan Ekspor',
-    title: 'Alokasi lintas koperasi siap kontainer dan Export Pack PDF',
+    stage: 'Langkah 3 · Dikirim ke Tujuan',
+    title: 'Pengiriman ke luar negeri maupun dalam negeri dihitung otomatis',
     caption:
-      'Pembeli global dan pengekspor menggabungkan pasokan beberapa koperasi petani, menjalankan agen rute & tarif AI, melewati Gate 1 & Gate 2, hingga dokumen ekspor resmi terbit.',
-    origin: 'Belawan & Tanjung Priok → Hamburg · Kyoto · Seattle',
-    metricLabel: 'Kode HS & kepatuhan',
-    metricValue: 'HS 0901.11 · EUDR',
-    code: 'PO-NUSA-2026-014',
+      'Pembeli cukup memilih jumlah kopi dan negara tujuan. Sistem membantu menghitung ongkos kirim, perkiraan pajak, hingga kelengkapan surat sebelum barang dikirim.',
+    origin: 'Dikirim ke Jerman, Jepang, Amerika, Singapura, & kota lain',
+    metricLabel: 'Pengiriman & surat',
+    metricValue: 'Dihitung Otomatis',
   },
 ];
 
 const ORIGIN_TICKER = [
-  'Arabika Gayo · Aceh Tengah · SCA 86.4',
-  'Arabika Toraja Sesean · Sulawesi · SCA 85.2',
-  'Fine Robusta Lampung Barat · Sumatra · SCA 81.8',
-  'Arabika Kintamani · Bangli, Bali · EUDR Verified',
-  'Liberika Gambut Tungkal · Jambi · Specialty',
-  'HS 0901.11.20 · Jerman · Jepang · Amerika Serikat',
+  'Kopi dari Aceh · Wangi rempah & lembut',
+  'Kopi dari Sulawesi · Kaya rasa & manis alami',
+  'Kopi dari Lampung · Mantap & cocok untuk susu',
+  'Kopi dari Bali · Segar dengan sentuhan buah',
+  'Kopi dari Jambi · Unik & beraroma khas',
+  'Kirim mudah ke dalam negeri maupun luar negeri',
 ];
 
-const LEDGER_STAGES = [
+const JOURNEY_STAGES = [
   {
     idx: 0,
-    title: 'Tahap 1 · Kebun Petani',
-    meta: '3 lot terverifikasi EUDR',
-    detail: 'LOT-GYO-041 (1.400 kg) · LOT-TRJ-019 (950 kg)',
-    badge: 'GPS 4.63, 96.84',
+    title: '1. Kebun Petani',
+    meta: 'Asal jelas',
+    detail: 'Petani mencatat hasil panen dan lokasi kebun yang terverifikasi.',
+    badge: 'Terlacak dari sumbernya',
   },
   {
     idx: 1,
-    title: 'Tahap 2 · Batch Koperasi Petani',
-    meta: 'Gate 2 · 2/2 disetujui',
-    detail: 'Koperasi Gayo (1.800 kg) + Koperasi Toraja (400 kg)',
-    badge: 'BTC-GYO-101 · BTC-TRJ-204',
+    title: '2. Stok Siap Jual',
+    meta: 'Harga transparan',
+    detail: 'Kelompok tani menggabungkan hasil panen dan memasang harga yang jelas.',
+    badge: 'Bisa beli satuan atau jumlah besar',
   },
   {
     idx: 2,
-    title: 'Tahap 3 · Pengekspor & Export Pack',
-    meta: '$19,954.00 · CIF Jerman',
-    detail: 'Gate 1 + Gate 2 selesai · SHA-256 tercatat · PDF Siap',
-    badge: 'PO-NUSA-2026-014',
+    title: '3. Konfirmasi & Kirim',
+    meta: 'Aman dua pihak',
+    detail: 'Pembeli dan petani sama-sama menyetujui pesanan sebelum barang dikirim.',
+    badge: 'Ongkir & surat diurus otomatis',
   },
 ];
-
-function Reveal({
-  children,
-  className = '',
-  delayMs = 0,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  delayMs?: number;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.14 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: `${delayMs}ms` }}
-      className={`${visible ? 'reveal-visible' : 'reveal-hidden'} ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
 
 export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [slideIndex, setSlideIndex] = useState(0);
@@ -152,147 +109,153 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
   useEffect(() => {
     const timer = setInterval(() => {
       setSlideIndex((prev) => (prev + 1) % SLIDES.length);
-    }, 6000);
+    }, 6500);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveStage((prev) => (prev + 1) % LEDGER_STAGES.length);
-    }, 3200);
+      setActiveStage((prev) => (prev + 1) % JOURNEY_STAGES.length);
+    }, 3400);
     return () => clearInterval(timer);
   }, []);
 
-  // GSAP + ScrollTrigger + 3D perspective motion with reduced-motion respect
+  // Safe GSAP 3D animations: text & cards ALWAYS stay visible (never trapped at opacity: 0)
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const mm = gsap.matchMedia();
 
-    mm.add(
-      {
-        motionOk: '(prefers-reduced-motion: no-preference)',
-      },
-      (context) => {
-        if (!context.conditions?.motionOk) return;
-
-        // Hero staggered 3D lift entrance
-        gsap.from('.hero-stagger', {
-          y: 26,
-          opacity: 0,
-          rotateX: 12,
-          transformOrigin: 'center bottom',
-          duration: 0.78,
-          stagger: 0.08,
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      // Gentle vertical + 3D lift on hero text without hiding content
+      gsap.fromTo(
+        '.hero-stagger',
+        { y: 18, rotateX: 6, transformPerspective: 1000 },
+        {
+          y: 0,
+          rotateX: 0,
+          duration: 0.7,
+          stagger: 0.06,
           ease: 'power3.out',
           clearProps: 'transform',
-        });
+        }
+      );
 
-        // Subtle continuous 3D parallax float on hero depth badges
-        gsap.to('.hero-depth-chip', {
-          y: -8,
-          duration: 2.6,
-          stagger: 0.45,
-          repeat: -1,
-          yoyo: true,
-          ease: 'sine.inOut',
-        });
+      // Gentle floating depth badges on hero 3D card
+      gsap.to('.hero-depth-chip', {
+        y: -7,
+        duration: 2.6,
+        stagger: 0.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
 
-        // Scroll-linked 3D perspective tilt into view for gallery showcase
-        gsap.fromTo(
-          '.gallery-3d-frame',
-          {
-            rotateX: 10,
-            scale: 0.94,
-            y: 44,
-            transformPerspective: 1200,
-            transformOrigin: 'center top',
-          },
-          {
-            rotateX: 0,
-            scale: 1,
-            y: 0,
-            ease: 'power2.out',
-            scrollTrigger: {
-              trigger: '#galeri',
-              start: 'top 82%',
-              end: 'top 30%',
-              scrub: 0.65,
-            },
-          }
-        );
-
-        // Role cards 3D fan-in on scroll
-        gsap.from('.role-3d-card', {
-          y: 38,
-          opacity: 0,
-          rotateY: -10,
+      // Scroll-linked 3D perspective lift on gallery showcase (stays opacity: 1)
+      gsap.fromTo(
+        '.gallery-3d-frame',
+        {
           rotateX: 8,
-          transformPerspective: 1000,
-          duration: 0.72,
-          stagger: 0.12,
-          ease: 'power3.out',
+          scale: 0.96,
+          y: 28,
+          transformPerspective: 1200,
+          transformOrigin: 'center top',
+        },
+        {
+          rotateX: 0,
+          scale: 1,
+          y: 0,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: '#galeri',
+            start: 'top 90%',
+            end: 'top 35%',
+            scrub: 0.5,
+          },
+        }
+      );
+
+      // Subtle 3D tilt-in for role cards (immediateRender: false keeps them always visible)
+      gsap.fromTo(
+        '.role-3d-card',
+        { y: 26, rotateX: 8, transformPerspective: 1000 },
+        {
+          y: 0,
+          rotateX: 0,
+          duration: 0.65,
+          stagger: 0.1,
+          ease: 'power2.out',
+          immediateRender: false,
           clearProps: 'transform',
           scrollTrigger: {
             trigger: '#peran',
-            start: 'top 76%',
+            start: 'top 85%',
             once: true,
           },
-        });
+        }
+      );
 
-        // Agentic step cards 3D depth rise on scroll
-        gsap.from('.agent-3d-card', {
-          y: 28,
-          opacity: 0,
-          rotateX: 12,
-          transformPerspective: 900,
-          duration: 0.65,
-          stagger: 0.09,
+      // Subtle 3D lift-in for how-it-works cards
+      gsap.fromTo(
+        '.step-3d-card',
+        { y: 22, rotateX: 7, transformPerspective: 900 },
+        {
+          y: 0,
+          rotateX: 0,
+          duration: 0.55,
+          stagger: 0.08,
           ease: 'power2.out',
+          immediateRender: false,
           clearProps: 'transform',
           scrollTrigger: {
-            trigger: '#agen',
-            start: 'top 78%',
+            trigger: '#cara-kerja',
+            start: 'top 85%',
             once: true,
           },
-        });
-
-        // Pointer-reactive 3D tilt on Hero Supply-to-Export ledger
-        const card = heroCardRef.current;
-        if (card) {
-          const rotXTo = gsap.quickTo(card, 'rotationX', { duration: 0.45, ease: 'power3.out' });
-          const rotYTo = gsap.quickTo(card, 'rotationY', { duration: 0.45, ease: 'power3.out' });
-          const onMove = (e: PointerEvent) => {
-            const rect = card.getBoundingClientRect();
-            const px = (e.clientX - rect.left) / rect.width - 0.5;
-            const py = (e.clientY - rect.top) / rect.height - 0.5;
-            rotYTo(px * 12);
-            rotXTo(-py * 10);
-          };
-          const onLeave = () => {
-            rotXTo(0);
-            rotYTo(0);
-          };
-          card.addEventListener('pointermove', onMove);
-          card.addEventListener('pointerleave', onLeave);
-          return () => {
-            card.removeEventListener('pointermove', onMove);
-            card.removeEventListener('pointerleave', onLeave);
-          };
         }
-      },
-      rootRef
-    );
+      );
+
+      // Pointer-reactive 3D tilt on Hero journey card
+      const card = heroCardRef.current;
+      let removeListeners: (() => void) | undefined;
+      if (card) {
+        const rotXTo = gsap.quickTo(card, 'rotationX', { duration: 0.45, ease: 'power3.out' });
+        const rotYTo = gsap.quickTo(card, 'rotationY', { duration: 0.45, ease: 'power3.out' });
+        const onMove = (e: PointerEvent) => {
+          const rect = card.getBoundingClientRect();
+          const px = (e.clientX - rect.left) / rect.width - 0.5;
+          const py = (e.clientY - rect.top) / rect.height - 0.5;
+          rotYTo(px * 10);
+          rotXTo(-py * 8);
+        };
+        const onLeave = () => {
+          rotXTo(0);
+          rotYTo(0);
+        };
+        card.addEventListener('pointermove', onMove);
+        card.addEventListener('pointerleave', onLeave);
+        removeListeners = () => {
+          card.removeEventListener('pointermove', onMove);
+          card.removeEventListener('pointerleave', onLeave);
+        };
+      }
+
+      ScrollTrigger.refresh();
+      return () => {
+        removeListeners?.();
+      };
+    }, rootRef);
 
     return () => mm.revert();
   }, []);
 
-  // Subtle 3D text entrance whenever active carousel slide changes
+  // Crisp 3D slide caption transition without hiding text
   useEffect(() => {
-    if (!slideOverlayRef.current) return;
+    const el = slideOverlayRef.current;
+    if (!el) return;
     gsap.fromTo(
-      slideOverlayRef.current,
-      { y: 14, opacity: 0.35, rotateX: 8, transformPerspective: 900 },
-      { y: 0, opacity: 1, rotateX: 0, duration: 0.5, ease: 'power2.out' }
+      el,
+      { y: 12, rotateX: 5, transformPerspective: 900 },
+      { y: 0, rotateX: 0, duration: 0.45, ease: 'power2.out', clearProps: 'transform' }
     );
   }, [slideIndex]);
 
@@ -300,7 +263,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
 
   return (
     <div ref={rootRef} className="min-h-screen bg-canvas text-ink">
-      {/* Top Navigation on Deep Roast */}
+      {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-[#332218] bg-roast/95 text-[#f7efe4] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-6 py-3.5">
           <Link href="/" className="flex items-center gap-2.5">
@@ -312,11 +275,11 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
 
           <nav className="hidden items-center gap-7 text-sm text-[#cbb9a6] md:flex">
             <Link href="/marketplace" className="font-medium text-crema transition-colors hover:text-white">
-              Katalog Marketplace
+              Lihat Katalog Kopi
             </Link>
-            <a href="#galeri" className="transition-colors hover:text-[#fff9f0]">Galeri ekspor</a>
-            <a href="#peran" className="transition-colors hover:text-[#fff9f0]">Peran B2B</a>
-            <a href="#agen" className="transition-colors hover:text-[#fff9f0]">Agen & persetujuan</a>
+            <a href="#galeri" className="transition-colors hover:text-[#fff9f0]">Cerita Perjalanan</a>
+            <a href="#peran" className="transition-colors hover:text-[#fff9f0]">Siapa Saja?</a>
+            <a href="#cara-kerja" className="transition-colors hover:text-[#fff9f0]">Cara Kerja</a>
           </nav>
 
           <div className="flex items-center gap-4">
@@ -325,7 +288,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 href="/dashboard"
                 className="inline-flex items-center gap-2 rounded-lg bg-caramel px-4 py-2 text-sm font-medium text-roast transition-colors hover:bg-crema"
               >
-                Buka ruang kerja
+                Buka Akun Saya
                 <ArrowRight className="h-4 w-4" />
               </Link>
             ) : (
@@ -337,7 +300,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                   href="/register"
                   className="inline-flex items-center gap-2 rounded-lg bg-caramel px-4 py-2 text-sm font-medium text-roast transition-colors hover:bg-crema"
                 >
-                  Daftar akun
+                  Daftar Gratis
                 </Link>
               </>
             )}
@@ -346,9 +309,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
       </header>
 
       <main>
-        {/* Espresso Roast Hero Section */}
+        {/* Hero Section */}
         <section className="relative overflow-hidden bg-roast text-[#f7efe4]">
-          {/* Subtle warm coffee-roast ambient depth (strictly warm neutral tones) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 opacity-35"
@@ -358,19 +320,19 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             }}
           />
 
-          <div className="relative mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:py-22">
+          <div className="relative mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:py-24">
             <div className="lg:col-span-6" style={{ perspective: '1000px' }}>
-              <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#443022] bg-[#261810] px-3 py-1 text-xs text-crema">
+              <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#443022] bg-[#261810] px-3.5 py-1.5 text-xs text-crema">
                 <Coffee className="h-3.5 w-3.5 text-caramel" />
-                <span>Khusus Roastery & Importir Kopi Global · Langsung dari Hulu Indonesia</span>
+                <span>Belanja kopi langsung dari petani Indonesia</span>
               </div>
 
-              <h1 className="hero-stagger mt-5 text-4xl font-semibold leading-[1.13] tracking-tight text-[#fffaf2] sm:text-[46px]">
-                Beli kopi spesialti Indonesia secara borongan, rute & tarif diatur agen AI
+              <h1 className="hero-stagger mt-5 text-4xl font-semibold leading-[1.15] tracking-tight text-[#fffaf2] sm:text-[46px]">
+                Beli kopi asli Indonesia langsung dari petani, pengiriman dihitung otomatis
               </h1>
 
-              <p className="hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[#cbb8a4]">
-                Dibangun khusus untuk roastery dan importir kopi global (25 kg hingga kontainer penuh). Beli kopi terverifikasi langsung dari petani dan koperasi Indonesia tanpa perantara berlapis, biarkan agen menghitung rute pelabuhan, bea masuk FTA/CEPA, serta kepatuhan EUDR — sementara persetujuan akhir tetap di tangan manusia.
+              <p className="hero-stagger mt-5 max-w-xl text-base leading-relaxed text-[#d7c6b4]">
+                Tidak perlu bingung soal urusan kirim ke luar negeri atau cari perantara. Anda bisa memesan kopi dalam jumlah kecil maupun besar langsung dari petani Indonesia. Asisten pintar kami membantu menghitung ongkos kirim, pajak, dan surat-surat — Anda cukup memeriksa lalu menyetujui.
               </p>
 
               <div className="hero-stagger mt-8 flex flex-wrap items-center gap-3">
@@ -378,68 +340,70 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                   href="/marketplace"
                   className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-transform duration-200 hover:bg-crema active:scale-[0.98]"
                 >
-                  Belanja Borongan di Katalog
+                  Lihat Katalog Kopi
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
                   href={isLoggedIn ? '/dashboard' : '/register'}
                   className="inline-flex items-center gap-2 rounded-lg border border-[#4a3526] bg-[#261810] px-5 py-2.5 text-sm font-medium text-[#f2e6d8] transition-colors hover:border-caramel/60 hover:text-white"
                 >
-                  {isLoggedIn ? 'Buka Dashboard' : 'Daftar Akun B2B'}
+                  {isLoggedIn ? 'Buka Dashboard' : 'Buat Akun Baru'}
                 </Link>
               </div>
 
               <div className="hero-stagger mt-9 grid grid-cols-3 gap-4 border-t border-[#342318] pt-6">
                 <div>
-                  <p className="font-mono text-xl font-semibold text-crema tabular-nums">3 Peran</p>
-                  <p className="mt-0.5 text-xs text-[#a89480]">Akun mandiri B2B</p>
+                  <p className="text-lg font-semibold text-crema">Tanpa Perantara</p>
+                  <p className="mt-0.5 text-xs text-[#cbb8a4]">Langsung dari kebun</p>
                 </div>
                 <div>
-                  <p className="font-mono text-xl font-semibold text-crema tabular-nums">6 Alat AI</p>
-                  <p className="mt-0.5 text-xs text-[#a89480]">FX, EUDR & alokasi</p>
+                  <p className="text-lg font-semibold text-crema">Biaya Jelas</p>
+                  <p className="mt-0.5 text-xs text-[#cbb8a4]">Ongkir dihitung otomatis</p>
                 </div>
                 <div>
-                  <p className="font-mono text-xl font-semibold text-crema tabular-nums">Gate 1 & 2</p>
-                  <p className="mt-0.5 text-xs text-[#a89480]">Persetujuan manusia</p>
+                  <p className="text-lg font-semibold text-crema">Aman & Jujur</p>
+                  <p className="mt-0.5 text-xs text-[#cbb8a4]">Disetujui dua pihak</p>
                 </div>
               </div>
             </div>
 
-            {/* Interactive 3D Pointer-Reactive Supply-to-Export Ledger Card */}
+            {/* Interactive 3D Pointer-Reactive Journey Card */}
             <div className="lg:col-span-6" style={{ perspective: '1200px' }}>
               <div
                 ref={heroCardRef}
                 style={{ transformStyle: 'preserve-3d' }}
                 className="relative rounded-2xl border border-[#3d2a1e] bg-[#23160f]/95 p-6 shadow-2xl will-change-transform"
               >
-                {/* Layered 3D Floating Depth Badges */}
                 <div
-                  style={{ transform: 'translateZ(36px)' }}
-                  className="hero-depth-chip pointer-events-none absolute -right-3 -top-4 hidden rounded-lg border border-[#593d29] bg-[#2c1c12] px-3 py-1.5 font-mono text-[11px] text-crema shadow-xl sm:block"
+                  style={{ transform: 'translateZ(30px)' }}
+                  className="hero-depth-chip pointer-events-none absolute -right-2 -top-4 hidden rounded-lg border border-[#593d29] bg-[#2c1c12] px-3 py-1.5 text-xs font-medium text-crema shadow-xl sm:block"
                 >
-                  GPS 4.63, 96.84 · EUDR
+                  Asal Kebun Jelas & Terverifikasi
                 </div>
                 <div
-                  style={{ transform: 'translateZ(32px)' }}
-                  className="hero-depth-chip pointer-events-none absolute -bottom-4 -left-3 hidden rounded-lg border border-[#2d6d4d] bg-[#163827] px-3 py-1.5 font-mono text-[11px] text-[#a5e7c4] shadow-xl sm:block"
+                  style={{ transform: 'translateZ(26px)' }}
+                  className="hero-depth-chip pointer-events-none absolute -bottom-4 -left-2 hidden rounded-lg border border-[#2d6d4d] bg-[#163827] px-3 py-1.5 text-xs font-medium text-[#a5e7c4] shadow-xl sm:block"
                 >
-                  HS 0901.11 · 0% Duty EU/JP
+                  Ongkir & Pajak Diurus Otomatis
                 </div>
 
-                <div className="flex items-center justify-between border-b border-[#3a281d] pb-4" style={{ transform: 'translateZ(18px)' }}>
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3a281d] pb-4"
+                  style={{ transform: 'translateZ(14px)' }}
+                >
                   <div>
-                    <p className="font-mono text-xs text-caramel">PO-NUSA-2026-014</p>
+                    <p className="text-xs font-medium text-caramel">Contoh alur pesanan</p>
                     <p className="mt-0.5 text-sm font-semibold text-[#fff9f0]">
-                      Alokasi 2.200 kg Arabika · CIF Jerman
+                      Pesan kopi dari kebun hingga sampai tujuan
                     </p>
                   </div>
                   <span className="rounded-md border border-[#2d6d4d] bg-[#163827] px-2.5 py-1 text-xs font-medium text-[#9be0bc]">
-                    EUDR Terverifikasi
+                    Terverifikasi
                   </span>
                 </div>
 
                 <div className="mt-5 space-y-3 border-l-2 border-[#473123] pl-5">
-                  {LEDGER_STAGES.map((st) => {
+                  {JOURNEY_STAGES.map((st) => {
                     const isActive = activeStage === st.idx;
                     return (
                       <button
@@ -448,8 +412,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                         onClick={() => setActiveStage(st.idx)}
                         className={`relative block w-full rounded-xl border p-3.5 text-left transition-all duration-300 ${
                           isActive
-                            ? 'border-caramel/70 bg-[#2f1e14] shadow-md'
-                            : 'border-[#352419] bg-[#1d120c]/70 hover:border-[#4c3424]'
+                            ? 'border-caramel/75 bg-[#2f1e14] shadow-md'
+                            : 'border-[#352419] bg-[#1d120c]/80 hover:border-[#4c3424]'
                         }`}
                       >
                         <span
@@ -458,11 +422,11 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                           }`}
                         />
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-crema">{st.title}</span>
-                          <span className="font-mono text-[11px] text-[#b49f89] tabular-nums">{st.meta}</span>
+                          <span className="text-sm font-medium text-crema">{st.title}</span>
+                          <span className="text-[11px] text-[#cbb8a4]">{st.meta}</span>
                         </div>
-                        <p className="mt-1 text-xs text-[#e7dacb]">{st.detail}</p>
-                        <p className="mt-1.5 font-mono text-[11px] text-caramel">{st.badge}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#efe4d6]">{st.detail}</p>
+                        <p className="mt-1.5 text-[11px] font-medium text-caramel">{st.badge}</p>
                       </button>
                     );
                   })}
@@ -471,50 +435,48 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             </div>
           </div>
 
-          {/* Animated Origin Marquee Strip */}
-          <div className="overflow-hidden border-t border-[#342318] bg-[#140c07] py-3">
+          {/* Warm Marquee Strip */}
+          <div className="overflow-hidden border-t border-[#342318] bg-[#140c07] py-3.5">
             <div className="animate-marquee gap-10">
               {[...ORIGIN_TICKER, ...ORIGIN_TICKER].map((item, i) => (
-                <div key={`${item}-${i}`} className="flex shrink-0 items-center gap-3 text-xs text-[#cbb8a4]">
+                <div key={`${item}-${i}`} className="flex shrink-0 items-center gap-3 text-xs text-[#d6c5b3]">
                   <span className="h-1.5 w-1.5 rounded-full bg-caramel" />
-                  <span className="font-mono">{item}</span>
+                  <span>{item}</span>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Interactive Coffee Export Slide Showcase */}
-        <section id="galeri" className="mx-auto max-w-[1280px] px-6 py-18">
-          <Reveal>
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="max-w-2xl">
-                <p className="font-mono text-xs text-caramel">Perjalanan biji kopi Indonesia</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                  Setiap tahap ekspor tercatat rapi dari hulu ke hilir
-                </h2>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Slide sebelumnya"
-                  onClick={() => setSlideIndex((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-caramel hover:bg-surface-muted"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Slide berikutnya"
-                  onClick={() => setSlideIndex((prev) => (prev + 1) % SLIDES.length)}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-caramel hover:bg-surface-muted"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+        {/* Visual Story Carousel */}
+        <section id="galeri" className="mx-auto max-w-[1280px] px-6 py-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold text-caramel">Perjalanan kopi Indonesia</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                Lihat bagaimana kopi sampai dari kebun ke tangan Anda
+              </h2>
             </div>
-          </Reveal>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Gambar sebelumnya"
+                onClick={() => setSlideIndex((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)}
+                className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-caramel hover:bg-surface-muted"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Gambar berikutnya"
+                onClick={() => setSlideIndex((prev) => (prev + 1) % SLIDES.length)}
+                className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-caramel hover:bg-surface-muted"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
 
           <div className="mt-7" style={{ perspective: '1200px' }}>
             <div className="gallery-3d-frame overflow-hidden rounded-2xl border border-border bg-roast shadow-xl will-change-transform">
@@ -537,36 +499,35 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                         className="absolute inset-0"
                         style={{
                           background:
-                            'linear-gradient(to top, rgba(20,12,7,0.92) 0%, rgba(20,12,7,0.42) 48%, rgba(20,12,7,0.12) 100%)',
+                            'linear-gradient(to top, rgba(20,12,7,0.92) 0%, rgba(20,12,7,0.48) 50%, rgba(20,12,7,0.12) 100%)',
                         }}
                       />
                     </div>
                   );
                 })}
 
-                {/* Slide Overlay Content */}
+                {/* Slide Overlay Content — always crisp & opaque */}
                 <div ref={slideOverlayRef} className="absolute inset-x-0 bottom-0 z-20 p-6 sm:p-8">
                   <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
                     <div className="max-w-2xl">
-                      <span className="inline-block rounded-md border border-caramel/50 bg-[#23160f]/90 px-2.5 py-1 font-mono text-xs text-crema">
+                      <span className="inline-block rounded-md border border-caramel/55 bg-[#23160f]/95 px-2.5 py-1 text-xs font-medium text-crema">
                         {currentSlide.stage}
                       </span>
                       <h3 className="mt-3 text-2xl font-semibold text-[#fffaf2] sm:text-3xl">
                         {currentSlide.title}
                       </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[#dfd0c0]">
+                      <p className="mt-2 text-sm leading-relaxed text-[#f0e3d5]">
                         {currentSlide.caption}
                       </p>
-                      <p className="mt-3 flex items-center gap-1.5 font-mono text-xs text-crema">
+                      <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-crema">
                         <MapPin className="h-3.5 w-3.5 text-caramel" />
                         {currentSlide.origin}
                       </p>
                     </div>
 
-                    <div className="shrink-0 rounded-xl border border-[#4b3425] bg-[#1c120b]/90 px-4 py-3 text-left backdrop-blur-xs">
-                      <p className="font-mono text-[11px] text-caramel">{currentSlide.code}</p>
-                      <p className="mt-1 text-xs text-[#c8b5a2]">{currentSlide.metricLabel}</p>
-                      <p className="mt-0.5 font-mono text-lg font-semibold text-[#fff9f0] tabular-nums">
+                    <div className="shrink-0 rounded-xl border border-[#4b3425] bg-[#1c120b]/95 px-4 py-3 text-left">
+                      <p className="text-xs text-[#cbb8a4]">{currentSlide.metricLabel}</p>
+                      <p className="mt-0.5 text-base font-semibold text-[#fff9f0]">
                         {currentSlide.metricValue}
                       </p>
                     </div>
@@ -574,8 +535,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 </div>
               </div>
 
-              {/* Slide Selector Tabs + Animated Progress Bar */}
-              <div className="grid grid-cols-3 border-t border-[#352419] bg-[#180f0a]">
+              {/* Slide Selector Tabs */}
+              <div className="grid grid-cols-1 divide-y divide-[#352419] border-t border-[#352419] bg-[#180f0a] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 {SLIDES.map((s, idx) => {
                   const active = idx === slideIndex;
                   return (
@@ -584,10 +545,10 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                       type="button"
                       onClick={() => setSlideIndex(idx)}
                       className={`relative px-4 py-3.5 text-left transition-colors ${
-                        active ? 'bg-[#261810] text-[#fff9f0]' : 'text-[#a38e7a] hover:text-[#dfd0c0]'
+                        active ? 'bg-[#261810] text-[#fff9f0]' : 'text-[#b5a08c] hover:text-[#f0e3d5]'
                       }`}
                     >
-                      <p className="font-mono text-[11px] text-caramel">{s.stage}</p>
+                      <p className="text-[11px] font-medium text-caramel">{s.stage}</p>
                       <p className="mt-0.5 truncate text-xs font-medium">{s.title}</p>
                       <div className="absolute inset-x-0 bottom-0 h-0.5 bg-[#322117]">
                         {active && (
@@ -602,43 +563,44 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
         </section>
 
-        {/* Direct-Trade Roles Section on Warm Parchment */}
-        <section id="peran" className="border-t border-border bg-surface py-18">
+        {/* Roles Section — Plain Indonesian, always visible */}
+        <section id="peran" className="border-t border-border bg-surface py-20">
           <div className="mx-auto max-w-[1280px] px-6">
-            <Reveal>
-              <div className="max-w-2xl">
-                <p className="font-mono text-xs text-caramel">Direct trade tanpa perantara berlapis</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                  Menghubungkan langsung Petani & Koperasi dengan Pengekspor dan Pembeli Global
-                </h2>
-              </div>
-            </Reveal>
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold text-caramel">Pilih sesuai kebutuhan Anda</p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+                Satu tempat untuk petani, penjual, dan pembeli kopi
+              </h2>
+              <p className="mt-2 text-sm text-ink-secondary">
+                Siapa pun bisa mulai dengan mudah — baik Anda ingin menjual hasil kebun, mengirim kopi ke luar negeri, atau sekadar membeli untuk usaha kedai Anda.
+              </p>
+            </div>
 
             <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-3">
               {[
                 {
                   role: 'farmer',
                   icon: Sprout,
-                  tag: 'Hulu · Kebun & Pasca-Panen',
-                  title: 'Petani / Koperasi',
-                  desc: 'Catat lot panen beserta kadar air dan koordinat GPS EUDR, rilis batch green bean siap ekspor lengkap dengan MOQ serta harga borongan, dan konfirmasi pesanan langsung di Gate 2.',
-                  cta: 'Daftar sebagai Petani / Koperasi',
+                  tag: 'Penjual & Kebun',
+                  title: 'Petani / Kelompok Tani',
+                  desc: 'Catat hasil panen, pasang harga sendiri, tampilkan kopi di katalog, dan terima pesanan langsung dari pembeli tanpa banyak perantara.',
+                  cta: 'Daftar sebagai Petani',
                 },
                 {
                   role: 'exporter',
                   icon: Truck,
-                  tag: 'Kontainer · Pengadaan B2B',
+                  tag: 'Pengirim Jumlah Besar',
                   title: 'Pengekspor',
-                  desc: 'Pilih beberapa petani atau koperasi sekaligus untuk memenuhi volume kontainer. Jalankan agen AI pengadaan, setujui Gate 1, dan terbitkan Export Pack PDF resmi.',
+                  desc: 'Gabungkan kopi dari beberapa petani sekaligus untuk pesanan besar. Biarkan asisten pintar menyiapkan hitungan biaya dan daftar surat pengiriman.',
                   cta: 'Daftar sebagai Pengekspor',
                 },
                 {
                   role: 'buyer',
-                  icon: Factory,
-                  tag: 'Global · Roastery & Importir',
-                  title: 'Pembeli Global',
-                  desc: 'Belanja kopi spesialti Indonesia secara langsung atau borongan (25 kg hingga tonase besar) di katalog global dengan ongkir, asuransi, dan tarif bea masuk diatur agen AI.',
-                  cta: 'Daftar sebagai Pembeli Global',
+                  icon: ShoppingBag,
+                  tag: 'Pembeli & Pemilik Usaha',
+                  title: 'Pembeli Kopi',
+                  desc: 'Pesan kopi asli Indonesia mulai dari sampel kecil untuk mencoba rasa, hingga pembelian dalam jumlah besar dengan ongkos kirim yang jelas.',
+                  cta: 'Daftar sebagai Pembeli',
                 },
               ].map(({ role, icon: Icon, tag, title, desc, cta }) => (
                 <article
@@ -646,11 +608,11 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                   className="role-3d-card group flex h-full flex-col justify-between rounded-2xl border border-border bg-canvas p-6 transition-all duration-300 hover:-translate-y-1 hover:border-caramel hover:shadow-lg"
                 >
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-roast text-crema transition-colors group-hover:bg-accent group-hover:text-white">
                         <Icon className="h-5 w-5" strokeWidth={1.6} />
                       </div>
-                      <span className="font-mono text-[11px] text-ink-muted">{tag}</span>
+                      <span className="text-xs font-medium text-ink-muted">{tag}</span>
                     </div>
                     <h3 className="mt-5 text-lg font-semibold text-ink">{title}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{desc}</p>
@@ -667,45 +629,45 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
         </section>
 
-        {/* Agentic + Human-in-the-Loop Section */}
-        <section id="agen" className="border-t border-border bg-canvas py-18">
-          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 lg:grid-cols-12">
-            <Reveal className="lg:col-span-5">
-              <p className="font-mono text-xs text-caramel">Otomasi agen · Kendali manusia</p>
+        {/* How It Works Section — Plain, Friendly Indonesian */}
+        <section id="cara-kerja" className="border-t border-border bg-canvas py-20">
+          <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-10 px-6 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-xs font-semibold text-caramel">Cara kerja yang sederhana</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                Agen menyiapkan alokasi dan kepatuhan, manusia mengesahkan kontrak
+                Urusan rumit dibantu otomatis, keputusan tetap di tangan Anda
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-ink-secondary">
-                Setiap langkah agen tercatat transparan — mulai dari kueri stok lintas petani/koperasi, validasi titik kebun EUDR, kurs USD/IDR, hingga berhenti otomatis di gerbang persetujuan manusia.
+                Anda tidak perlu hafal aturan bea cukai atau cara menghitung ongkos kirim luar negeri. Sistem kami merangkum semuanya dalam bahasa yang jelas, dan baru berjalan setelah Anda menekan tombol setuju.
               </p>
-            </Reveal>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
               {[
                 {
                   icon: Layers,
-                  title: '1. Alokasi lintas petani & koperasi',
-                  desc: 'Membagi target volume otomatis ke beberapa petani/koperasi mitra berdasarkan cupping score dan ketersediaan batch.',
+                  title: '1. Pilih kopi dari banyak petani',
+                  desc: 'Anda bisa memilih satu petani saja atau menggabungkan stok dari beberapa kebun dalam satu kali pesan.',
                 },
                 {
                   icon: MapPin,
-                  title: '2. Validasi GPS & EUDR',
-                  desc: 'Memeriksa setiap lot kebun petani yang terhubung ke batch untuk memastikan kesiapan regulasi Eropa, Jepang, dan AS.',
+                  title: '2. Asal kebun dipastikan jelas',
+                  desc: 'Setiap pesanan menampilkan daerah asal dan catatan kebun supaya Anda yakin kopi benar-benar terpercaya.',
                 },
                 {
                   icon: FileCheck2,
-                  title: '3. Kurs live & HS Code',
-                  desc: 'Mengambil kurs USD/IDR, menghitung total FOB/CIF tertimbang, dan menyusun daftar dokumen ekspor wajib.',
+                  title: '3. Ongkir & surat dihitung otomatis',
+                  desc: 'Masukkan alamat tujuan Anda, lalu sistem langsung menghitung total harga, biaya kirim, dan dokumen yang dibutuhkan.',
                 },
                 {
                   icon: CheckCircle2,
-                  title: '4. Persetujuan Gate 1 & Gate 2',
-                  desc: 'Pembeli/Pengekspor dan seluruh petani/koperasi terkait mengesahkan alokasi masing-masing sebelum SHA-256 dan Export Pack PDF terbit.',
+                  title: '4. Disetujui kedua belah pihak',
+                  desc: 'Pembeli dan petani sama-sama mengonfirmasi pesanan sebelum pembayaran diteruskan dan kopi dikirimkan.',
                 },
               ].map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
-                  className="agent-3d-card h-full rounded-xl border border-border bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-caramel/70 hover:shadow-md"
+                  className="step-3d-card h-full rounded-xl border border-border bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-caramel/70 hover:shadow-md"
                 >
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
                     <Icon className="h-4 w-4" strokeWidth={1.75} />
@@ -718,16 +680,16 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
         </section>
 
-        {/* Warm Roast CTA Band */}
+        {/* Closing Call to Action */}
         <section className="border-t border-[#342318] bg-roast py-16 text-[#f7efe4]">
           <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-6 px-6">
             <div>
-              <div className="flex items-center gap-2 font-mono text-xs text-caramel">
+              <div className="flex items-center gap-2 text-xs font-medium text-caramel">
                 <ShieldCheck className="h-4 w-4" />
-                <span>Siap bergabung di jaringan kopi nusantara</span>
+                <span>Siap mencoba?</span>
               </div>
               <h2 className="mt-2 text-2xl font-semibold text-[#fffaf2]">
-                Mulai kelola kemitraan dan ekspor kopi Anda hari ini
+                Mulai jelajahi kopi asli Indonesia atau jual hasil kebun Anda hari ini
               </h2>
             </div>
             <div className="flex items-center gap-3">
@@ -741,7 +703,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 href="/register"
                 className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-colors hover:bg-crema"
               >
-                Buat akun baru
+                Daftar Gratis
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -749,13 +711,13 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
         </section>
       </main>
 
-      <footer className="border-t border-[#2d1e15] bg-[#140c07] py-6 text-[#9e8975]">
+      <footer className="border-t border-[#2d1e15] bg-[#140c07] py-6 text-[#b5a08c]">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-2 px-6 text-xs">
           <span className="flex items-center gap-2">
             <Coffee className="h-3.5 w-3.5 text-caramel" />
-            NusaExport · Jaringan B2B Ekspor Kopi Indonesia
+            NusaExport · Belanja & Kirim Kopi Asli Indonesia
           </span>
-          <span>Petani & Koperasi → Pengekspor & Pembeli Global</span>
+          <span>Dari kebun petani langsung ke tangan pembeli</span>
         </div>
       </footer>
     </div>
