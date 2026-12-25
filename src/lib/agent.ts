@@ -207,7 +207,7 @@ export async function runShippingLogisticsAgent(
     tariffScheme: string;
     hsCode: string;
     requiredDocs: string[];
-    estimationSource: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash' | 'haversine-distance-fallback';
+    estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
     rationale?: string;
     sources?: Array<{ title: string; url: string }>;
   }
@@ -507,7 +507,7 @@ export function parseGoalIntent(goal: string): ParsedIntent {
 
 async function decomposeWithGeminiOrFallback(
   goal: string
-): Promise<{ intent: ParsedIntent; aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback' }> {
+): Promise<{ intent: ParsedIntent; aiEngine: 'gemini-3.5-flash-lite' | 'deterministic-fallback' }> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return { intent: parseGoalIntent(goal), aiEngine: 'deterministic-fallback' };
@@ -516,7 +516,7 @@ async function decomposeWithGeminiOrFallback(
     const { GoogleGenAI, Type } = await import('@google/genai');
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: `Extract structured coffee export procurement parameters from this instruction: "${goal}"`,
       config: {
         systemInstruction:
@@ -555,7 +555,7 @@ async function decomposeWithGeminiOrFallback(
         ? String(a.destinationCountry)
         : fallback.destinationCountry) as DestinationCountry;
       return {
-        aiEngine: 'gemini-2.5-flash',
+        aiEngine: 'gemini-3.5-flash-lite',
         intent: {
           variety: (['Arabika', 'Robusta', 'Liberika'].includes(String(a.variety))
             ? String(a.variety)
@@ -755,9 +755,9 @@ export async function runMarketplaceCheckoutAgent(
     id: `run-${Date.now()}`,
     exporterId: buyer.id,
     aiEngine:
-      quote.estimationSource === 'gemini-2.5-flash-live-search' ||
-      quote.estimationSource === 'gemini-2.5-flash'
-        ? 'gemini-2.5-flash'
+      quote.estimationSource === 'gemini-3.5-flash-lite-live-search' ||
+      quote.estimationSource === 'gemini-3.5-flash-lite'
+        ? 'gemini-3.5-flash-lite'
         : 'deterministic-shipping-agent',
     goal: `Checkout Marketplace: ${allocatedKg} kg via ${quote.shippingMode} ke ${shippingAddress?.city ? `${shippingAddress.city}, ` : ''}${rule.countryName} (${incoterms})`,
     selectedSupplierIds: allocations.map((a) => a.supplierId),

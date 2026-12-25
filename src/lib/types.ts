@@ -41,7 +41,7 @@ export interface LogisticsQuote {
   hsCode: string;
   requiredDocs: string[];
   eudrCompliant: boolean;
-  estimationSource?: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash' | 'haversine-distance-fallback';
+  estimationSource?: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
   rationale?: string;
   sources?: Array<{ title: string; url: string }>;
   steps: AgentStep[];
@@ -272,7 +272,7 @@ export interface ParsedIntent {
 export interface AgentRun {
   id: string;
   exporterId: string;
-  aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback' | 'deterministic-shipping-agent';
+  aiEngine: 'gemini-3.5-flash-lite' | 'gemini-2.5-flash' | 'deterministic-fallback' | 'deterministic-shipping-agent';
   goal: string;
   selectedSupplierIds: string[];
   parsedIntent: ParsedIntent;

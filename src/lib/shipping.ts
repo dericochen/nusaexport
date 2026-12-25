@@ -159,7 +159,7 @@ export interface GeminiShippingEstimate {
   hsCode: string;
   requiredDocs: string[];
   rationale: string;
-  estimationSource: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash';
+  estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite';
   sources: Array<{ title: string; url: string }>;
 }
 
@@ -188,7 +188,7 @@ function sanitizeEstimate(
     subtotalUsd: number;
     domestic: boolean;
   },
-  estimationSource: 'gemini-2.5-flash-live-search' | 'gemini-2.5-flash',
+  estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite',
   sources: Array<{ title: string; url: string }>
 ): GeminiShippingEstimate | null {
   const modeStr = String(raw.shippingMode || defaults.shippingMode);
@@ -342,53 +342,10 @@ export async function estimateShippingWithGemini(params: {
     const { GoogleGenAI } = await import('@google/genai');
     const ai = new GoogleGenAI({ apiKey });
 
-    // Attempt 1: Gemini 2.5 Flash WITH live Google Search grounding
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
-        config: {
-          systemInstruction,
-          tools: [{ googleSearch: {} }],
-          temperature: 0.2,
-        },
-      });
-
-      const text = response.text || '';
-      const rawJson = extractJsonObject(text);
-      const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-      const sources: Array<{ title: string; url: string }> = [];
-      for (const c of chunks) {
-        if (c.web?.uri && !sources.some((s) => s.url === c.web?.uri)) {
-          sources.push({ title: c.web.title || c.web.uri, url: c.web.uri });
-        }
-      }
-
-      if (rawJson) {
-        const clean = sanitizeEstimate(
-          rawJson,
-          {
-            shippingMode: params.suggestedMode,
-            incoterms: params.incoterms,
-            totalKg: params.totalKg,
-            subtotalUsd: params.subtotalUsd,
-            domestic,
-          },
-          'gemini-2.5-flash-live-search',
-          sources
-        );
-        if (clean) {
-          quoteCache.set(cacheKey, { value: clean, ts: Date.now() });
-          return clean;
-        }
-      }
-    } catch {
-      // Fallback to Attempt 2 without search tool (handles free-tier search tool limits gracefully)
-    }
-
-    // Attempt 2: Structured JSON mode on Gemini 2.5 Flash with real geocoded distance
+    // Primary: Gemini 3.5 Flash Lite structured JSON grounded with real Nominatim coordinates & Haversine km
+    // (Verified active on free-tier GEMINI_API_KEY where gemini-2.5-flash returns 404 and search grounding returns 429)
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
       config: {
         systemInstruction,
@@ -407,7 +364,7 @@ export async function estimateShippingWithGemini(params: {
           subtotalUsd: params.subtotalUsd,
           domestic,
         },
-        'gemini-2.5-flash',
+        'gemini-3.5-flash-lite',
         []
       );
       if (clean) {

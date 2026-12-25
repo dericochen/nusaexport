@@ -911,10 +911,10 @@ export default function MarketplaceView() {
                             {quote.shippingMode} · ETA {quote.etaDays} hari · {quote.bagCount} karung
                           </p>
                           <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-                            {quote.estimationSource === 'gemini-2.5-flash-live-search'
-                              ? 'Gemini + Live Search'
-                              : quote.estimationSource === 'gemini-2.5-flash'
-                              ? 'Gemini + Koordinat'
+                            {quote.estimationSource === 'gemini-3.5-flash-lite-live-search'
+                              ? 'Gemini 3.5 + Live Search'
+                              : quote.estimationSource === 'gemini-3.5-flash-lite'
+                              ? 'Gemini 3.5 Flash Lite'
                               : 'Jarak Koordinat'}
                           </span>
                         </div>

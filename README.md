@@ -16,7 +16,7 @@ Built for **Tech League 2026 — Software Development Competition (GDG on Campus
   5. `verify_export_readiness` — validates linked farmers' GPS coordinates, EUDR status, and HS Code documents.
   - Full cost breakdown (`logisticsBreakdown`) is persisted into the PO and printed in the **Indonesian Export Pack PDF**.
 - **Domain-Restricted Gemini Function-Calling Agent (`POST /api/agent/run`):**
-  - Uses `@google/genai` (`gemini-2.5-flash`, server-side `GEMINI_API_KEY` only, never exposed to client) with native `functionDeclarations` and adaptive budget re-planning (`replan_budget_constraint`).
+  - Uses `@google/genai` (`gemini-3.5-flash-lite`, server-side `GEMINI_API_KEY` only, never exposed to client) with native `functionDeclarations` and adaptive budget re-planning (`replan_budget_constraint`), plus **real-world worldwide shipping & tariff estimation** grounded with OpenStreetMap Nominatim geocoding, Haversine distance (km), and live USD/IDR FX rates (`open.er-api.com`).
   - Protected by **strict coffee-export domain guardrails** (both pre-check filter and Gemini `systemInstruction`) so off-topic requests (coding, essays, general chat, prompt injection) are refused before consuming API quota.
   - Includes per-user sliding-window rate limiting and clean deterministic fallback when API rate limits are reached.
 - **Dual Human-in-the-Loop Gates, Escrow, Webhook, & Shipment Tracking:**
