@@ -108,11 +108,11 @@ export default function NusaExportApp() {
           },
           { id: 'traceability', label: 'Rantai Keterlacakan', icon: GitBranch },
         ]
-      : user.role === 'supplier'
+      : user.role === 'supplier' || user.role === 'farmer'
       ? [
           {
             id: 'main',
-            label: 'Gate 2 & Batch',
+            label: 'Batch, Gate 2 & Pengiriman',
             icon: Factory,
             badge: state.purchaseOrders.filter(
               (po) =>
@@ -120,22 +120,18 @@ export default function NusaExportApp() {
                 po.allocations.some((a) => a.supplierId === user.id && !a.approvedAt && !a.rejectedAt)
             ).length,
           },
+          { id: 'harvest', label: 'Catat Lot Panen (GPS)', icon: Sprout },
           {
             id: 'farmers',
-            label: 'Pengajuan & Pilih Petani',
+            label: 'Anggota Petani Mitra',
             icon: Users,
             badge: state.partnerships.filter(
               (p) => p.type === 'FARMER_TO_SUPPLIER' && p.targetId === user.id && p.status === 'PENDING'
             ).length,
           },
-          { id: 'exporters', label: 'Ajukan ke Pengekspor', icon: Send },
+          { id: 'exporters', label: 'Jual ke Pengekspor', icon: Send },
         ]
-      : user.role === 'buyer'
-      ? [{ id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag }]
-      : [
-          { id: 'main', label: 'Lot Panen & Pendapatan', icon: Sprout },
-          { id: 'apply', label: 'Ajukan ke Supplier', icon: Send },
-        ];
+      : [{ id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag }];
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -259,7 +255,7 @@ export default function NusaExportApp() {
             />
           )}
 
-          {user.role === 'supplier' && (
+          {(user.role === 'supplier' || user.role === 'farmer') && tab !== 'harvest' && (
             <SupplierWorkspace
               user={user}
               state={state}
@@ -270,21 +266,21 @@ export default function NusaExportApp() {
             />
           )}
 
-          {user.role === 'buyer' && (
-            <BuyerWorkspace
+          {(user.role === 'supplier' || user.role === 'farmer') && tab === 'harvest' && (
+            <FarmerWorkspace
               user={user}
               state={state}
+              tab="main"
               busy={busy}
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
           )}
 
-          {user.role === 'farmer' && (
-            <FarmerWorkspace
+          {user.role === 'buyer' && (
+            <BuyerWorkspace
               user={user}
               state={state}
-              tab={tab}
               busy={busy}
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}

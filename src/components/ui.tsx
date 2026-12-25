@@ -37,8 +37,7 @@ export function formatIdr(val: number) {
 }
 
 export function roleLabel(role: Role): string {
-  if (role === 'farmer') return 'Petani';
-  if (role === 'supplier') return 'Supplier';
+  if (role === 'farmer' || role === 'supplier') return 'Petani / Koperasi';
   if (role === 'exporter') return 'Pengekspor';
   if (role === 'buyer') return 'Pembeli Global';
   return 'Admin';

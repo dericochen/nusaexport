@@ -11,8 +11,8 @@ export async function POST(req: Request) {
 
   const db = await getDatabase();
   const farmer = db.users.find((u) => u.id === userId);
-  if (!farmer || farmer.role !== 'farmer') {
-    return NextResponse.json({ error: 'Hanya akun Petani yang dapat mencatat lot panen' }, { status: 403 });
+  if (!farmer || (farmer.role !== 'farmer' && farmer.role !== 'supplier')) {
+    return NextResponse.json({ error: 'Hanya akun Petani / Koperasi yang dapat mencatat lot panen' }, { status: 403 });
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

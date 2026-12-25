@@ -81,9 +81,7 @@ export async function GET() {
 
   // Strict harvest lot visibility by role
   let harvestLots: HarvestLot[] = [];
-  if (currentUser.role === 'farmer') {
-    harvestLots = db.harvestLots.filter((l) => l.farmerId === currentUser.id);
-  } else if (currentUser.role === 'supplier') {
+  if (currentUser.role === 'farmer' || currentUser.role === 'supplier') {
     const approvedFarmerIds = new Set(
       partnerships
         .filter((p) => p.type === 'FARMER_TO_SUPPLIER' && p.status === 'APPROVED')
@@ -95,7 +93,7 @@ export async function GET() {
         .flatMap((b) => b.links.map((l) => l.harvestLotId))
     );
     harvestLots = db.harvestLots.filter(
-      (l) => approvedFarmerIds.has(l.farmerId) || myBatchLotIds.has(l.id)
+      (l) => l.farmerId === currentUser.id || approvedFarmerIds.has(l.farmerId) || myBatchLotIds.has(l.id)
     );
   } else {
     // Exporters & global buyers see traceability coordinates/codes without private farm-gate prices

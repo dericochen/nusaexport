@@ -24,7 +24,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
   const pendingFarmerApps = farmerPartnerships.filter((p) => p.status === 'PENDING');
 
   const partnerAvailableLots = state.harvestLots.filter(
-    (l) => l.status === 'AVAILABLE' && approvedFarmerIds.has(l.farmerId)
+    (l) => l.status === 'AVAILABLE' && (l.farmerId === user.id || approvedFarmerIds.has(l.farmerId))
   );
   const myBatches = state.processedBatches.filter((b) => b.supplierId === user.id);
 

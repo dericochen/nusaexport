@@ -10,9 +10,9 @@ export async function POST(req: Request) {
   if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Supplier' }, { status: 401 });
 
   const db = await getDatabase();
-  const supplier = db.users.find((u) => u.id === userId);
-  if (!supplier || supplier.role !== 'supplier') {
-    return NextResponse.json({ error: 'Hanya akun Supplier / Pengelola yang dapat merilis batch' }, { status: 403 });
+  const producer = db.users.find((u) => u.id === userId);
+  if (!producer || (producer.role !== 'supplier' && producer.role !== 'farmer')) {
+    return NextResponse.json({ error: 'Hanya akun Petani / Koperasi yang dapat merilis batch' }, { status: 403 });
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -44,18 +44,20 @@ export async function POST(req: Request) {
       .filter(
         (p) =>
           p.type === 'FARMER_TO_SUPPLIER' &&
-          p.targetId === supplier.id &&
+          p.targetId === producer.id &&
           p.status === 'APPROVED'
       )
       .map((p) => p.applicantId)
   );
+  // Direct trade: producers can also batch their own harvest lots immediately
+  approvedFarmerIds.add(producer.id);
 
   const selectedLots = db.harvestLots.filter(
     (l) => lotIds.includes(l.id) && l.status === 'AVAILABLE' && approvedFarmerIds.has(l.farmerId)
   );
   if (selectedLots.length === 0) {
     return NextResponse.json(
-      { error: 'Lot tidak tersedia atau petani belum bermitra dengan akun Supplier Anda' },
+      { error: 'Lot tidak tersedia atau bukan milik Anda / mitra Anda' },
       { status: 400 }
     );
   }
@@ -71,14 +73,14 @@ export async function POST(req: Request) {
     (selectedLots.reduce((s, l) => s + l.moisturePct, 0) / selectedLots.length).toFixed(1)
   );
   const primary = selectedLots[0];
-  const prefix = supplier.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
+  const prefix = producer.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';
 
   const batch: ProcessedBatch = {
     id: `pb-${Date.now()}`,
     code: `BTC-${prefix}-${String(db.processedBatches.length + 401).padStart(3, '0')}`,
-    supplierId: supplier.id,
-    processorName: supplier.organization,
-    region: supplier.region,
+    supplierId: producer.id,
+    processorName: producer.organization,
+    region: producer.region,
     variety: primary.variety,
     processMethod,
     readyKg,
@@ -92,7 +94,7 @@ export async function POST(req: Request) {
       { minKg: tier2MinKg, discountPct: tier2Pct },
     ],
     featured: false,
-    verifiedListing: supplier.verified,
+    verifiedListing: producer.verified,
     imageUrl: '/images/slide-mill.jpg',
     status: 'READY',
     links: selectedLots.map((l) => ({

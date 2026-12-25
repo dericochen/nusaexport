@@ -46,8 +46,8 @@ export async function POST(
     return NextResponse.json({ order: po });
   }
 
-  // Gate 2: Each allocated Supplier confirms their own portion of the PO
-  if (user.role === 'supplier') {
+  // Gate 2: Each allocated Petani/Koperasi (or legacy Supplier) confirms their own portion of the PO
+  if (user.role === 'supplier' || user.role === 'farmer') {
     if (po.status !== 'AWAITING_SUPPLIERS') {
       return NextResponse.json({ error: 'PO tidak sedang menunggu konfirmasi Supplier (Gate 2)' }, { status: 409 });
     }

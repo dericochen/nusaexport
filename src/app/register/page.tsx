@@ -32,14 +32,14 @@ const ROLE_FIELDS: Record<
     bioPlaceholder: 'Contoh: Mencari Arabika single origin rutin 500 kg/bulan',
   },
   farmer: {
-    subtitle: 'Catat lot panen beserta koordinat kebun GPS/EUDR dan ajukan diri ke supplier pilihan.',
-    orgLabel: 'Nama kebun / kelompok tani',
-    orgPlaceholder: 'Contoh: Kebun Gayo Lestari (3 Ha)',
+    subtitle: 'Catat lot panen GPS/EUDR, rilis batch siap ekspor (MOQ & diskon grosir), dan jual langsung ke pembeli atau pengekspor.',
+    orgLabel: 'Nama kebun / koperasi / mill',
+    orgPlaceholder: 'Contoh: Koperasi Kopi Gayo Mandiri',
     orgRequired: true,
-    regionLabel: 'Wilayah kebun',
+    regionLabel: 'Wilayah kebun / koperasi',
     regionPlaceholder: 'Contoh: Aceh Tengah, Gayo',
-    bioLabel: 'Deskripsi kebun & varietas (opsional)',
-    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl',
+    bioLabel: 'Deskripsi kebun, proses, & kapasitas',
+    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl, Washed & Wet-Hulled, kapasitas 15 ton/bulan',
   },
   supplier: {
     subtitle: 'Pilih beberapa petani mitra, olah batch green bean, dan jual di katalog global maupun ke pengekspor.',
@@ -131,8 +131,7 @@ function RegisterFormInner() {
             className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
           >
             <option value="buyer">Pembeli Global / Importir (Beli eceran & borongan)</option>
-            <option value="farmer">Petani Kopi (Pemilik kebun & lot panen)</option>
-            <option value="supplier">Supplier / Pengelola (Mill & koperasi)</option>
+            <option value="farmer">Petani / Koperasi (Direct trade langsung ke pembeli & pengekspor)</option>
             <option value="exporter">Pengekspor (Perusahaan ekspor & trading)</option>
           </select>
         </div>
