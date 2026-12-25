@@ -27,7 +27,7 @@ export function buildExportPackPdfBase64(
   doc.setFontSize(9.5);
   doc.setTextColor(90, 90, 90);
   doc.text(
-    `Nomor PO: ${po.poNumber}  |  Kanal: ${po.orderChannel}  |  Status: ${po.status}  |  HS Code: ${po.hsCode}`,
+    `Nomor PO: ${po.poNumber}  |  Kanal: ${po.orderChannel}${po.orderType === 'SAMPLE' ? ' (SAMPEL)' : ''}  |  Status: ${po.status}  |  HS Code: ${po.hsCode}`,
     44,
     y
   );
@@ -150,6 +150,37 @@ export function buildExportPackPdfBase64(
   doc.text(`Persetujuan Gate 2 (Petani/Koperasi): ${po.allSuppliersApprovedAt || 'Menunggu'}`, 44, y);
   y += 13;
   doc.text(`Hash SHA-256: ${po.sha256Hash || 'Menunggu'}`, 44, y);
+  y += 14;
+
+  if (po.shipmentMeta && (po.shipmentMeta.trackingNumber || po.shipmentMeta.vesselName || po.shipmentMeta.containerNumber)) {
+    ensureSpace(40);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Detail Pengapalan (B/L / AWB):', 44, y);
+    y += 13;
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      `B/L / AWB: ${po.shipmentMeta.trackingNumber || '-'}  |  Kapal/Kurir: ${po.shipmentMeta.vesselName || '-'}  |  Kontainer: ${po.shipmentMeta.containerNumber || '-'}`,
+      52,
+      y
+    );
+    y += 14;
+  }
+
+  if (po.auditEvents && po.auditEvents.length > 0) {
+    ensureSpace(44);
+    y += 6;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('4. Riwayat Audit Lintas Peran', 44, y);
+    y += 14;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    for (const ev of po.auditEvents) {
+      ensureSpace(14);
+      doc.text(`${ev.at.slice(0, 16).replace('T', ' ')} | ${ev.event} | ${ev.actor} (${ev.role}): ${ev.detail.slice(0, 95)}`, 44, y);
+      y += 12;
+    }
+  }
 
   return doc.output('datauristring').split(',')[1];
 }

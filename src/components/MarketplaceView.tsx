@@ -18,10 +18,12 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  CartItemInput,
   CoffeeVariety,
   DestinationCountry,
   Incoterms,
   LogisticsQuote,
+  OrderType,
   ProcessedBatch,
   ShippingPriority,
 } from '@/lib/types';
@@ -60,6 +62,7 @@ export default function MarketplaceView() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
 
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [sampleKeys, setSampleKeys] = useState<Record<string, boolean>>({});
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
@@ -97,6 +100,8 @@ export default function MarketplaceView() {
     try {
       const saved = window.localStorage.getItem('nusaexport_cart_v1');
       if (saved) setCart(JSON.parse(saved) as Record<string, number>);
+      const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
+      if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
       const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
       if (savedAddr) setAddress(JSON.parse(savedAddr));
     } catch {
@@ -110,11 +115,12 @@ export default function MarketplaceView() {
     if (!cartHydrated) return;
     try {
       window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(cart));
+      window.localStorage.setItem('nusaexport_samples_v1', JSON.stringify(sampleKeys));
       window.localStorage.setItem('nusaexport_addr_v1', JSON.stringify(address));
     } catch {
       // Ignore storage quota issues
     }
-  }, [cart, address, cartHydrated]);
+  }, [cart, sampleKeys, address, cartHydrated]);
 
   const readyBatches = useMemo(() => {
     if (!state) return [];
@@ -147,16 +153,24 @@ export default function MarketplaceView() {
       .map(([batchId, qtyKg]) => {
         const batch = state.processedBatches.find((b) => b.id === batchId);
         if (!batch) return null;
-        const pricing = computeTierPrice(batch, qtyKg);
-        return { batch, qtyKg, ...pricing };
+        const orderType: OrderType = sampleKeys[batchId] ? 'SAMPLE' : 'BULK';
+        const pricing =
+          orderType === 'SAMPLE'
+            ? {
+                unitPriceUsd: batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2)),
+                discountPct: 0,
+              }
+            : computeTierPrice(batch, qtyKg);
+        return { batch, qtyKg, orderType, ...pricing };
       })
       .filter(Boolean) as Array<{
       batch: ProcessedBatch;
       qtyKg: number;
+      orderType: OrderType;
       unitPriceUsd: number;
       discountPct: number;
     }>;
-  }, [cart, state]);
+  }, [cart, sampleKeys, state]);
 
   const totals = useMemo(() => {
     const destObj = DESTINATIONS.find((d) => d.code === destination) || DESTINATIONS[0];
@@ -174,9 +188,20 @@ export default function MarketplaceView() {
     };
   }, [cartItems, destination, incoterms, state?.fx.rate]);
 
-  function addToCart(batch: ProcessedBatch, amount: number) {
+  function addToCart(batch: ProcessedBatch, amount: number, asSample = false) {
+    if (asSample) {
+      setSampleKeys((prev) => ({ ...prev, [batch.id]: true }));
+      setCart((prev) => ({ ...prev, [batch.id]: 1 }));
+      setCartOpen(true);
+      return;
+    }
+    setSampleKeys((prev) => {
+      const copy = { ...prev };
+      delete copy[batch.id];
+      return copy;
+    });
     setCart((prev) => {
-      const current = prev[batch.id] || 0;
+      const current = sampleKeys[batch.id] ? 0 : prev[batch.id] || 0;
       const next = Math.min(batch.availableKg, Math.max(batch.minOrderKg, current + amount));
       return { ...prev, [batch.id]: next };
     });
@@ -190,11 +215,19 @@ export default function MarketplaceView() {
         delete copy[batch.id];
         return copy;
       });
+      setSampleKeys((prev) => {
+        const copy = { ...prev };
+        delete copy[batch.id];
+        return copy;
+      });
       return;
     }
+    const isSample = Boolean(sampleKeys[batch.id]);
     setCart((prev) => ({
       ...prev,
-      [batch.id]: Math.min(batch.availableKg, Math.max(batch.minOrderKg, qty)),
+      [batch.id]: isSample
+        ? Math.min(5, Math.max(1, qty))
+        : Math.min(batch.availableKg, Math.max(batch.minOrderKg, qty)),
     }));
   }
 
@@ -210,7 +243,11 @@ export default function MarketplaceView() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: cartItems.map((i) => ({ batchId: i.batch.id, qtyKg: i.qtyKg })),
+        items: cartItems.map((i): CartItemInput => ({
+          batchId: i.batch.id,
+          qtyKg: i.qtyKg,
+          orderType: i.orderType,
+        })),
         destinationCountry: destination,
         incoterms,
         priority,
@@ -253,7 +290,11 @@ export default function MarketplaceView() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cartItems.map((i) => ({ batchId: i.batch.id, qtyKg: i.qtyKg })),
+          items: cartItems.map((i): CartItemInput => ({
+            batchId: i.batch.id,
+            qtyKg: i.qtyKg,
+            orderType: i.orderType,
+          })),
           destinationCountry: destination,
           incoterms,
           priority,
@@ -263,6 +304,7 @@ export default function MarketplaceView() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Checkout gagal');
       setCart({});
+      setSampleKeys({});
       setCartOpen(false);
       setNotice({
         type: 'ok',
@@ -519,6 +561,13 @@ export default function MarketplaceView() {
                       </div>
                       <button
                         type="button"
+                        onClick={() => addToCart(batch, 1, true)}
+                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#7a4b14] transition-colors hover:bg-[#f7ebdc]"
+                      >
+                        Pesan Sampel Uji Sangrai (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setDetailBatch(batch)}
                         className="w-full rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                       >
@@ -558,6 +607,29 @@ export default function MarketplaceView() {
               <p className="mt-1 text-xs text-ink-secondary">
                 Dikelola oleh <span className="font-medium text-ink">{detailBatch.processorName}</span> · Stok siap {formatKg(detailBatch.availableKg)}
               </p>
+
+              {(detailBatch.tastingNotes || detailBatch.screenSize || detailBatch.certificateName) && (
+                <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-border bg-canvas p-3 text-xs sm:grid-cols-2">
+                  {detailBatch.tastingNotes && (
+                    <div className="sm:col-span-2">
+                      <span className="text-ink-muted">Tasting Notes: </span>
+                      <span className="font-medium text-ink">{detailBatch.tastingNotes}</span>
+                    </div>
+                  )}
+                  {detailBatch.screenSize && (
+                    <div>
+                      <span className="text-ink-muted">Screen / Grade: </span>
+                      <span className="font-mono text-ink">{detailBatch.screenSize}{detailBatch.defectGrade ? ` · ${detailBatch.defectGrade}` : ''}</span>
+                    </div>
+                  )}
+                  {detailBatch.certificateName && (
+                    <div>
+                      <span className="text-ink-muted">Sertifikat Lab: </span>
+                      <span className="font-mono text-accent">{detailBatch.certificateName}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
                 <p className="text-xs font-semibold text-ink">Jejak Kebun Petani Asal (Traceability & EUDR)</p>
@@ -629,11 +701,18 @@ export default function MarketplaceView() {
                   Keranjang masih kosong. Tambahkan kopi dari katalog untuk mulai pembelian eceran atau borongan.
                 </p>
               ) : (
-                cartItems.map(({ batch, qtyKg, unitPriceUsd, discountPct }) => (
+                cartItems.map(({ batch, qtyKg, orderType, unitPriceUsd, discountPct }) => (
                   <div key={batch.id} className="rounded-xl border border-border bg-canvas p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-medium text-ink">{batch.variety} {batch.region}</p>
+                        <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                          <span>{batch.variety} {batch.region}</span>
+                          {orderType === 'SAMPLE' && (
+                            <span className="rounded border border-caramel/40 bg-[#f7ebdc] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#7a4b14]">
+                              SAMPEL
+                            </span>
+                          )}
+                        </p>
                         <p className="text-xs text-ink-secondary">{batch.processorName} · {batch.code}</p>
                       </div>
                       <button

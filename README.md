@@ -22,7 +22,9 @@ Built for **Tech League 2026 — Software Development Competition (GDG on Campus
 - **Dual Human-in-the-Loop Gates, Escrow, Webhook, & Shipment Tracking:**
   - **Gate 1 (Buyer/Exporter)** + **Gate 2 (Allocated `Petani / Koperasi`)** with oversell guard and partial-lot locking.
   - Dispatches real HTTP `POST` notification to `/api/webhook-sink`, computes **SHA-256 integrity digest**, supports Escrow (`UNPAID → ESCROW_FUNDED → RELEASED`), live shipment tracking (`PREPARING → CUSTOMS_CLEARANCE → IN_TRANSIT → DELIVERED`), and read-only authorized **PDF download** (`GET /api/orders/[id]/export`).
-- **Security Hardening:** Random per-user scrypt password salt (`salt:hash`), expiring HMAC-signed `HttpOnly` session cookies (7 days), server-side role/ownership data isolation (`/api/state`), and IDOR protection on PDF downloads.
+- **Security Hardening & Password Recovery:** Random per-user scrypt password salt (`salt:hash`), expiring HMAC-signed `HttpOnly` session cookies (7 days), protocol-aware `secure` cookies, username normalization, **Forgot Password with email confirmation** (`/forgot-password`, `/reset-password`, single-use HMAC reset token bound to `passwordHash` sent via Resend), server-side role/ownership data isolation (`/api/state`), and IDOR protection on PDF downloads.
+- **Production Trade Features:** Sample order mode (`1 kg Sample Pack` via Air Freight bypassing MOQ), Edit/Delete for harvest lots & batches, EUDR `.geojson` polygon upload, specialty coffee metadata (tasting notes, screen size, defect grade, lab certificate name, custom product image), **B/L / AWB / Vessel / Container** tracking editor, chronological **cross-role audit timeline**, and **Profile / Payout Bank / NPWP / NIB / Undername export license** settings.
+- **GSAP + 3D Homepage Motion:** Scroll-linked 3D gallery stage, pointer-reactive 3D hero ledger with Z-depth badges, and 3D card lifts (`gsap` + `ScrollTrigger` with `gsap.matchMedia()` respecting `prefers-reduced-motion`).
 - **Admin Control Panel (`/api/admin/users/[id]`, `/api/admin/listings/[id]`):** Manage verification (`NEW → VERIFIED / SUSPENDED`), feature/verify marketplace listings, and monitor orders & shipments.
 
 ## Tech Stack & Dependency Licenses
@@ -35,6 +37,7 @@ Built for **Tech League 2026 — Software Development Competition (GDG on Campus
 | `@supabase/supabase-js` | PostgreSQL persistence adapter | MIT |
 | `jspdf` | Export Pack PDF generation | MIT |
 | `lucide-react` | Line icon set | ISC |
+| `gsap` | Homepage ScrollTrigger & 3D motion | GreenSock Standard No-Charge License |
 | `tailwindcss` (v4) | Design tokens & styling | MIT |
 
 ## System Prerequisites
@@ -53,7 +56,12 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 AUTH_SECRET=
 GEMINI_API_KEY=
+RESEND_API_KEY=
+EMAIL_FROM="NusaExport <noreply@yourdomain.com>"
+NEXT_PUBLIC_APP_URL=https://ekspor-atlas.vercel.app
 ```
+
+> **Note for Vercel deployments:** Connect Supabase env vars (`NEXT_PUBLIC_SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY`) and run `supabase/schema.sql` so registered accounts persist across serverless cold starts. Configure `RESEND_API_KEY` + `EMAIL_FROM` to enable live password-reset confirmation emails.
 
 ## Getting Started
 

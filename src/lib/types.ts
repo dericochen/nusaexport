@@ -5,6 +5,13 @@ export type ProcessMethod = 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey';
 export type DestinationCountry = 'DE' | 'JP' | 'US' | 'SG' | 'AU' | 'AE' | 'ID';
 export type Incoterms = 'FOB' | 'CIF';
 export type ShippingPriority = 'BALANCED' | 'FASTEST' | 'CHEAPEST';
+export type OrderType = 'BULK' | 'SAMPLE';
+
+export interface CartItemInput {
+  batchId: string;
+  qtyKg: number;
+  orderType?: OrderType;
+}
 
 export interface LogisticsQuote {
   originPort: string;
@@ -43,6 +50,14 @@ export interface UserAccount {
   role: Role;
   region: string;
   bio: string;
+  phone?: string;
+  businessAddress?: string;
+  npwp?: string;
+  nib?: string;
+  bankName?: string;
+  bankAccountNo?: string;
+  bankAccountName?: string;
+  useConsolidatorLicense?: boolean;
   verified: boolean;
   verificationStatus: VerificationStatus;
   createdAt: string;
@@ -80,6 +95,8 @@ export interface HarvestLot {
   latitude: number;
   longitude: number;
   eudrVerified: boolean;
+  geoJsonName?: string;
+  geoJsonSnippet?: string;
   status: 'AVAILABLE' | 'BATCHED' | 'LOCKED';
   harvestedAt: string;
 }
@@ -109,6 +126,11 @@ export interface ProcessedBatch {
   moisturePct: number;
   cuppingScore: number;
   unitPriceUsd: number;
+  samplePriceUsd?: number;
+  tastingNotes?: string;
+  screenSize?: string;
+  defectGrade?: string;
+  certificateName?: string;
   wholesaleTiers: WholesaleTier[];
   featured: boolean;
   verifiedListing: boolean;
@@ -163,6 +185,22 @@ export interface ShippingAddress {
   postalCode: string;
 }
 
+export interface ShipmentMeta {
+  vesselName?: string;
+  containerNumber?: string;
+  trackingNumber?: string;
+  carrierUrl?: string;
+  updatedAt?: string;
+}
+
+export interface OrderAuditEvent {
+  at: string;
+  actor: string;
+  role: string;
+  event: string;
+  detail: string;
+}
+
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
@@ -170,6 +208,7 @@ export interface PurchaseOrder {
   exporterName: string;
   buyerName: string;
   orderChannel: 'MARKETPLACE' | 'AGENT_B2B';
+  orderType?: OrderType;
   destinationCountry: DestinationCountry;
   incoterms: Incoterms;
   variety: CoffeeVariety;
@@ -182,6 +221,8 @@ export interface PurchaseOrder {
   totalIdr: number;
   logisticsBreakdown?: LogisticsBreakdown;
   shippingAddress?: ShippingAddress;
+  shipmentMeta?: ShipmentMeta;
+  auditEvents?: OrderAuditEvent[];
   complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED';
   hsCode: string;
   requiredDocs: string[];

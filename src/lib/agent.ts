@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type {
   AgentRun,
   AgentStep,
+  CartItemInput,
   CoffeeVariety,
   DestinationCountry,
   FxRate,
@@ -164,7 +165,7 @@ export function isCoffeeExportDomainGoal(goal: string): { allowed: boolean; reas
 
 export async function runShippingLogisticsAgent(
   db: NusaDatabase,
-  items: Array<{ batchId: string; qtyKg: number }>,
+  items: CartItemInput[],
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
   priority: ShippingPriority = 'BALANCED'
@@ -177,20 +178,30 @@ export async function runShippingLogisticsAgent(
     return ms;
   };
 
-  const selected: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number }> = [];
+  const selected: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number; isSample: boolean }> = [];
   for (const item of items) {
     const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
     if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
-    if (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg) {
-      throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
+    const isSample = item.orderType === 'SAMPLE';
+    if (isSample) {
+      if (item.qtyKg < 0.5 || item.qtyKg > 5) {
+        throw new Error(`Sampel ${batch.code} harus antara 0.5–5 kg`);
+      }
+      const sampleRate = batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2));
+      selected.push({ batch, qtyKg: item.qtyKg, unitPriceUsd: sampleRate, isSample: true });
+    } else {
+      if (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg) {
+        throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
+      }
+      const { unitPriceUsd } = getEffectiveWholesalePrice(batch, item.qtyKg);
+      selected.push({ batch, qtyKg: item.qtyKg, unitPriceUsd, isSample: false });
     }
-    const { unitPriceUsd } = getEffectiveWholesalePrice(batch, item.qtyKg);
-    selected.push({ batch, qtyKg: item.qtyKg, unitPriceUsd });
   }
 
+  const allSample = selected.length > 0 && selected.every((s) => s.isSample);
   const totalKg = selected.reduce((s, x) => s + x.qtyKg, 0);
-  const grossWeightKg = Math.round(totalKg * 1.03);
-  const bagSize = totalKg >= 300 ? 60 : 25;
+  const grossWeightKg = Math.round(totalKg * 1.03 * 10) / 10;
+  const bagSize = allSample ? 1 : totalKg >= 300 ? 60 : 25;
   const bagCount = Math.ceil(totalKg / bagSize);
   const subtotalCoffeeUsd = Number(
     selected.reduce((s, x) => s + x.unitPriceUsd * x.qtyKg, 0).toFixed(2)
@@ -201,7 +212,7 @@ export async function runShippingLogisticsAgent(
   let shippingMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
   if (destinationCountry === 'ID') {
     shippingMode = 'Domestic Cargo';
-  } else if (priority === 'FASTEST' && totalKg <= 1000) {
+  } else if (allSample || (priority === 'FASTEST' && totalKg <= 1000)) {
     shippingMode = 'Air Freight';
   } else if (totalKg >= 12000) {
     shippingMode = 'Sea FCL 20ft';
@@ -258,7 +269,13 @@ export async function runShippingLogisticsAgent(
     : rule.freightUsdPerKg;
 
   const freightUsd = incoterms === 'CIF' ? Number((totalKg * perKgRate).toFixed(2)) : 0;
-  const exportHandlingUsd = destinationCountry === 'ID' ? 18 : Math.min(260, 85 + bagCount * 2);
+  const exportHandlingUsd = allSample
+    ? destinationCountry === 'ID'
+      ? 4
+      : 18
+    : destinationCountry === 'ID'
+    ? 18
+    : Math.min(260, 85 + bagCount * 2);
   const insuranceUsd =
     incoterms === 'CIF' ? Number(((subtotalCoffeeUsd + freightUsd) * 0.0065).toFixed(2)) : 0;
 
@@ -530,18 +547,22 @@ export function buildOrderDigest(po: PurchaseOrder): string {
 export async function runMarketplaceCheckoutAgent(
   db: NusaDatabase,
   buyer: UserAccount,
-  items: Array<{ batchId: string; qtyKg: number }>,
+  items: CartItemInput[],
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
   priority: ShippingPriority = 'BALANCED',
   shippingAddress?: ShippingAddress
 ): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; quote: LogisticsQuote; fx: FxRate }> {
   const quote = await runShippingLogisticsAgent(db, items, destinationCountry, incoterms, priority);
+  const isSampleOrder = items.length > 0 && items.every((i) => i.orderType === 'SAMPLE');
 
   const selectedBatches: Array<{ batch: ProcessedBatch; qtyKg: number; unitPriceUsd: number }> = [];
   for (const item of items) {
     const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY')!;
-    const { unitPriceUsd } = getEffectiveWholesalePrice(batch, item.qtyKg);
+    const unitPriceUsd =
+      item.orderType === 'SAMPLE'
+        ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
+        : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
     selectedBatches.push({ batch, qtyKg: item.qtyKg, unitPriceUsd });
   }
 
@@ -574,6 +595,7 @@ export async function runMarketplaceCheckoutAgent(
     exporterName: buyer.organization,
     buyerName: `${buyer.name} (${buyer.organization})`,
     orderChannel: 'MARKETPLACE',
+    orderType: isSampleOrder ? 'SAMPLE' : 'BULK',
     destinationCountry,
     incoterms,
     variety: selectedBatches[0].batch.variety,
@@ -600,6 +622,15 @@ export async function runMarketplaceCheckoutAgent(
       estimatedLandedUsd: quote.estimatedLandedUsd,
     },
     shippingAddress,
+    auditEvents: [
+      {
+        at: now,
+        actor: buyer.name,
+        role: buyer.role,
+        event: isSampleOrder ? 'SAMPLE_ORDER_CREATED' : 'ORDER_CREATED',
+        detail: `${isSampleOrder ? 'Pesanan sampel' : 'Pesanan borongan'} ${poNumber} (${allocatedKg} kg) dibuat melalui agen logistik (${quote.shippingMode}).`,
+      },
+    ],
     complianceStatus,
     hsCode: quote.hsCode,
     requiredDocs: quote.requiredDocs,
@@ -879,6 +910,7 @@ export async function runProcurementAgent(
     exporterName: exporter.organization,
     buyerName: intent.buyerName,
     orderChannel: 'AGENT_B2B',
+    orderType: 'BULK',
     destinationCountry: intent.destinationCountry,
     incoterms: intent.incoterms,
     variety: intent.variety,
@@ -900,6 +932,15 @@ export async function runProcurementAgent(
     exportedAt: null,
     sha256Hash: null,
     webhookStatus: 'PENDING',
+    auditEvents: [
+      {
+        at: new Date().toISOString(),
+        actor: 'NusaExport AI Agent',
+        role: 'agent',
+        event: 'PO_STAGED_GATE_1',
+        detail: `PO ${poNumber} disusun lintas ${allocations.length} petani/koperasi (${effectiveKg} kg ${intent.variety}). Menunggu Gate 1.`,
+      },
+    ],
     note: `Alokasi ${allocatedKg.toLocaleString('id-ID')} kg dari ${allocations.length} supplier. Menunggu persetujuan Pengekspor (Gate 1).`,
     createdAt: new Date().toISOString(),
   };

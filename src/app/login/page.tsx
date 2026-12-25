@@ -81,7 +81,12 @@ export default function LoginPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-ink-secondary">Password</label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs text-ink-secondary">Password</label>
+                <Link href="/forgot-password" className="text-xs font-medium text-accent hover:underline">
+                  Lupa password?
+                </Link>
+              </div>
               <input
                 type="password"
                 required

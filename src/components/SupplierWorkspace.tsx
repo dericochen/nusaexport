@@ -1,9 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, CheckCircle2, Send, UserPlus, X } from 'lucide-react';
-import type { ProcessMethod, PublicUser } from '@/lib/types';
+import { Check, CheckCircle2, ImagePlus, Pencil, Send, Ship, Trash2, UserPlus, X } from 'lucide-react';
+import type { ProcessMethod, ProcessedBatch, PublicUser } from '@/lib/types';
+import OrderTimeline from './OrderTimeline';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
+
+const PRESET_IMAGES = [
+  { label: 'Mill / Green Bean', url: '/images/slide-mill.jpg' },
+  { label: 'Kebun Petik Merah', url: '/images/slide-harvest.jpg' },
+  { label: 'Ekspor / Karung', url: '/images/slide-export.jpg' },
+];
 
 interface Props {
   user: PublicUser;
@@ -49,15 +56,25 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
   );
 
   const [selectedLotIds, setSelectedLotIds] = useState<string[]>([]);
+  const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
+  const [trackingDrafts, setTrackingDrafts] = useState<
+    Record<string, { trackingNumber: string; vesselName: string; containerNumber: string }>
+  >({});
   const [batchForm, setBatchForm] = useState({
     processMethod: 'Washed' as ProcessMethod,
     cuppingScore: '85.8',
     unitPriceUsd: '8.75',
+    samplePriceUsd: '18',
     minOrderKg: '25',
     tier1MinKg: '100',
     tier1Pct: '6',
     tier2MinKg: '500',
     tier2Pct: '12',
+    tastingNotes: '',
+    screenSize: 'Screen 16-18',
+    defectGrade: 'Grade 1',
+    certificateName: '',
+    imageUrl: '/images/slide-mill.jpg',
   });
 
   const activeShipments = myOrders.filter((po) =>
@@ -104,28 +121,100 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
     });
   }
 
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 380_000) {
+      onFeedback('err', 'Pilih file gambar (JPG/PNG/WebP) maksimal 380 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setBatchForm((prev) => ({ ...prev, imageUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function startEditBatch(b: ProcessedBatch) {
+    setEditingBatchId(b.id);
+    setBatchForm((prev) => ({
+      ...prev,
+      processMethod: b.processMethod,
+      cuppingScore: String(b.cuppingScore),
+      unitPriceUsd: String(b.unitPriceUsd),
+      samplePriceUsd: String(b.samplePriceUsd ?? Math.max(12, Math.round(b.unitPriceUsd * 2.2))),
+      minOrderKg: String(b.minOrderKg),
+      tastingNotes: b.tastingNotes || '',
+      screenSize: b.screenSize || '',
+      defectGrade: b.defectGrade || '',
+      certificateName: b.certificateName || '',
+      imageUrl: b.imageUrl || '/images/slide-mill.jpg',
+    }));
+  }
+
   async function handleCreateBatch(e: React.FormEvent) {
     e.preventDefault();
     await onAction(async () => {
-      const res = await fetch('/api/batch', {
-        method: 'POST',
+      const isEdit = Boolean(editingBatchId);
+      const res = await fetch(isEdit ? `/api/batch/${editingBatchId}` : '/api/batch', {
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           processMethod: batchForm.processMethod,
           cuppingScore: Number(batchForm.cuppingScore),
           unitPriceUsd: Number(batchForm.unitPriceUsd),
+          samplePriceUsd: Number(batchForm.samplePriceUsd),
           minOrderKg: Number(batchForm.minOrderKg),
           tier1MinKg: Number(batchForm.tier1MinKg),
           tier1Pct: Number(batchForm.tier1Pct),
           tier2MinKg: Number(batchForm.tier2MinKg),
           tier2Pct: Number(batchForm.tier2Pct),
-          lotIds: selectedLotIds,
+          tastingNotes: batchForm.tastingNotes,
+          screenSize: batchForm.screenSize,
+          defectGrade: batchForm.defectGrade,
+          certificateName: batchForm.certificateName,
+          imageUrl: batchForm.imageUrl,
+          ...(isEdit ? {} : { lotIds: selectedLotIds }),
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal merilis batch');
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan batch');
       setSelectedLotIds([]);
-      onFeedback('ok', `Batch ${data.batch.code} (${formatKg(data.batch.readyKg)}) siap ditawarkan ke pengekspor.`);
+      setEditingBatchId(null);
+      onFeedback(
+        'ok',
+        isEdit
+          ? `Batch ${data.batch.code} berhasil diperbarui.`
+          : `Batch ${data.batch.code} (${formatKg(data.batch.readyKg)}) siap ditawarkan di katalog & pengekspor.`
+      );
+    });
+  }
+
+  async function handleDeleteBatch(b: ProcessedBatch) {
+    if (!window.confirm(`Hapus batch ${b.code}? Lot panen terkait akan kembali Tersedia.`)) return;
+    await onAction(async () => {
+      const res = await fetch(`/api/batch/${b.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menghapus batch');
+      onFeedback('ok', `Batch ${b.code} dihapus.`);
+      if (editingBatchId === b.id) setEditingBatchId(null);
+    });
+  }
+
+  async function handleSaveTracking(orderId: string) {
+    const draft = trackingDrafts[orderId];
+    if (!draft) return;
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_tracking', shipmentMeta: draft }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan data pelacakan');
+      onFeedback('ok', data.order.note);
     });
   }
 
@@ -453,8 +542,68 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                     </p>
                   )}
                   <p className="mt-0.5 text-[11px] text-ink-muted">{po.note}</p>
-                  {po.shipmentStage !== 'DELIVERED' && (
-                    <div className="mt-3 flex justify-end">
+
+                  {/* B/L / AWB / Vessel / Container Tracking Input */}
+                  <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface p-3 sm:grid-cols-3">
+                    <input
+                      placeholder="No. B/L / AWB / Resi"
+                      value={trackingDrafts[po.id]?.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? ''}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [po.id]: {
+                            trackingNumber: e.target.value,
+                            vesselName: prev[po.id]?.vesselName ?? po.shipmentMeta?.vesselName ?? '',
+                            containerNumber: prev[po.id]?.containerNumber ?? po.shipmentMeta?.containerNumber ?? '',
+                          },
+                        }))
+                      }
+                      className="rounded border border-border bg-canvas px-2.5 py-1.5 font-mono text-[11px] focus:border-caramel focus:outline-none"
+                    />
+                    <input
+                      placeholder="Nama Kapal / Kurir"
+                      value={trackingDrafts[po.id]?.vesselName ?? po.shipmentMeta?.vesselName ?? ''}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [po.id]: {
+                            trackingNumber: prev[po.id]?.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? '',
+                            vesselName: e.target.value,
+                            containerNumber: prev[po.id]?.containerNumber ?? po.shipmentMeta?.containerNumber ?? '',
+                          },
+                        }))
+                      }
+                      className="rounded border border-border bg-canvas px-2.5 py-1.5 text-[11px] focus:border-caramel focus:outline-none"
+                    />
+                    <input
+                      placeholder="No. Kontainer (opsional)"
+                      value={trackingDrafts[po.id]?.containerNumber ?? po.shipmentMeta?.containerNumber ?? ''}
+                      onChange={(e) =>
+                        setTrackingDrafts((prev) => ({
+                          ...prev,
+                          [po.id]: {
+                            trackingNumber: prev[po.id]?.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? '',
+                            vesselName: prev[po.id]?.vesselName ?? po.shipmentMeta?.vesselName ?? '',
+                            containerNumber: e.target.value,
+                          },
+                        }))
+                      }
+                      className="rounded border border-border bg-canvas px-2.5 py-1.5 font-mono text-[11px] focus:border-caramel focus:outline-none"
+                    />
+                  </div>
+
+                  <OrderTimeline order={po} />
+
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || !trackingDrafts[po.id]}
+                      onClick={() => handleSaveTracking(po.id)}
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-caramel disabled:opacity-50"
+                    >
+                      <Ship className="h-3.5 w-3.5" /> Simpan B/L / Resi
+                    </button>
+                    {po.shipmentStage !== 'DELIVERED' && (
                       <button
                         type="button"
                         disabled={busy}
@@ -463,8 +612,8 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       >
                         Lanjut tahap pengiriman →
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -483,6 +632,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   <th className="pb-2.5 text-right font-medium">Tersedia</th>
                   <th className="pb-2.5 text-right font-medium">FOB/kg</th>
                   <th className="pb-2.5 text-right font-medium">Status</th>
+                  <th className="pb-2.5 text-right font-medium">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -494,6 +644,27 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                     <td className="py-3 text-right font-mono tabular-nums">{formatKg(b.availableKg)}</td>
                     <td className="py-3 text-right font-mono tabular-nums">{formatUsd(b.unitPriceUsd)}</td>
                     <td className="py-3 text-right"><StatusBadge status={b.status} /></td>
+                    <td className="py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Edit batch"
+                          onClick={() => startEditBatch(b)}
+                          className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Hapus batch"
+                          disabled={busy}
+                          onClick={() => handleDeleteBatch(b)}
+                          className="rounded p-1 text-ink-muted hover:bg-[#f7ebe9] hover:text-[#8a2f22]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -504,11 +675,27 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
 
       <div className="lg:col-span-5">
         <section className="rounded-xl border border-border bg-surface p-6">
-          <h2 className="text-base font-semibold text-ink">Gabungkan lot petani mitra jadi batch</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink">
+              {editingBatchId ? 'Edit detail batch katalog' : 'Gabungkan lot panen jadi batch siap ekspor'}
+            </h2>
+            {editingBatchId && (
+              <button
+                type="button"
+                onClick={() => setEditingBatchId(null)}
+                className="text-xs text-ink-muted hover:text-ink"
+              >
+                Batal edit
+              </button>
+            )}
+          </div>
           <p className="mt-1 text-xs text-ink-secondary">
-            Hanya lot dari petani yang sudah Anda terima sebagai mitra yang muncul di sini.
+            {editingBatchId
+              ? 'Perbarui harga, sampel, catatan rasa, sertifikat, atau foto etalase.'
+              : 'Pilih lot panen Anda atau petani mitra, lalu lengkapi detail etalase.'}
           </p>
           <form onSubmit={handleCreateBatch} className="mt-4 space-y-4">
+            {!editingBatchId && (
             <div className="space-y-2">
               {partnerAvailableLots.length === 0 ? (
                 <p className="rounded-lg bg-canvas p-3 text-xs text-ink-secondary">
@@ -542,6 +729,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                 })
               )}
             </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
@@ -614,12 +802,77 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
               </div>
             </div>
 
+            {/* Real-world Specialty Metadata */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Harga Sampel 1 kg (USD)</label>
+                <input
+                  type="number"
+                  min={5}
+                  value={batchForm.samplePriceUsd}
+                  onChange={(e) => setBatchForm({ ...batchForm, samplePriceUsd: e.target.value })}
+                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs tabular-nums focus:border-caramel focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-ink-secondary">Screen / Defect Grade</label>
+                <input
+                  value={batchForm.screenSize}
+                  onChange={(e) => setBatchForm({ ...batchForm, screenSize: e.target.value })}
+                  placeholder="Screen 16-18"
+                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block text-[11px] text-ink-secondary">Tasting Notes (catatan rasa)</label>
+                <input
+                  value={batchForm.tastingNotes}
+                  onChange={(e) => setBatchForm({ ...batchForm, tastingNotes: e.target.value })}
+                  placeholder="Contoh: Dark chocolate, brown sugar, bright citrus"
+                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block text-[11px] text-ink-secondary">Nama Sertifikat Lab / Q-Grader (opsional)</label>
+                <input
+                  value={batchForm.certificateName}
+                  onChange={(e) => setBatchForm({ ...batchForm, certificateName: e.target.value })}
+                  placeholder="Contoh: SCA-Cupping-Gayo-2026.pdf / Sucofindo Phytosanitary"
+                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[11px] text-ink-secondary">Foto Produk Etalase</label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PRESET_IMAGES.map((img) => (
+                  <button
+                    key={img.url}
+                    type="button"
+                    onClick={() => setBatchForm({ ...batchForm, imageUrl: img.url })}
+                    className={`rounded-md border px-2 py-1 text-[11px] ${
+                      batchForm.imageUrl === img.url
+                        ? 'border-accent bg-accent-soft text-accent'
+                        : 'border-border bg-canvas text-ink-secondary'
+                    }`}
+                  >
+                    {img.label}
+                  </button>
+                ))}
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-dashed border-border bg-canvas px-2 py-1 text-[11px] text-ink-secondary hover:border-caramel">
+                  <ImagePlus className="h-3 w-3" /> Unggah foto
+                  <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                </label>
+              </div>
+            </div>
+
             <button
               type="submit"
-              disabled={busy || selectedLotIds.length === 0}
+              disabled={busy || (!editingBatchId && selectedLotIds.length === 0)}
               className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
             >
-              Rilis batch siap ekspor
+              {editingBatchId ? 'Simpan perubahan batch' : 'Rilis batch siap ekspor'}
             </button>
           </form>
         </section>

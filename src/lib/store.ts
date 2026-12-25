@@ -75,6 +75,14 @@ export async function getDatabase(): Promise<NusaDatabase> {
   ]);
 
   if (uRes.error || pRes.error || hlRes.error || pbRes.error || poRes.error || runRes.error) {
+    console.error('Supabase read error, falling back to local store:', {
+      users: uRes.error?.message,
+      partnerships: pRes.error?.message,
+      harvestLots: hlRes.error?.message,
+      processedBatches: pbRes.error?.message,
+      purchaseOrders: poRes.error?.message,
+      agentRuns: runRes.error?.message,
+    });
     return readLocal();
   }
 
@@ -105,6 +113,14 @@ export async function getDatabase(): Promise<NusaDatabase> {
     role: r.role,
     region: r.region,
     bio: r.bio || '',
+    phone: r.phone || undefined,
+    businessAddress: r.business_address || undefined,
+    npwp: r.npwp || undefined,
+    nib: r.nib || undefined,
+    bankName: r.bank_name || undefined,
+    bankAccountNo: r.bank_account_no || undefined,
+    bankAccountName: r.bank_account_name || undefined,
+    useConsolidatorLicense: Boolean(r.use_consolidator_license),
     verified: Boolean(r.verified),
     verificationStatus: r.verification_status || (r.verified ? 'VERIFIED' : 'NEW'),
     createdAt: r.created_at,
@@ -137,6 +153,8 @@ export async function getDatabase(): Promise<NusaDatabase> {
     latitude: Number(r.latitude),
     longitude: Number(r.longitude),
     eudrVerified: Boolean(r.eudr_verified),
+    geoJsonName: r.geojson_name || undefined,
+    geoJsonSnippet: r.geojson_snippet || undefined,
     status: r.status,
     harvestedAt: r.harvested_at,
   }));
@@ -155,6 +173,11 @@ export async function getDatabase(): Promise<NusaDatabase> {
     moisturePct: Number(r.moisture_pct),
     cuppingScore: Number(r.cupping_score),
     unitPriceUsd: Number(r.unit_price_usd),
+    samplePriceUsd: r.sample_price_usd ? Number(r.sample_price_usd) : undefined,
+    tastingNotes: r.tasting_notes || undefined,
+    screenSize: r.screen_size || undefined,
+    defectGrade: r.defect_grade || undefined,
+    certificateName: r.certificate_name || undefined,
     wholesaleTiers: r.wholesale_tiers || [],
     featured: Boolean(r.featured),
     verifiedListing: r.verified_listing !== false,
@@ -171,6 +194,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     exporterName: r.exporter_name,
     buyerName: r.buyer_name,
     orderChannel: r.order_channel || 'AGENT_B2B',
+    orderType: r.order_type || 'BULK',
     destinationCountry: r.destination_country,
     incoterms: r.incoterms,
     variety: r.variety,
@@ -183,6 +207,8 @@ export async function getDatabase(): Promise<NusaDatabase> {
     totalIdr: Number(r.total_idr),
     logisticsBreakdown: r.logistics_breakdown || undefined,
     shippingAddress: r.shipping_address || undefined,
+    shipmentMeta: r.shipment_meta || undefined,
+    auditEvents: r.audit_events || [],
     complianceStatus: r.compliance_status,
     hsCode: r.hs_code,
     requiredDocs: r.required_docs || [],
@@ -220,6 +246,10 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
 
+  const logErr = (table: string, error: { message: string } | null) => {
+    if (error) console.error(`Supabase upsert ${table} failed:`, error.message);
+  };
+
   if (db.users.length) {
     const { error } = await sb.from('nusa_users').upsert(
       db.users.map((u) => ({
@@ -232,16 +262,24 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         role: u.role,
         region: u.region,
         bio: u.bio,
+        phone: u.phone || null,
+        business_address: u.businessAddress || null,
+        npwp: u.npwp || null,
+        nib: u.nib || null,
+        bank_name: u.bankName || null,
+        bank_account_no: u.bankAccountNo || null,
+        bank_account_name: u.bankAccountName || null,
+        use_consolidator_license: Boolean(u.useConsolidatorLicense),
         verified: u.verified,
         verification_status: u.verificationStatus,
         created_at: u.createdAt,
       }))
     );
-    if (error) console.error('Supabase upsert nusa_users failed:', error.message);
+    logErr('nusa_users', error);
   }
 
   if (db.partnerships.length) {
-    await sb.from('partnerships').upsert(
+    const { error } = await sb.from('partnerships').upsert(
       db.partnerships.map((p) => ({
         id: p.id,
         type: p.type,
@@ -255,10 +293,11 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         decided_at: p.decidedAt,
       }))
     );
+    logErr('partnerships', error);
   }
 
   if (db.harvestLots.length) {
-    await sb.from('harvest_lots').upsert(
+    const { error } = await sb.from('harvest_lots').upsert(
       db.harvestLots.map((h) => ({
         id: h.id,
         code: h.code,
@@ -273,14 +312,17 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         latitude: h.latitude,
         longitude: h.longitude,
         eudr_verified: h.eudrVerified,
+        geojson_name: h.geoJsonName || null,
+        geojson_snippet: h.geoJsonSnippet || null,
         status: h.status,
         harvested_at: h.harvestedAt,
       }))
     );
+    logErr('harvest_lots', error);
   }
 
   if (db.processedBatches.length) {
-    await sb.from('processed_batches').upsert(
+    const { error } = await sb.from('processed_batches').upsert(
       db.processedBatches.map((b) => ({
         id: b.id,
         code: b.code,
@@ -295,6 +337,11 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         moisture_pct: b.moisturePct,
         cupping_score: b.cuppingScore,
         unit_price_usd: b.unitPriceUsd,
+        sample_price_usd: b.samplePriceUsd || null,
+        tasting_notes: b.tastingNotes || null,
+        screen_size: b.screenSize || null,
+        defect_grade: b.defectGrade || null,
+        certificate_name: b.certificateName || null,
         wholesale_tiers: b.wholesaleTiers,
         featured: b.featured,
         verified_listing: b.verifiedListing,
@@ -303,6 +350,8 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         created_at: b.createdAt,
       }))
     );
+    logErr('processed_batches', error);
+
     const links = db.processedBatches.flatMap((b) =>
       b.links.map((l) => ({
         batch_id: b.id,
@@ -311,11 +360,14 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         allocated_kg: l.allocatedKg,
       }))
     );
-    if (links.length) await sb.from('batch_harvest_links').upsert(links);
+    if (links.length) {
+      const linkErr = await sb.from('batch_harvest_links').upsert(links);
+      logErr('batch_harvest_links', linkErr.error);
+    }
   }
 
   if (db.purchaseOrders.length) {
-    await sb.from('purchase_orders').upsert(
+    const { error } = await sb.from('purchase_orders').upsert(
       db.purchaseOrders.map((p) => ({
         id: p.id,
         po_number: p.poNumber,
@@ -323,6 +375,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         exporter_name: p.exporterName,
         buyer_name: p.buyerName,
         order_channel: p.orderChannel,
+        order_type: p.orderType || 'BULK',
         destination_country: p.destinationCountry,
         incoterms: p.incoterms,
         variety: p.variety,
@@ -335,6 +388,8 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         total_idr: p.totalIdr,
         logistics_breakdown: p.logisticsBreakdown || null,
         shipping_address: p.shippingAddress || null,
+        shipment_meta: p.shipmentMeta || null,
+        audit_events: p.auditEvents || [],
         compliance_status: p.complianceStatus,
         hs_code: p.hsCode,
         required_docs: p.requiredDocs,
@@ -350,10 +405,11 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         created_at: p.createdAt,
       }))
     );
+    logErr('purchase_orders', error);
   }
 
   if (db.agentRuns.length) {
-    await sb.from('agent_runs').upsert(
+    const { error } = await sb.from('agent_runs').upsert(
       db.agentRuns.map((r) => ({
         id: r.id,
         exporter_id: r.exporterId,
@@ -368,5 +424,20 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         created_at: r.createdAt,
       }))
     );
+    logErr('agent_runs', error);
   }
+}
+
+export async function deleteHarvestLotRow(id: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from('harvest_lots').delete().eq('id', id);
+  if (error) console.error('Supabase delete harvest_lots failed:', error.message);
+}
+
+export async function deleteBatchRow(id: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from('processed_batches').delete().eq('id', id);
+  if (error) console.error('Supabase delete processed_batches failed:', error.message);
 }

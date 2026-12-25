@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import type { ShipmentStage } from '@/lib/types';
+import type { ShipmentMeta, ShipmentStage } from '@/lib/types';
 
-const STAGE_ORDER: ShipmentStage[] = ['PENDING', 'PREPARING', 'CUSTOMS_CLEARANCE', 'IN_TRANSIT', 'DELIVERED'];
+const STAGE_ORDER: ShipmentStage[] = [
+  'PENDING',
+  'PREPARING',
+  'CUSTOMS_CLEARANCE',
+  'IN_TRANSIT',
+  'DELIVERED',
+];
 
 export async function POST(
   req: Request,
@@ -14,7 +20,8 @@ export async function POST(
 
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as {
-    action?: 'fund_escrow' | 'advance_shipment';
+    action?: 'fund_escrow' | 'advance_shipment' | 'update_tracking';
+    shipmentMeta?: ShipmentMeta;
   };
 
   const db = await getDatabase();
@@ -29,32 +36,100 @@ export async function POST(
     );
   }
 
+  const now = new Date().toISOString();
+  po.auditEvents = Array.isArray(po.auditEvents) ? po.auditEvents : [];
+
   if (body.action === 'fund_escrow') {
     if (po.exporterId !== user.id && user.role !== 'admin') {
-      return NextResponse.json({ error: 'Hanya pembeli/pengekspor pemilik pesanan yang dapat mendanai escrow' }, { status: 403 });
+      return NextResponse.json(
+        { error: 'Hanya pembeli/pengekspor pemilik pesanan yang dapat mendanai escrow' },
+        { status: 403 }
+      );
     }
     po.escrowStatus = 'ESCROW_FUNDED';
     if (po.shipmentStage === 'PENDING') po.shipmentStage = 'PREPARING';
-    po.note = 'Dana Escrow (L/C / DP) terkonfirmasi. Supplier mulai menyiapkan kemasan & dokumen ekspor.';
+    po.note =
+      'Dana Escrow (L/C / DP) terkonfirmasi. Petani/Koperasi mulai menyiapkan kemasan & dokumen ekspor.';
+    po.auditEvents.push({
+      at: now,
+      actor: user.name,
+      role: user.role,
+      event: 'ESCROW_FUNDED',
+      detail: po.note,
+    });
+    await saveDatabase(db);
+    return NextResponse.json({ order: po });
+  }
+
+  const isAllocatedSupplier = po.allocations.some((a) => a.supplierId === user.id);
+  if (!isAllocatedSupplier && user.role !== 'admin') {
+    return NextResponse.json(
+      { error: 'Hanya petani/koperasi terkait atau admin yang dapat memperbarui status pengiriman' },
+      { status: 403 }
+    );
+  }
+
+  if (body.action === 'update_tracking') {
+    const m = body.shipmentMeta || {};
+    po.shipmentMeta = {
+      vesselName: String(m.vesselName ?? po.shipmentMeta?.vesselName ?? '').trim() || undefined,
+      containerNumber:
+        String(m.containerNumber ?? po.shipmentMeta?.containerNumber ?? '').trim() || undefined,
+      trackingNumber:
+        String(m.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? '').trim() || undefined,
+      carrierUrl: String(m.carrierUrl ?? po.shipmentMeta?.carrierUrl ?? '').trim() || undefined,
+      updatedAt: now,
+    };
+    const detail = [
+      po.shipmentMeta.trackingNumber ? `B/L/AWB: ${po.shipmentMeta.trackingNumber}` : null,
+      po.shipmentMeta.vesselName ? `Kapal/Kurir: ${po.shipmentMeta.vesselName}` : null,
+      po.shipmentMeta.containerNumber ? `Kontainer: ${po.shipmentMeta.containerNumber}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    po.note = detail ? `Data pelacakan diperbarui (${detail}).` : 'Data pelacakan diperbarui.';
+    po.auditEvents.push({
+      at: now,
+      actor: user.name,
+      role: user.role,
+      event: 'TRACKING_UPDATED',
+      detail: po.note,
+    });
     await saveDatabase(db);
     return NextResponse.json({ order: po });
   }
 
   if (body.action === 'advance_shipment') {
-    const isAllocatedSupplier = po.allocations.some((a) => a.supplierId === user.id);
-    if (!isAllocatedSupplier && user.role !== 'admin') {
-      return NextResponse.json({ error: 'Hanya supplier terkait atau admin yang dapat memperbarui status pengiriman' }, { status: 403 });
-    }
     const idx = STAGE_ORDER.indexOf(po.shipmentStage || 'PREPARING');
     const nextStage = STAGE_ORDER[Math.min(STAGE_ORDER.length - 1, idx + 1)];
     po.shipmentStage = nextStage;
+    if (body.shipmentMeta) {
+      po.shipmentMeta = {
+        ...po.shipmentMeta,
+        vesselName: body.shipmentMeta.vesselName?.trim() || po.shipmentMeta?.vesselName,
+        containerNumber:
+          body.shipmentMeta.containerNumber?.trim() || po.shipmentMeta?.containerNumber,
+        trackingNumber:
+          body.shipmentMeta.trackingNumber?.trim() || po.shipmentMeta?.trackingNumber,
+        updatedAt: now,
+      };
+    }
     if (nextStage === 'DELIVERED') {
       po.escrowStatus = 'RELEASED';
       po.status = 'EXPORTED';
-      po.note = 'Kargo tiba di pelabuhan tujuan (DELIVERED). Dana escrow dilepaskan ke supplier & petani.';
+      po.exportedAt = now;
+      po.note =
+        'Kargo tiba di pelabuhan tujuan (DELIVERED). Dana escrow dilepaskan ke petani/koperasi.';
     } else {
       po.note = `Status logistik diperbarui menjadi ${nextStage}.`;
     }
+    po.auditEvents.push({
+      at: now,
+      actor: user.name,
+      role: user.role,
+      event: `SHIPMENT_${nextStage}`,
+      detail: po.note,
+    });
     await saveDatabase(db);
     return NextResponse.json({ order: po });
   }

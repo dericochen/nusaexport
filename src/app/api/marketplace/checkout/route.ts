@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import { runMarketplaceCheckoutAgent } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import type { DestinationCountry, Incoterms, ShippingAddress, ShippingPriority } from '@/lib/types';
+import type {
+  CartItemInput,
+  DestinationCountry,
+  Incoterms,
+  ShippingAddress,
+  ShippingPriority,
+} from '@/lib/types';
 
 const VALID_COUNTRIES: DestinationCountry[] = ['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'];
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
@@ -10,7 +16,10 @@ const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST']
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
   if (!userId) {
-    return NextResponse.json({ error: 'Silakan masuk atau daftar akun untuk menyelesaikan checkout borongan' }, { status: 401 });
+    return NextResponse.json(
+      { error: 'Silakan masuk atau daftar akun untuk menyelesaikan checkout' },
+      { status: 401 }
+    );
   }
 
   const db = await getDatabase();
@@ -18,7 +27,7 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
 
   const body = (await req.json().catch(() => ({}))) as {
-    items?: Array<{ batchId: string; qtyKg: number }>;
+    items?: CartItemInput[];
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
     priority?: ShippingPriority;
@@ -42,7 +51,7 @@ export async function POST(req: Request) {
   };
 
   if (items.length === 0) {
-    return NextResponse.json({ error: 'Keranjang borongan masih kosong' }, { status: 400 });
+    return NextResponse.json({ error: 'Keranjang masih kosong' }, { status: 400 });
   }
   if (!VALID_COUNTRIES.includes(destinationCountry)) {
     return NextResponse.json({ error: 'Negara tujuan tidak valid' }, { status: 400 });

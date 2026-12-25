@@ -3,7 +3,18 @@ import type { PublicUser, UserAccount } from './types';
 
 export const SESSION_COOKIE = 'nusaexport_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const RESET_TTL_MS = 1000 * 60 * 30; // 30 minutes
 const AUTH_SECRET = process.env.AUTH_SECRET || 'nusaexport-techleague-2026-session-secret';
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+}
+
+export function isHttpsRequest(req: Request): boolean {
+  const proto = req.headers.get('x-forwarded-proto');
+  if (proto) return proto.split(',')[0].trim() === 'https';
+  return req.url.startsWith('https://');
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -20,7 +31,6 @@ export function verifyPassword(password: string, storedHash: string): boolean {
     if (derived.length !== stored.length) return false;
     return crypto.timingSafeEqual(derived, stored);
   }
-  // Backward compatibility for legacy static-salt hashes
   const legacy = crypto.scryptSync(password, 'nusaexport-salt-v1', 32);
   const stored = Buffer.from(storedHash, 'hex');
   if (legacy.length !== stored.length) return false;
@@ -53,6 +63,57 @@ export function verifySessionToken(token: string | undefined | null): string | n
   } catch {
     return null;
   }
+}
+
+/**
+ * Stateless single-use password reset token.
+ * HMAC key binds to the user's current passwordHash so any password change
+ * automatically invalidates previously issued reset links.
+ */
+export function signPasswordResetToken(
+  userId: string,
+  currentPasswordHash: string,
+  ttlMs: number = RESET_TTL_MS
+): string {
+  const exp = Date.now() + ttlMs;
+  const payload = Buffer.from(JSON.stringify({ uid: userId, exp, purpose: 'pwd_reset' })).toString(
+    'base64url'
+  );
+  const key = `${AUTH_SECRET}:reset:${currentPasswordHash}`;
+  const sig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function parsePasswordResetUserId(token: string | undefined | null): string | null {
+  if (!token || !token.includes('.')) return null;
+  const [payload] = token.split('.');
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      uid?: string;
+      exp?: number;
+      purpose?: string;
+    };
+    if (parsed.purpose !== 'pwd_reset' || typeof parsed.uid !== 'string') return null;
+    if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return null;
+    return parsed.uid;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyPasswordResetToken(
+  token: string | undefined | null,
+  currentPasswordHash: string
+): string | null {
+  if (!token || !token.includes('.')) return null;
+  const uid = parsePasswordResetUserId(token);
+  if (!uid) return null;
+  const [payload, sig] = token.split('.');
+  const key = `${AUTH_SECRET}:reset:${currentPasswordHash}`;
+  const expected = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  return uid;
 }
 
 export async function getSessionUserId(): Promise<string | null> {

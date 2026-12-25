@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CreditCard, Download, MapPin, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
+import OrderTimeline from './OrderTimeline';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
 interface Props {
@@ -423,6 +424,8 @@ export default function ExporterWorkspace({
                       </div>
                     ))}
                   </div>
+
+                  <OrderTimeline order={po} />
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex items-center gap-2 text-xs text-ink-muted">

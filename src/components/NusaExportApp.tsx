@@ -10,6 +10,7 @@ import {
   GitBranch,
   LogOut,
   Send,
+  Settings2,
   ShieldCheck,
   ShoppingBag,
   Sprout,
@@ -22,6 +23,7 @@ import AdminWorkspace from './AdminWorkspace';
 import BuyerWorkspace from './BuyerWorkspace';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
+import ProfileSettingsPanel from './ProfileSettingsPanel';
 import SupplierWorkspace from './SupplierWorkspace';
 import { AppState, StatusBadge, roleLabel } from './ui';
 
@@ -94,6 +96,7 @@ export default function NusaExportApp() {
           },
           { id: 'listings', label: 'Kurasi Katalog', icon: Store },
           { id: 'orders', label: 'Monitoring Pesanan', icon: ClipboardList },
+          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
       : user.role === 'exporter'
       ? [
@@ -107,6 +110,7 @@ export default function NusaExportApp() {
             ).length,
           },
           { id: 'traceability', label: 'Rantai Keterlacakan', icon: GitBranch },
+          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
       : user.role === 'supplier' || user.role === 'farmer'
       ? [
@@ -130,8 +134,12 @@ export default function NusaExportApp() {
             ).length,
           },
           { id: 'exporters', label: 'Jual ke Pengekspor', icon: Send },
+          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
-      : [{ id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag }];
+      : [
+          { id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag },
+          { id: 'profile', label: 'Profil & Alamat', icon: Settings2 },
+        ];
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -219,6 +227,12 @@ export default function NusaExportApp() {
 
         {/* Main content */}
         <main className="lg:col-span-9 xl:col-span-10">
+          {state.storageMode === 'local' && (
+            <div className="mb-4 rounded-xl border border-[#e6d5b8] bg-[#f7efe0] px-4 py-2.5 text-xs text-[#7a4b14]">
+              <strong>Mode penyimpanan sementara:</strong> Variabel lingkungan database Supabase (<code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> & <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code>) belum terhubung di server ini. Pada deployment serverless, akun baru dapat hilang saat instance restart hingga Supabase dihubungkan.
+            </div>
+          )}
+
           {feedback && (
             <div
               className={`mb-5 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
@@ -234,57 +248,67 @@ export default function NusaExportApp() {
             </div>
           )}
 
-          {user.role === 'admin' && (
-            <AdminWorkspace
-              state={state}
-              tab={tab}
-              busy={busy}
-              onAction={runAction}
-              onFeedback={(type, text) => setFeedback({ type, text })}
-            />
-          )}
-
-          {user.role === 'exporter' && (
-            <ExporterWorkspace
+          {tab === 'profile' ? (
+            <ProfileSettingsPanel
               user={user}
-              state={state}
-              tab={tab}
               busy={busy}
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
-          )}
+          ) : (
+            <>
+              {user.role === 'admin' && (
+                <AdminWorkspace
+                  state={state}
+                  tab={tab}
+                  busy={busy}
+                  onAction={runAction}
+                  onFeedback={(type, text) => setFeedback({ type, text })}
+                />
+              )}
 
-          {(user.role === 'supplier' || user.role === 'farmer') && tab !== 'harvest' && (
-            <SupplierWorkspace
-              user={user}
-              state={state}
-              tab={tab}
-              busy={busy}
-              onAction={runAction}
-              onFeedback={(type, text) => setFeedback({ type, text })}
-            />
-          )}
+              {user.role === 'exporter' && (
+                <ExporterWorkspace
+                  user={user}
+                  state={state}
+                  tab={tab}
+                  busy={busy}
+                  onAction={runAction}
+                  onFeedback={(type, text) => setFeedback({ type, text })}
+                />
+              )}
 
-          {(user.role === 'supplier' || user.role === 'farmer') && tab === 'harvest' && (
-            <FarmerWorkspace
-              user={user}
-              state={state}
-              tab="main"
-              busy={busy}
-              onAction={runAction}
-              onFeedback={(type, text) => setFeedback({ type, text })}
-            />
-          )}
+              {(user.role === 'supplier' || user.role === 'farmer') && tab !== 'harvest' && (
+                <SupplierWorkspace
+                  user={user}
+                  state={state}
+                  tab={tab}
+                  busy={busy}
+                  onAction={runAction}
+                  onFeedback={(type, text) => setFeedback({ type, text })}
+                />
+              )}
 
-          {user.role === 'buyer' && (
-            <BuyerWorkspace
-              user={user}
-              state={state}
-              busy={busy}
-              onAction={runAction}
-              onFeedback={(type, text) => setFeedback({ type, text })}
-            />
+              {(user.role === 'supplier' || user.role === 'farmer') && tab === 'harvest' && (
+                <FarmerWorkspace
+                  user={user}
+                  state={state}
+                  busy={busy}
+                  onAction={runAction}
+                  onFeedback={(type, text) => setFeedback({ type, text })}
+                />
+              )}
+
+              {user.role === 'buyer' && (
+                <BuyerWorkspace
+                  user={user}
+                  state={state}
+                  busy={busy}
+                  onAction={runAction}
+                  onFeedback={(type, text) => setFeedback({ type, text })}
+                />
+              )}
+            </>
           )}
         </main>
       </div>

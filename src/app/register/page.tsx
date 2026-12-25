@@ -78,6 +78,8 @@ function RegisterFormInner() {
   const [form, setForm] = useState({
     role: defaultRole,
     name: '',
+    username: '',
+    phone: '',
     organization: '',
     region: '',
     email: '',
@@ -176,6 +178,24 @@ function RegisterFormInner() {
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               placeholder="nama@perusahaan.com"
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-ink-secondary">Username (opsional)</label>
+            <input
+              value={form.username}
+              onChange={(e) => setForm({ ...form, username: e.target.value })}
+              placeholder="contoh: kopigayo.id"
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-caramel focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-ink-secondary">No. Telepon / WhatsApp</label>
+            <input
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              placeholder="+62 812..."
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
         </div>

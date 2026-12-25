@@ -8,7 +8,15 @@ import {
   runMarketplaceCheckoutAgent,
   runProcurementAgent,
 } from '../src/lib/agent.ts';
-import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from '../src/lib/auth.ts';
+import {
+  hashPassword,
+  normalizeUsername,
+  signPasswordResetToken,
+  signSessionToken,
+  verifyPassword,
+  verifyPasswordResetToken,
+  verifySessionToken,
+} from '../src/lib/auth.ts';
 
 const db = createSeedData();
 
@@ -29,6 +37,19 @@ const tok = signSessionToken(admin.id);
 assert.equal(verifySessionToken(tok), admin.id);
 const expiredTok = signSessionToken(admin.id, -1000);
 assert.equal(verifySessionToken(expiredTok), null, 'Expired session token must be rejected');
+
+// 1b. Username normalization + single-use password reset token bound to passwordHash
+assert.equal(normalizeUsername(' Budi.Kopi-123 '), 'budi.kopi-123');
+const resetTok = signPasswordResetToken(admin.id, admin.passwordHash);
+assert.equal(verifyPasswordResetToken(resetTok, admin.passwordHash), admin.id);
+const changedHash = hashPassword('BrandNewPass#2027');
+assert.equal(
+  verifyPasswordResetToken(resetTok, changedHash),
+  null,
+  'Reset token must invalidate immediately after password changes'
+);
+const expiredReset = signPasswordResetToken(admin.id, admin.passwordHash, -1000);
+assert.equal(verifyPasswordResetToken(expiredReset, admin.passwordHash), null);
 
 // 2. Wholesale tier pricing check
 const gayoBatch = db.processedBatches.find((b) => b.id === 'pb-01')!;
@@ -83,4 +104,18 @@ assert.equal(isCoffeeExportDomainGoal('halo apa kabar hari ini').allowed, false)
 assert.equal(isCoffeeExportDomainGoal('Siapkan 1.5 ton Arabika Gayo CIF Jerman').allowed, true);
 assert.ok(checkout.stagedOrder.logisticsBreakdown, 'Marketplace checkout must persist logisticsBreakdown');
 
-console.log('PASS: auth (random salt + exp), wholesale tiers, shipping agent, domain guardrail, adaptive budget re-plan, and digest checks passed.');
+// 6. Sample order (1 kg Air Freight bypassing MOQ) + initial auditEvents
+const sampleCheckout = await runMarketplaceCheckoutAgent(
+  db,
+  buyer,
+  [{ batchId: 'pb-01', qtyKg: 1, orderType: 'SAMPLE' }],
+  'DE',
+  'CIF',
+  'BALANCED'
+);
+assert.equal(sampleCheckout.stagedOrder.orderType, 'SAMPLE');
+assert.equal(sampleCheckout.quote.shippingMode, 'Air Freight');
+assert.equal(sampleCheckout.stagedOrder.allocatedKg, 1);
+assert.ok((sampleCheckout.stagedOrder.auditEvents?.length ?? 0) >= 1, 'Order must record initial audit event');
+
+console.log('PASS: auth (salt + exp + username + reset token), sample order, wholesale tiers, shipping agent, domain guardrail, adaptive budget re-plan, and digest checks passed.');

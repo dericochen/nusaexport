@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { runShippingLogisticsAgent } from '@/lib/agent';
 import { getDatabase } from '@/lib/store';
-import type { DestinationCountry, Incoterms, ShippingPriority } from '@/lib/types';
+import type { CartItemInput, DestinationCountry, Incoterms, ShippingPriority } from '@/lib/types';
 
 const VALID_COUNTRIES: DestinationCountry[] = ['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'];
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
-    items?: Array<{ batchId: string; qtyKg: number }>;
+    items?: CartItemInput[];
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
     priority?: ShippingPriority;

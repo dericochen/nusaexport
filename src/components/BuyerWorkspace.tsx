@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, CreditCard, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
+import OrderTimeline from './OrderTimeline';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
 interface Props {
@@ -77,6 +78,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
+                      {po.orderType === 'SAMPLE' && (
+                        <span className="rounded border border-caramel/40 bg-[#f7ebdc] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7a4b14]">
+                          SAMPEL
+                        </span>
+                      )}
                       <StatusBadge status={po.status} />
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
                         <>
@@ -112,6 +118,8 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                       </div>
                     ))}
                   </div>
+
+                  <OrderTimeline order={po} />
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs text-ink-muted">

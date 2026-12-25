@@ -25,6 +25,7 @@ export async function POST(
   if (!user || !po) return NextResponse.json({ error: 'Purchase order tidak ditemukan' }, { status: 404 });
 
   const now = new Date().toISOString();
+  po.auditEvents = Array.isArray(po.auditEvents) ? po.auditEvents : [];
 
   // Gate 1: Exporter owning this PO
   if (user.role === 'exporter') {
@@ -37,10 +38,24 @@ export async function POST(
     if (body.decision === 'reject') {
       po.status = 'REJECTED';
       po.note = body.note?.trim() || 'Ditolak oleh Pengekspor pada Gate 1.';
+      po.auditEvents.push({
+        at: now,
+        actor: user.name,
+        role: user.role,
+        event: 'GATE_1_REJECTED',
+        detail: po.note,
+      });
     } else {
       po.exporterApprovedAt = now;
       po.status = 'AWAITING_SUPPLIERS';
-      po.note = `Gate 1 disetujui oleh ${user.name}. Menunggu konfirmasi Gate 2 dari ${po.allocations.length} supplier terpilih.`;
+      po.note = `Gate 1 disetujui oleh ${user.name}. Menunggu konfirmasi Gate 2 dari ${po.allocations.length} petani/koperasi terpilih.`;
+      po.auditEvents.push({
+        at: now,
+        actor: user.name,
+        role: user.role,
+        event: 'GATE_1_APPROVED',
+        detail: po.note,
+      });
     }
     await saveDatabase(db);
     return NextResponse.json({ order: po });
@@ -59,7 +74,14 @@ export async function POST(
     if (body.decision === 'reject') {
       for (const alloc of myAllocations) alloc.rejectedAt = now;
       po.status = 'REJECTED';
-      po.note = body.note?.trim() || `Ditolak oleh supplier ${user.organization} pada Gate 2.`;
+      po.note = body.note?.trim() || `Ditolak oleh ${user.organization} pada Gate 2.`;
+      po.auditEvents.push({
+        at: now,
+        actor: user.name,
+        role: user.role,
+        event: 'GATE_2_REJECTED',
+        detail: po.note,
+      });
       await saveDatabase(db);
       return NextResponse.json({ order: po });
     }
@@ -102,6 +124,13 @@ export async function POST(
       po.sha256Hash = buildOrderDigest(po);
       po.webhookStatus = 'DISPATCHED';
       po.note = 'Semua petani/koperasi terkait telah menyetujui Gate 2. Stok terkunci & Export Pack PDF siap diunduh.';
+      po.auditEvents.push({
+        at: now,
+        actor: user.name,
+        role: user.role,
+        event: 'GATE_2_COMPLETE',
+        detail: `Seluruh alokasi (${po.allocations.length}/${po.allocations.length}) dikonfirmasi. SHA-256 ${po.sha256Hash.slice(0, 12)}…`,
+      });
 
       // Dispatch real HTTP webhook to internal webhook-sink (non-blocking)
       try {
@@ -139,6 +168,13 @@ export async function POST(
       }
     } else {
       po.note = `${user.organization} menyetujui Gate 2 (${approvedCount}/${po.allocations.length} alokasi dikonfirmasi).`;
+      po.auditEvents.push({
+        at: now,
+        actor: user.name,
+        role: user.role,
+        event: 'GATE_2_PARTIAL',
+        detail: po.note,
+      });
     }
 
     await saveDatabase(db);

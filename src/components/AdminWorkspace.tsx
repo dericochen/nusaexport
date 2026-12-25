@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Ban, CheckCircle2, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import type { Role, VerificationStatus } from '@/lib/types';
+import OrderTimeline from './OrderTimeline';
 import { AppState, StatusBadge, formatKg, formatUsd, roleLabel } from './ui';
 
 interface Props {
@@ -315,6 +316,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                   <p className="mt-1.5 text-xs text-ink-secondary">
                     Pembeli: {po.buyerName} · Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} koperasi/petani)
                   </p>
+                  <OrderTimeline order={po} />
                   {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
                       <div className="flex items-center gap-2">

@@ -12,7 +12,10 @@ export async function POST(req: Request) {
   const db = await getDatabase();
   const farmer = db.users.find((u) => u.id === userId);
   if (!farmer || (farmer.role !== 'farmer' && farmer.role !== 'supplier')) {
-    return NextResponse.json({ error: 'Hanya akun Petani / Koperasi yang dapat mencatat lot panen' }, { status: 403 });
+    return NextResponse.json(
+      { error: 'Hanya akun Petani / Koperasi yang dapat mencatat lot panen' },
+      { status: 403 }
+    );
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -23,6 +26,8 @@ export async function POST(req: Request) {
   const latitude = Number(body.latitude);
   const longitude = Number(body.longitude);
   const eudrVerified = Boolean(body.eudrVerified);
+  const geoJsonName = String(body.geoJsonName || '').trim().slice(0, 120) || undefined;
+  const geoJsonSnippet = String(body.geoJsonSnippet || '').trim().slice(0, 2000) || undefined;
 
   if (!VALID_VARIETIES.includes(variety)) {
     return NextResponse.json({ error: 'Varietas tidak valid' }, { status: 400 });
@@ -65,6 +70,8 @@ export async function POST(req: Request) {
     latitude,
     longitude,
     eudrVerified,
+    geoJsonName,
+    geoJsonSnippet,
     status: 'AVAILABLE',
     harvestedAt: new Date().toISOString(),
   };
