@@ -31,7 +31,9 @@ export async function POST(req: Request) {
   let targetId: string;
   let initiatedBy: 'applicant' | 'target';
 
-  if (me.role === 'farmer' && other.role === 'supplier') {
+  const isProducer = (r: string) => r === 'farmer' || r === 'supplier';
+
+  if (me.role === 'farmer' && (other.role === 'supplier' || other.role === 'farmer')) {
     type = 'FARMER_TO_SUPPLIER';
     applicantId = me.id;
     targetId = other.id;
@@ -41,19 +43,19 @@ export async function POST(req: Request) {
     applicantId = other.id;
     targetId = me.id;
     initiatedBy = 'target';
-  } else if (me.role === 'supplier' && other.role === 'exporter') {
+  } else if (isProducer(me.role) && other.role === 'exporter') {
     type = 'SUPPLIER_TO_EXPORTER';
     applicantId = me.id;
     targetId = other.id;
     initiatedBy = 'applicant';
-  } else if (me.role === 'exporter' && other.role === 'supplier') {
+  } else if (me.role === 'exporter' && isProducer(other.role)) {
     type = 'SUPPLIER_TO_EXPORTER';
     applicantId = other.id;
     targetId = me.id;
     initiatedBy = 'target';
   } else {
     return NextResponse.json(
-      { error: 'Kemitraan hanya berlaku antara Petani <-> Supplier atau Supplier <-> Pengekspor' },
+      { error: 'Kemitraan berlaku antara Petani/Koperasi dan Pengekspor' },
       { status: 400 }
     );
   }

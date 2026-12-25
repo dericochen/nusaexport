@@ -95,7 +95,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <p className="mt-1 text-xs text-ink-muted">{po.note}</p>
 
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
-                    <p className="text-[11px] font-medium text-ink-muted">Konfirmasi stok per Supplier (Gate 2):</p>
+                    <p className="text-[11px] font-medium text-ink-muted">Konfirmasi stok per Petani / Koperasi (Gate 2):</p>
                     {po.allocations.map((alloc) => (
                       <div key={alloc.batchId} className="flex items-center justify-between text-xs">
                         <span className="text-ink">

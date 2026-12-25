@@ -36,7 +36,7 @@ const SLIDES: SlideItem[] = [
     stage: '01 · Kebun Petani',
     title: 'Panen petik merah dengan koordinat kebun terverifikasi',
     caption:
-      'Petani mencatat lot panen, kadar air, harga kebun, dan titik GPS kebun untuk kepatuhan EUDR lalu mengajukan diri langsung ke supplier pilihan.',
+      'Petani dan koperasi mencatat lot panen, kadar air, harga kebun, serta titik GPS untuk kepatuhan EUDR sebelum dijual langsung ke pembeli global maupun pengekspor.',
     origin: 'Aceh Tengah · Dataran Tinggi Gayo (1.450 mdpl)',
     metricLabel: 'Standar kadar air',
     metricValue: '11.4% – 12.0%',
@@ -45,11 +45,11 @@ const SLIDES: SlideItem[] = [
   {
     id: 'mill',
     image: '/images/slide-mill.jpg',
-    stage: '02 · Pengelola & Mill',
-    title: 'Seleksi petani mitra dan kurasi batch green bean ekspor',
+    stage: '02 · Pasca-Panen Koperasi',
+    title: 'Kurasi batch green bean ekspor langsung dari hulu',
     caption:
-      'Supplier memilih beberapa petani sekaligus, menggabungkan lot menjadi batch Washed, Wet-Hulled, atau Honey dengan skor cupping dan harga FOB transparan.',
-    origin: 'Tana Toraja & Gayo · Fasilitas Pasca-Panen',
+      'Petani dan koperasi mengolah hasil panen menjadi batch Washed, Wet-Hulled, atau Honey lengkap dengan skor cupping, MOQ, dan harga borongan transparan tanpa perantara.',
+    origin: 'Tana Toraja & Gayo · Fasilitas Pasca-Panen Koperasi',
     metricLabel: 'Skor cupping spesialti',
     metricValue: '85.2 – 86.8 SCA',
     code: 'BTC-TRJ-204',
@@ -58,9 +58,9 @@ const SLIDES: SlideItem[] = [
     id: 'export',
     image: '/images/slide-export.jpg',
     stage: '03 · Pengapalan Ekspor',
-    title: 'Alokasi multi-supplier siap kontainer dan Export Pack PDF',
+    title: 'Alokasi lintas koperasi siap kontainer dan Export Pack PDF',
     caption:
-      'Pengekspor memilih beberapa supplier, menjalankan agen pengadaan lintas mill, melewati persetujuan Gate 1 & Gate 2, hingga dokumen ekspor resmi terbit.',
+      'Pembeli global dan pengekspor menggabungkan pasokan beberapa koperasi petani, menjalankan agen rute & tarif AI, melewati Gate 1 & Gate 2, hingga dokumen ekspor resmi terbit.',
     origin: 'Belawan & Tanjung Priok → Hamburg · Kyoto · Seattle',
     metricLabel: 'Kode HS & kepatuhan',
     metricValue: 'HS 0901.11 · EUDR',
@@ -87,9 +87,9 @@ const LEDGER_STAGES = [
   },
   {
     idx: 1,
-    title: 'Tahap 2 · Multi-Supplier Pengelola',
+    title: 'Tahap 2 · Batch Koperasi Petani',
     meta: 'Gate 2 · 2/2 disetujui',
-    detail: 'Gayo Highland Mill (1.800 kg) + Toraja Origin Mill (400 kg)',
+    detail: 'Koperasi Gayo (1.800 kg) + Koperasi Toraja (400 kg)',
     badge: 'BTC-GYO-101 · BTC-TRJ-204',
   },
   {
@@ -232,7 +232,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               </h1>
 
               <p className="mt-5 max-w-xl text-base leading-relaxed text-[#cbb8a4]">
-                Dibangun khusus untuk roastery dan importir kopi global (25 kg hingga kontainer penuh). Pilih kopi terverifikasi langsung dari jaringan petani & mill Indonesia, biarkan agen menghitung rute pelabuhan, bea masuk FTA/CEPA, dan kepatuhan EUDR — sementara persetujuan akhir tetap di tangan Anda.
+                Dibangun khusus untuk roastery dan importir kopi global (25 kg hingga kontainer penuh). Beli kopi terverifikasi langsung dari petani dan koperasi Indonesia tanpa perantara berlapis, biarkan agen menghitung rute pelabuhan, bea masuk FTA/CEPA, serta kepatuhan EUDR — sementara persetujuan akhir tetap di tangan manusia.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -446,14 +446,14 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </Reveal>
         </section>
 
-        {/* 3-Role Section on Warm Parchment */}
+        {/* Direct-Trade Roles Section on Warm Parchment */}
         <section id="peran" className="border-t border-border bg-surface py-18">
           <div className="mx-auto max-w-[1280px] px-6">
             <Reveal>
               <div className="max-w-2xl">
-                <p className="font-mono text-xs text-caramel">Tiga akun mandiri dalam satu ekosistem</p>
+                <p className="font-mono text-xs text-caramel">Direct trade tanpa perantara berlapis</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                  Dirancang untuk kolaborasi nyata antara Petani, Supplier, dan Pengekspor
+                  Menghubungkan langsung Petani & Koperasi dengan Pengekspor dan Pembeli Global
                 </h2>
               </div>
             </Reveal>
@@ -463,26 +463,26 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 {
                   role: 'farmer',
                   icon: Sprout,
-                  tag: 'Hulu · Kebun',
-                  title: 'Petani Kopi',
-                  desc: 'Catat lot panen beserta kadar air, harga kebun, dan koordinat GPS EUDR. Ajukan diri ke satu atau beberapa supplier pilihan Anda dan pantau pembayaran lot yang terkunci.',
-                  cta: 'Daftar sebagai Petani',
-                },
-                {
-                  role: 'supplier',
-                  icon: Factory,
-                  tag: 'Tengah · Mill & Koperasi',
-                  title: 'Supplier / Pengelola',
-                  desc: 'Terima pengajuan petani atau pilih beberapa petani mitra, kurasi lot menjadi batch green bean ber-cupping score, ajukan diri ke pengekspor, dan konfirmasi stok di Gate 2.',
-                  cta: 'Daftar sebagai Supplier',
+                  tag: 'Hulu · Kebun & Pasca-Panen',
+                  title: 'Petani / Koperasi',
+                  desc: 'Catat lot panen beserta kadar air dan koordinat GPS EUDR, rilis batch green bean siap ekspor lengkap dengan MOQ serta harga borongan, dan konfirmasi pesanan langsung di Gate 2.',
+                  cta: 'Daftar sebagai Petani / Koperasi',
                 },
                 {
                   role: 'exporter',
                   icon: Truck,
-                  tag: 'Hilir · Perdagangan Global',
+                  tag: 'Kontainer · Pengadaan B2B',
                   title: 'Pengekspor',
-                  desc: 'Terima pengajuan supplier dan pilih beberapa supplier sekaligus untuk memenuhi volume kontainer. Jalankan agen AI pengadaan, setujui Gate 1, dan unduh Export Pack PDF.',
+                  desc: 'Pilih beberapa petani atau koperasi sekaligus untuk memenuhi volume kontainer. Jalankan agen AI pengadaan, setujui Gate 1, dan terbitkan Export Pack PDF resmi.',
                   cta: 'Daftar sebagai Pengekspor',
+                },
+                {
+                  role: 'buyer',
+                  icon: Factory,
+                  tag: 'Global · Roastery & Importir',
+                  title: 'Pembeli Global',
+                  desc: 'Belanja kopi spesialti Indonesia secara langsung atau borongan (25 kg hingga tonase besar) di katalog global dengan ongkir, asuransi, dan tarif bea masuk diatur agen AI.',
+                  cta: 'Daftar sebagai Pembeli Global',
                 },
               ].map(({ role, icon: Icon, tag, title, desc, cta }, idx) => (
                 <Reveal key={role} delayMs={idx * 90}>
@@ -519,7 +519,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 Agen menyiapkan alokasi dan kepatuhan, manusia mengesahkan kontrak
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-ink-secondary">
-                Setiap langkah agen tercatat transparan — mulai dari kueri stok lintas supplier, validasi titik kebun EUDR, kurs USD/IDR, hingga berhenti otomatis di gerbang persetujuan manusia.
+                Setiap langkah agen tercatat transparan — mulai dari kueri stok lintas petani/koperasi, validasi titik kebun EUDR, kurs USD/IDR, hingga berhenti otomatis di gerbang persetujuan manusia.
               </p>
             </Reveal>
 
@@ -527,13 +527,13 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               {[
                 {
                   icon: Layers,
-                  title: '1. Alokasi lintas supplier',
-                  desc: 'Membagi target volume otomatis ke beberapa supplier mitra berdasarkan cupping score dan ketersediaan batch.',
+                  title: '1. Alokasi lintas petani & koperasi',
+                  desc: 'Membagi target volume otomatis ke beberapa petani/koperasi mitra berdasarkan cupping score dan ketersediaan batch.',
                 },
                 {
                   icon: MapPin,
                   title: '2. Validasi GPS & EUDR',
-                  desc: 'Memeriksa setiap lot petani yang terhubung ke batch untuk memastikan kesiapan regulasi Eropa, Jepang, dan AS.',
+                  desc: 'Memeriksa setiap lot kebun petani yang terhubung ke batch untuk memastikan kesiapan regulasi Eropa, Jepang, dan AS.',
                 },
                 {
                   icon: FileCheck2,
@@ -543,7 +543,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                 {
                   icon: CheckCircle2,
                   title: '4. Persetujuan Gate 1 & Gate 2',
-                  desc: 'Pengekspor dan seluruh supplier terpilih mengesahkan alokasi masing-masing sebelum SHA-256 dan Export Pack PDF terbit.',
+                  desc: 'Pembeli/Pengekspor dan seluruh petani/koperasi terkait mengesahkan alokasi masing-masing sebelum SHA-256 dan Export Pack PDF terbit.',
                 },
               ].map(({ icon: Icon, title, desc }, idx) => (
                 <Reveal key={title} delayMs={idx * 75}>
@@ -597,7 +597,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             <Coffee className="h-3.5 w-3.5 text-caramel" />
             NusaExport · Jaringan B2B Ekspor Kopi Indonesia
           </span>
-          <span>Petani → Supplier Pengelola → Pengekspor</span>
+          <span>Petani & Koperasi → Pengekspor & Pembeli Global</span>
         </div>
       </footer>
     </div>

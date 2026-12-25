@@ -25,6 +25,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
   const filteredUsers = useMemo(() => {
     return nonAdminUsers.filter((u) => {
       if (statusFilter !== 'ALL' && u.verificationStatus !== statusFilter) return false;
+      if (roleFilter === 'farmer') return u.role === 'farmer' || u.role === 'supplier';
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       return true;
     });
@@ -149,8 +150,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                 className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
               >
                 <option value="ALL">Semua peran</option>
-                <option value="farmer">Petani</option>
-                <option value="supplier">Supplier</option>
+                <option value="farmer">Petani / Koperasi</option>
                 <option value="exporter">Pengekspor</option>
                 <option value="buyer">Pembeli Global</option>
               </select>
@@ -313,7 +313,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs text-ink-secondary">
-                    Pembeli: {po.buyerName} · Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} supplier)
+                    Pembeli: {po.buyerName} · Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} koperasi/petani)
                   </p>
                   {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">

@@ -39,7 +39,7 @@ export default function ExporterWorkspace({
   const pendingSupplierApps = supplierPartnerships.filter((p) => p.status === 'PENDING');
   const unpartneredSuppliers = state.users.filter(
     (u) =>
-      u.role === 'supplier' &&
+      (u.role === 'supplier' || u.role === 'farmer') &&
       !supplierPartnerships.some((p) => p.applicantId === u.id && p.status !== 'REJECTED')
   );
 
@@ -120,12 +120,12 @@ export default function ExporterWorkspace({
         <div className="space-y-6 lg:col-span-7">
           <section className="rounded-xl border border-border bg-surface p-6">
             <div className="flex items-center justify-between">
-              <h1 className="text-base font-semibold text-ink">Pengajuan masuk dari Supplier</h1>
+              <h1 className="text-base font-semibold text-ink">Pengajuan masuk dari Petani / Koperasi</h1>
               <span className="font-mono text-xs text-ink-muted">{pendingSupplierApps.length} menunggu</span>
             </div>
             {pendingSupplierApps.length === 0 ? (
               <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-5 text-center text-xs text-ink-secondary">
-                Tidak ada pengajuan supplier yang menunggu saat ini.
+                Tidak ada pengajuan petani atau koperasi yang menunggu saat ini.
               </p>
             ) : (
               <div className="mt-4 space-y-3">
@@ -156,7 +156,7 @@ export default function ExporterWorkspace({
                           onClick={() => handleDecideSupplier(p.id, 'approve')}
                           className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                         >
-                          <Check className="h-3.5 w-3.5" /> Terima Supplier
+                          <Check className="h-3.5 w-3.5" /> Terima Mitra
                         </button>
                       </div>
                     </div>
@@ -167,7 +167,7 @@ export default function ExporterWorkspace({
           </section>
 
           <section className="rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink">Supplier mitra aktif ({approvedSuppliers.length})</h2>
+            <h2 className="text-base font-semibold text-ink">Petani & Koperasi mitra aktif ({approvedSuppliers.length})</h2>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {approvedSuppliers.map((sup) => {
                 const readyKg = state.processedBatches
@@ -190,14 +190,14 @@ export default function ExporterWorkspace({
 
         <div className="lg:col-span-5">
           <section className="rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink">Pilih supplier tambahan</h2>
+            <h2 className="text-base font-semibold text-ink">Pilih petani / koperasi tambahan</h2>
             <p className="mt-1 text-xs text-ink-secondary">
-              Pengekspor bisa memilih beberapa supplier sekaligus untuk memperluas kapasitas pasokan.
+              Pengekspor bisa memilih beberapa petani atau koperasi sekaligus untuk memenuhi kapasitas kontainer.
             </p>
             <div className="mt-4 space-y-2.5">
               {unpartneredSuppliers.length === 0 ? (
                 <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
-                  Semua supplier terdaftar sudah berada di daftar mitra atau menunggu persetujuan.
+                  Semua petani dan koperasi terdaftar sudah berada di daftar mitra.
                 </p>
               ) : (
                 unpartneredSuppliers.map((sup) => (
@@ -229,9 +229,9 @@ export default function ExporterWorkspace({
     const batches = state.processedBatches.filter((b) => approvedIds.has(b.supplierId));
     return (
       <section className="rounded-xl border border-border bg-surface p-6">
-        <h1 className="text-base font-semibold text-ink">Rantai keterlacakan Petani → Supplier → Pengekspor</h1>
+        <h1 className="text-base font-semibold text-ink">Rantai keterlacakan Petani & Koperasi → Pengekspor</h1>
         <p className="mt-1 text-xs text-ink-secondary">
-          Setiap batch dari supplier mitra terhubung langsung ke lot kebun petani lengkap dengan koordinat GPS dan status EUDR.
+          Setiap batch terhubung langsung ke lot kebun petani lengkap dengan koordinat GPS dan status EUDR.
         </p>
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
           {batches.map((batch) => (
@@ -276,16 +276,16 @@ export default function ExporterWorkspace({
       <div className="space-y-6 lg:col-span-7">
         {/* Multi-Supplier Selector + Agent Console */}
         <section className="rounded-xl border border-border bg-surface p-6">
-          <h1 className="text-base font-semibold text-ink">Agen pengadaan multi-supplier</h1>
+          <h1 className="text-base font-semibold text-ink">Agen pengadaan lintas petani & koperasi</h1>
           <p className="mt-1 text-xs text-ink-secondary">
-            Pilih beberapa supplier mitra, tulis target volume/tujuan, lalu agen akan membagi alokasi lintas supplier, memverifikasi EUDR petani, dan berhenti di Gate 1.
+            Pilih beberapa petani/koperasi mitra, tulis target volume/tujuan, lalu agen akan membagi alokasi, memverifikasi EUDR kebun, dan berhenti di Gate 1.
           </p>
 
           <div className="mt-4">
-            <p className="mb-2 text-xs font-medium text-ink-secondary">Supplier sumber yang dipilih:</p>
+            <p className="mb-2 text-xs font-medium text-ink-secondary">Petani / Koperasi sumber yang dipilih:</p>
             {approvedSuppliers.length === 0 ? (
               <p className="rounded-lg bg-canvas p-3 text-xs text-ink-secondary">
-                Belum ada supplier mitra. Terima atau pilih supplier di menu Jaringan Supplier.
+                Belum ada mitra aktif. Terima atau pilih mitra di menu Jaringan Petani / Koperasi.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -380,7 +380,7 @@ export default function ExporterWorkspace({
 
                   {/* Per-supplier allocation breakdown */}
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
-                    <p className="text-[11px] font-medium text-ink-muted">Alokasi & Gate 2 per Supplier:</p>
+                    <p className="text-[11px] font-medium text-ink-muted">Alokasi & Gate 2 per Petani / Koperasi:</p>
                     {po.allocations.map((alloc) => (
                       <div key={alloc.batchId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-ink">

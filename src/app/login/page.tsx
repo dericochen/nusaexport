@@ -59,7 +59,7 @@ export default function LoginPage() {
           <p className="font-mono text-xs text-caramel">Akses ruang kerja</p>
           <h1 className="mt-1 text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
           <p className="mt-1.5 text-xs text-ink-secondary">
-            Gunakan akun Pembeli Global, Petani, Supplier Pengelola, Pengekspor, atau Admin.
+            Gunakan akun Pembeli Global, Petani / Koperasi, Pengekspor, atau Admin.
           </p>
 
           {error && (

@@ -554,7 +554,7 @@ export default function MarketplaceView() {
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-ink">Keranjang Borongan Global</h2>
-                <p className="text-xs text-ink-muted">Bisa gabung beberapa supplier dalam satu checkout</p>
+                <p className="text-xs text-ink-muted">Bisa gabung beberapa petani & koperasi dalam satu checkout</p>
               </div>
               <button type="button" onClick={() => setCartOpen(false)} className="text-ink-muted hover:text-ink">
                 <X className="h-5 w-5" />

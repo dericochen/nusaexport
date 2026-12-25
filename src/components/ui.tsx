@@ -58,7 +58,7 @@ export function StatusBadge({ status }: { status: string }) {
     RESERVED: { label: 'Direservasi', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     EXPORTED: { label: 'Terekspor', cls: 'bg-surface-muted text-ink border-border' },
     AWAITING_EXPORTER: { label: 'Gate 1 · Pengekspor', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    AWAITING_SUPPLIERS: { label: 'Gate 2 · Supplier', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
+    AWAITING_SUPPLIERS: { label: 'Gate 2 · Petani/Koperasi', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
     APPROVED_READY: { label: 'Siap ekspor', cls: 'bg-accent-soft text-accent border-accent/20' },
     WAITING_APPROVAL: { label: 'Menunggu persetujuan', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     COMPLETED: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },

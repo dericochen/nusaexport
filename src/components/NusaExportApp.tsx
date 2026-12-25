@@ -100,7 +100,7 @@ export default function NusaExportApp() {
           { id: 'main', label: 'Agen & Purchase Order', icon: Truck },
           {
             id: 'suppliers',
-            label: 'Jaringan Supplier',
+            label: 'Jaringan Petani / Koperasi',
             icon: Users,
             badge: state.partnerships.filter(
               (p) => p.type === 'SUPPLIER_TO_EXPORTER' && p.targetId === user.id && p.status === 'PENDING'
