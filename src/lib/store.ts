@@ -181,6 +181,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     fxRateIdr: Number(r.fx_rate_idr),
     totalUsd: Number(r.total_usd),
     totalIdr: Number(r.total_idr),
+    logisticsBreakdown: r.logistics_breakdown || undefined,
     complianceStatus: r.compliance_status,
     hsCode: r.hs_code,
     requiredDocs: r.required_docs || [],
@@ -219,7 +220,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
   if (!sb) return;
 
   if (db.users.length) {
-    await sb.from('nusa_users').upsert(
+    const { error } = await sb.from('nusa_users').upsert(
       db.users.map((u) => ({
         id: u.id,
         username: u.username,
@@ -235,6 +236,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         created_at: u.createdAt,
       }))
     );
+    if (error) console.error('Supabase upsert nusa_users failed:', error.message);
   }
 
   if (db.partnerships.length) {
@@ -330,6 +332,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         fx_rate_idr: p.fxRateIdr,
         total_usd: p.totalUsd,
         total_idr: p.totalIdr,
+        logistics_breakdown: p.logisticsBreakdown || null,
         compliance_status: p.complianceStatus,
         hs_code: p.hsCode,
         required_docs: p.requiredDocs,

@@ -56,9 +56,11 @@ export default function MarketplaceView() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [variety, setVariety] = useState<'ALL' | CoffeeVariety>('ALL');
+  const [sortBy, setSortBy] = useState<'cupping' | 'price' | 'stock'>('cupping');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
 
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
   const [destination, setDestination] = useState<DestinationCountry>('DE');
@@ -83,6 +85,27 @@ export default function MarketplaceView() {
     loadState();
   }, [loadState]);
 
+  // Persist wholesale cart in localStorage across login redirects
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('nusaexport_cart_v1');
+      if (saved) setCart(JSON.parse(saved) as Record<string, number>);
+    } catch {
+      // Ignore corrupt storage
+    } finally {
+      setCartHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [cart, cartHydrated]);
+
   const readyBatches = useMemo(() => {
     if (!state) return [];
     const q = search.trim().toLowerCase();
@@ -100,8 +123,12 @@ export default function MarketplaceView() {
           b.code.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore);
-  }, [state, search, variety, verifiedOnly]);
+      .sort((a, b) => {
+        if (sortBy === 'price') return a.unitPriceUsd - b.unitPriceUsd;
+        if (sortBy === 'stock') return b.availableKg - a.availableKg;
+        return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;
+      });
+  }, [state, search, variety, verifiedOnly, sortBy]);
 
   const cartItems = useMemo(() => {
     if (!state) return [];
@@ -343,6 +370,17 @@ export default function MarketplaceView() {
                 />
                 <span>Terverifikasi Admin saja</span>
               </label>
+
+              <select
+                aria-label="Urutkan katalog"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
+                className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+              >
+                <option value="cupping">Urutkan: Cupping tertinggi</option>
+                <option value="price">Urutkan: Harga termurah</option>
+                <option value="stock">Urutkan: Stok terbanyak</option>
+              </select>
             </div>
           </div>
         </section>

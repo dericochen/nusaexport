@@ -36,8 +36,18 @@ export async function POST(req: Request) {
   if (!Number.isFinite(farmGateIdrPerKg) || farmGateIdrPerKg < 10000) {
     return NextResponse.json({ error: 'Harga petani minimal Rp10.000/kg' }, { status: 400 });
   }
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return NextResponse.json({ error: 'Koordinat GPS tidak valid' }, { status: 400 });
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -11.5 ||
+    latitude > 6.5 ||
+    longitude < 94.5 ||
+    longitude > 141.5
+  ) {
+    return NextResponse.json(
+      { error: 'Koordinat GPS harus berada di wilayah Indonesia (lat -11.5..6.5, lng 94.5..141.5)' },
+      { status: 400 }
+    );
   }
 
   const prefix = farmer.region.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'INA';

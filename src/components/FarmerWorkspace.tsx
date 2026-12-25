@@ -173,7 +173,7 @@ export default function FarmerWorkspace({ user, state, tab, busy, onAction, onFe
           <p className="mt-1 text-xs text-ink-muted">{myLots.length} lot tercatat</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Supplier mitra aktif</p>
+          <p className="text-xs text-ink-secondary">Kemitraan aktif</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
             {myPartnerships.filter((p) => p.status === 'APPROVED').length}
           </p>

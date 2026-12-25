@@ -20,14 +20,14 @@ export function buildExportPackPdfBase64(
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('NusaExport — Multi-Supplier Purchase Order & Export Pack', 44, y);
+  doc.text('NusaExport — Dokumen Purchase Order & Paket Ekspor', 44, y);
   y += 20;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(90, 90, 90);
   doc.text(
-    `PO: ${po.poNumber}  |  Channel: ${po.orderChannel}  |  Status: ${po.status}  |  HS Code: ${po.hsCode}`,
+    `Nomor PO: ${po.poNumber}  |  Kanal: ${po.orderChannel}  |  Status: ${po.status}  |  HS Code: ${po.hsCode}`,
     44,
     y
   );
@@ -40,19 +40,19 @@ export function buildExportPackPdfBase64(
   doc.setTextColor(28, 27, 25);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('1. Order & Logistics Summary', 44, y);
+  doc.text('1. Ringkasan Pesanan & Logistik', 44, y);
   y += 15;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   const summaryLines = [
-    `Exporter / Buyer: ${po.exporterName} -> ${po.buyerName}`,
-    `Destination: ${rule.countryName} (${rule.destPort})`,
-    `Commodity: ${po.variety} — ${po.allocatedKg.toLocaleString('id-ID')} kg (${po.allocations.length} supplier)`,
-    `Terms: ${po.incoterms}  |  Unit Price (All-in): USD ${po.unitPriceUsd.toFixed(2)}/kg  |  FX: IDR ${po.fxRateIdr.toLocaleString('id-ID')}`,
-    `Total Value: USD ${po.totalUsd.toLocaleString('en-US')}  (IDR ${po.totalIdr.toLocaleString('id-ID')})`,
-    `Tariff Scheme: ${rule.tariffScheme}`,
-    `Compliance: ${po.complianceStatus}  |  Escrow: ${po.escrowStatus || 'UNPAID'}  |  Shipment: ${po.shipmentStage || 'PENDING'}`,
+    `Pengekspor / Pembeli: ${po.exporterName} -> ${po.buyerName}`,
+    `Tujuan: ${rule.countryName} (${rule.destPort})`,
+    `Komoditas: ${po.variety} — ${po.allocatedKg.toLocaleString('id-ID')} kg (${po.allocations.length} petani/koperasi)`,
+    `Ketentuan: ${po.incoterms}  |  Harga Rata-rata: USD ${po.unitPriceUsd.toFixed(2)}/kg  |  Kurs: IDR ${po.fxRateIdr.toLocaleString('id-ID')}`,
+    `Total Nilai: USD ${po.totalUsd.toLocaleString('en-US')}  (IDR ${po.totalIdr.toLocaleString('id-ID')})`,
+    `Skema Tarif: ${rule.tariffScheme}`,
+    `Kepatuhan: ${po.complianceStatus}  |  Escrow: ${po.escrowStatus || 'UNPAID'}  |  Pengiriman: ${po.shipmentStage || 'PENDING'}`,
   ];
   for (const line of summaryLines) {
     ensureSpace(16);
@@ -60,18 +60,32 @@ export function buildExportPackPdfBase64(
     y += 14;
   }
 
-  if (po.note) {
-    ensureSpace(24);
-    const wrapped = doc.splitTextToSize(`Note: ${po.note}`, 500) as string[];
-    doc.text(wrapped, 44, y);
-    y += wrapped.length * 13;
+  if (po.logisticsBreakdown) {
+    const lb = po.logisticsBreakdown;
+    y += 8;
+    ensureSpace(64);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Rincian Biaya Agen Logistik & Tarif:', 44, y);
+    y += 14;
+    doc.setFont('helvetica', 'normal');
+    const costLines = [
+      `Rute: ${lb.originPort} -> ${lb.destinationPort} (${lb.shippingMode}, ETA ${lb.etaDays} hari)`,
+      `Subtotal Kopi: USD ${lb.subtotalCoffeeUsd.toFixed(2)}  |  Freight: USD ${lb.freightUsd.toFixed(2)}  |  Handling: USD ${lb.exportHandlingUsd.toFixed(2)}`,
+      `Asuransi: USD ${lb.insuranceUsd.toFixed(2)}  |  Est. Bea Masuk: USD ${lb.importDutyUsd.toFixed(2)}  |  Pajak: USD ${lb.vatUsd.toFixed(2)}`,
+      `Estimasi Total Landed: USD ${lb.estimatedLandedUsd.toFixed(2)}`,
+    ];
+    for (const cl of costLines) {
+      ensureSpace(15);
+      doc.text(cl, 52, y);
+      y += 13;
+    }
   }
 
   y += 10;
   ensureSpace(28);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('2. Multi-Supplier Allocations & Farmer Traceability (EUDR)', 44, y);
+  doc.text('2. Alokasi Petani / Koperasi & Keterlacakan EUDR', 44, y);
   y += 15;
 
   doc.setFont('helvetica', 'normal');
@@ -79,7 +93,7 @@ export function buildExportPackPdfBase64(
   for (const alloc of po.allocations) {
     ensureSpace(32);
     doc.text(
-      `Supplier: ${alloc.supplierName} | Batch ${alloc.batchCode} | ${alloc.allocatedKg} kg @ USD ${alloc.unitPriceUsd.toFixed(2)}/kg | Gate 2: ${alloc.approvedAt ? 'APPROVED' : 'PENDING'}`,
+      `Mitra: ${alloc.supplierName} | Batch ${alloc.batchCode} | ${alloc.allocatedKg} kg @ USD ${alloc.unitPriceUsd.toFixed(2)}/kg | Gate 2: ${alloc.approvedAt ? 'DISETUJUI' : 'MENUNGGU'}`,
       44,
       y
     );
@@ -91,7 +105,7 @@ export function buildExportPackPdfBase64(
         if (!lot) continue;
         ensureSpace(16);
         doc.text(
-          `   -> ${lot.code} | ${lot.farmerName} (${lot.region}) | GPS ${lot.latitude}, ${lot.longitude} | EUDR: ${lot.eudrVerified ? 'YES' : 'NO'}`,
+          `   -> ${lot.code} | ${lot.farmerName} (${lot.region}) | GPS ${lot.latitude}, ${lot.longitude} | EUDR: ${lot.eudrVerified ? 'YA' : 'BELUM'}`,
           44,
           y
         );
@@ -105,7 +119,7 @@ export function buildExportPackPdfBase64(
   ensureSpace(32);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('3. Mandatory Export Documents & Integrity', 44, y);
+  doc.text('3. Dokumen Ekspor Wajib & Integritas Data', 44, y);
   y += 15;
 
   doc.setFont('helvetica', 'normal');
@@ -118,11 +132,11 @@ export function buildExportPackPdfBase64(
 
   y += 10;
   ensureSpace(48);
-  doc.text(`Gate 1 (Buyer/Exporter): ${po.exporterApprovedAt || 'Pending'}`, 44, y);
+  doc.text(`Persetujuan Gate 1 (Pembeli/Pengekspor): ${po.exporterApprovedAt || 'Menunggu'}`, 44, y);
   y += 13;
-  doc.text(`Gate 2 (All Suppliers): ${po.allSuppliersApprovedAt || 'Pending'}`, 44, y);
+  doc.text(`Persetujuan Gate 2 (Petani/Koperasi): ${po.allSuppliersApprovedAt || 'Menunggu'}`, 44, y);
   y += 13;
-  doc.text(`SHA-256 Digest: ${po.sha256Hash || 'Pending'}`, 44, y);
+  doc.text(`Hash SHA-256: ${po.sha256Hash || 'Menunggu'}`, 44, y);
 
   return doc.output('datauristring').split(',')[1];
 }

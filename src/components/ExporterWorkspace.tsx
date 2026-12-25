@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Check, Download, MapPin, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, CreditCard, Download, MapPin, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
@@ -46,6 +46,15 @@ export default function ExporterWorkspace({
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<string[]>(() =>
     approvedSuppliers.map((s) => s.id)
   );
+  // Keep selection synced when a new Petani/Koperasi partner is approved
+  useEffect(() => {
+    setSelectedSupplierIds((prev) => {
+      const valid = new Set(approvedSuppliers.map((s) => s.id));
+      const kept = prev.filter((id) => valid.has(id));
+      const missing = approvedSuppliers.map((s) => s.id).filter((id) => !kept.includes(id));
+      return missing.length > 0 && kept.length === 0 ? approvedSuppliers.map((s) => s.id) : kept;
+    });
+  }, [approvedSuppliers]);
   const [goal, setGoal] = useState(QUICK_GOALS[0]);
 
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
@@ -80,6 +89,19 @@ export default function ExporterWorkspace({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal memproses Gate 1');
+      onFeedback('ok', data.order.note);
+    });
+  }
+
+  async function handleFundEscrow(orderId: string) {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'fund_escrow' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mendanai escrow');
       onFeedback('ok', data.order.note);
     });
   }
@@ -365,6 +387,12 @@ export default function ExporterWorkspace({
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                       <StatusBadge status={po.status} />
+                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
+                        <>
+                          <StatusBadge status={po.escrowStatus || 'UNPAID'} />
+                          <StatusBadge status={po.shipmentStage || 'PREPARING'} />
+                        </>
+                      )}
                     </div>
                     <span className="font-mono text-sm font-medium text-ink tabular-nums">
                       {formatUsd(po.totalUsd)}
@@ -424,6 +452,17 @@ export default function ExporterWorkspace({
                           </button>
                         </>
                       )}
+                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) &&
+                        (po.escrowStatus || 'UNPAID') === 'UNPAID' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleFundEscrow(po.id)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f7ebdc] px-3 py-1.5 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" /> Danai Escrow
+                          </button>
+                        )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
                         <a
                           href={`/api/orders/${po.id}/export`}

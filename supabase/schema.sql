@@ -103,6 +103,7 @@ create table public.purchase_orders (
   fx_rate_idr numeric not null,
   total_usd numeric not null,
   total_idr numeric not null,
+  logistics_breakdown jsonb,
   compliance_status text not null,
   hs_code text not null,
   required_docs text[] not null default '{}',

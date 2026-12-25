@@ -1,11 +1,27 @@
 import { NextResponse } from 'next/server';
-import { runProcurementAgent } from '@/lib/agent';
+import { isCoffeeExportDomainGoal, runProcurementAgent } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
+
+// Lightweight per-user sliding-window rate limit (protects free-tier Gemini quota)
+const requestBuckets = new Map<string, number[]>();
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_MIN = 8;
 
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Pengekspor' }, { status: 401 });
+
+  const now = Date.now();
+  const hits = (requestBuckets.get(userId) || []).filter((ts) => now - ts < WINDOW_MS);
+  if (hits.length >= MAX_REQUESTS_PER_MIN) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak permintaan agen. Tunggu beberapa detik sebelum mencoba lagi.' },
+      { status: 429 }
+    );
+  }
+  hits.push(now);
+  requestBuckets.set(userId, hits);
 
   const db = await getDatabase();
   const exporter = db.users.find((u) => u.id === userId);
@@ -33,6 +49,11 @@ export async function POST(req: Request) {
       { error: 'Instruksi maksimal 400 karakter agar pemrosesan agen tetap efisien.' },
       { status: 400 }
     );
+  }
+
+  const guard = isCoffeeExportDomainGoal(goal);
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.reason }, { status: 400 });
   }
 
   const result = await runProcurementAgent(db, exporter, goal, selectedSupplierIds);

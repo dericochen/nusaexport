@@ -139,6 +139,22 @@ export type OrderStatus =
 export type EscrowStatus = 'UNPAID' | 'ESCROW_FUNDED' | 'RELEASED';
 export type ShipmentStage = 'PENDING' | 'PREPARING' | 'CUSTOMS_CLEARANCE' | 'IN_TRANSIT' | 'DELIVERED';
 
+export interface LogisticsBreakdown {
+  originPort: string;
+  destinationPort: string;
+  shippingMode: string;
+  carrierLabel: string;
+  etaDays: number;
+  subtotalCoffeeUsd: number;
+  freightUsd: number;
+  exportHandlingUsd: number;
+  insuranceUsd: number;
+  importDutyUsd: number;
+  vatUsd: number;
+  tariffScheme: string;
+  estimatedLandedUsd: number;
+}
+
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
@@ -156,6 +172,7 @@ export interface PurchaseOrder {
   fxRateIdr: number;
   totalUsd: number;
   totalIdr: number;
+  logisticsBreakdown?: LogisticsBreakdown;
   complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED';
   hsCode: string;
   requiredDocs: string[];
@@ -194,7 +211,7 @@ export interface ParsedIntent {
 export interface AgentRun {
   id: string;
   exporterId: string;
-  aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback';
+  aiEngine: 'gemini-2.5-flash' | 'deterministic-fallback' | 'deterministic-shipping-agent';
   goal: string;
   selectedSupplierIds: string[];
   parsedIntent: ParsedIntent;

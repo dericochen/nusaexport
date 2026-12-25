@@ -85,21 +85,40 @@ export async function POST(
       po.status = 'APPROVED_READY';
       po.shipmentStage = 'PREPARING';
 
-      // Lock stock across all allocated batches & linked farmer lots
+      // Lock stock across allocated batches; only lock linked farmer lots when batch is fully allocated
       for (const alloc of po.allocations) {
         const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
         if (!batch) continue;
         batch.availableKg = Math.max(0, batch.availableKg - alloc.allocatedKg);
-        if (batch.availableKg === 0) batch.status = 'RESERVED';
-        for (const link of batch.links) {
-          const lot = db.harvestLots.find((h) => h.id === link.harvestLotId);
-          if (lot) lot.status = 'LOCKED';
+        if (batch.availableKg === 0) {
+          batch.status = 'RESERVED';
+          for (const link of batch.links) {
+            const lot = db.harvestLots.find((h) => h.id === link.harvestLotId);
+            if (lot) lot.status = 'LOCKED';
+          }
         }
       }
 
       po.sha256Hash = buildOrderDigest(po);
       po.webhookStatus = 'DISPATCHED';
-      po.note = 'Semua supplier terpilih telah menyetujui Gate 2. Stok terkunci & Export Pack PDF siap diunduh.';
+      po.note = 'Semua petani/koperasi terkait telah menyetujui Gate 2. Stok terkunci & Export Pack PDF siap diunduh.';
+
+      // Dispatch real HTTP webhook to internal webhook-sink (non-blocking)
+      try {
+        const origin = new URL(req.url).origin;
+        await fetch(`${origin}/api/webhook-sink`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'PO_GATE2_LOCKED',
+            poNumber: po.poNumber,
+            sha256Hash: po.sha256Hash,
+            allocatedKg: po.allocatedKg,
+          }),
+        });
+      } catch {
+        // Keep order lock successful even if outbound webhook loop is unreachable
+      }
 
       const run = db.agentRuns.find((r) => r.poId === po.id);
       if (run) {
