@@ -2,6 +2,7 @@ import type {
   DestinationCountry,
   Incoterms,
   LogisticsQuote,
+  PortRouteOption,
   ShippingAddress,
   ShippingPriority,
 } from './types';
@@ -10,6 +11,16 @@ export interface GeoCoords {
   lat: number;
   lng: number;
   displayName: string;
+}
+
+export interface KnownHub {
+  id: string;
+  portName: string;
+  portType: 'SEAPORT' | 'AIRPORT' | 'LAND_HUB';
+  lat: number;
+  lng: number;
+  defaultCarrierSea: string;
+  defaultCarrierAir: string;
 }
 
 export const ORIGIN_PORT_COORDS: Record<string, GeoCoords> = {
@@ -42,6 +53,58 @@ export const COUNTRY_NAME_BY_CODE: Record<string, string> = {
   SA: 'Saudi Arabia',
 };
 
+const KNOWN_HUBS_BY_COUNTRY: Record<string, KnownHub[]> = {
+  germany: [
+    { id: 'de-ham', portName: 'Port of Hamburg', portType: 'SEAPORT', lat: 53.5461, lng: 9.9661, defaultCarrierSea: 'Hapag-Lloyd / Maersk LCL', defaultCarrierAir: 'Lufthansa Cargo' },
+    { id: 'de-brv', portName: 'Port of Bremerhaven', portType: 'SEAPORT', lat: 53.5625, lng: 8.5567, defaultCarrierSea: 'MSC / ONE Container', defaultCarrierAir: 'Lufthansa Cargo' },
+    { id: 'de-fra', portName: 'Frankfurt Airport (FRA)', portType: 'AIRPORT', lat: 50.0379, lng: 8.5622, defaultCarrierSea: 'Hapag-Lloyd', defaultCarrierAir: 'DHL Express / Lufthansa Cargo' },
+  ],
+  netherlands: [
+    { id: 'nl-rtm', portName: 'Port of Rotterdam (Maasvlakte)', portType: 'SEAPORT', lat: 51.9503, lng: 4.0001, defaultCarrierSea: 'Maersk / Hapag-Lloyd LCL', defaultCarrierAir: 'KLM Cargo' },
+    { id: 'nl-ams', portName: 'Port of Amsterdam', portType: 'SEAPORT', lat: 52.4046, lng: 4.8271, defaultCarrierSea: 'MSC / CMA CGM LCL', defaultCarrierAir: 'KLM Cargo' },
+    { id: 'nl-sch', portName: 'Amsterdam Schiphol (AMS)', portType: 'AIRPORT', lat: 52.3105, lng: 4.7683, defaultCarrierSea: 'Maersk', defaultCarrierAir: 'KLM / DHL Express Air' },
+  ],
+  japan: [
+    { id: 'jp-kob', portName: 'Port of Kobe', portType: 'SEAPORT', lat: 34.6789, lng: 135.2073, defaultCarrierSea: 'ONE / NYK Line LCL', defaultCarrierAir: 'ANA Cargo' },
+    { id: 'jp-yok', portName: 'Port of Yokohama', portType: 'SEAPORT', lat: 35.4437, lng: 139.6562, defaultCarrierSea: 'ONE / K Line LCL', defaultCarrierAir: 'JAL Cargo' },
+    { id: 'jp-nrt', portName: 'Narita International Airport (NRT)', portType: 'AIRPORT', lat: 35.772, lng: 140.3929, defaultCarrierSea: 'ONE', defaultCarrierAir: 'Garuda Cargo / DHL Express' },
+  ],
+  'united states': [
+    { id: 'us-sea', portName: 'Port of Seattle', portType: 'SEAPORT', lat: 47.5806, lng: -122.3526, defaultCarrierSea: 'Maersk / ONE Trans-Pacific', defaultCarrierAir: 'FedEx Freight' },
+    { id: 'us-oak', portName: 'Port of Oakland', portType: 'SEAPORT', lat: 37.7955, lng: -122.2791, defaultCarrierSea: 'MSC / Evergreen LCL', defaultCarrierAir: 'UPS Air Cargo' },
+    { id: 'us-ewr', portName: 'Port of New York / Newark', portType: 'SEAPORT', lat: 40.6681, lng: -74.1494, defaultCarrierSea: 'Hapag-Lloyd / CMA CGM', defaultCarrierAir: 'DHL / FedEx Air' },
+  ],
+  'united kingdom': [
+    { id: 'gb-lgy', portName: 'London Gateway Port', portType: 'SEAPORT', lat: 51.5037, lng: 0.4535, defaultCarrierSea: 'Maersk / MSC LCL', defaultCarrierAir: 'British Airways Cargo' },
+    { id: 'gb-fxt', portName: 'Port of Felixstowe', portType: 'SEAPORT', lat: 51.9547, lng: 1.3121, defaultCarrierSea: 'Hapag-Lloyd / ONE', defaultCarrierAir: 'DHL Air UK' },
+    { id: 'gb-lhr', portName: 'London Heathrow Airport (LHR)', portType: 'AIRPORT', lat: 51.47, lng: -0.4543, defaultCarrierSea: 'Maersk', defaultCarrierAir: 'DHL Express / BA World Cargo' },
+  ],
+  singapore: [
+    { id: 'sg-psa', portName: 'PSA Port of Singapore', portType: 'SEAPORT', lat: 1.2644, lng: 103.822, defaultCarrierSea: 'Samudera / PIL LCL', defaultCarrierAir: 'SIA Cargo' },
+    { id: 'sg-sin', portName: 'Changi Airfreight Centre (SIN)', portType: 'AIRPORT', lat: 1.3644, lng: 103.9915, defaultCarrierSea: 'Samudera', defaultCarrierAir: 'DHL / Garuda Cargo' },
+  ],
+  australia: [
+    { id: 'au-syd', portName: 'Port Botany, Sydney', portType: 'SEAPORT', lat: -33.972, lng: 151.2248, defaultCarrierSea: 'ANL / Maersk LCL', defaultCarrierAir: 'Qantas Freight' },
+    { id: 'au-mel', portName: 'Port of Melbourne', portType: 'SEAPORT', lat: -37.8136, lng: 144.9182, defaultCarrierSea: 'MSC / Hapag-Lloyd LCL', defaultCarrierAir: 'Qantas Freight' },
+    { id: 'au-syxa', portName: 'Sydney Airport (SYD)', portType: 'AIRPORT', lat: -33.9399, lng: 151.1753, defaultCarrierSea: 'ANL', defaultCarrierAir: 'DHL Express / Qantas' },
+  ],
+  'south korea': [
+    { id: 'kr-pus', portName: 'Port of Busan', portType: 'SEAPORT', lat: 35.1028, lng: 129.0403, defaultCarrierSea: 'HMM / ONE LCL', defaultCarrierAir: 'Korean Air Cargo' },
+    { id: 'kr-inc', portName: 'Port of Incheon', portType: 'SEAPORT', lat: 37.4563, lng: 126.6209, defaultCarrierSea: 'Sinokor / Pan Ocean', defaultCarrierAir: 'Korean Air Cargo' },
+    { id: 'kr-icn', portName: 'Incheon Airport (ICN)', portType: 'AIRPORT', lat: 37.4602, lng: 126.4407, defaultCarrierSea: 'HMM', defaultCarrierAir: 'DHL / Korean Air Cargo' },
+  ],
+  'united arab emirates': [
+    { id: 'ae-jea', portName: 'Jebel Ali Port, Dubai', portType: 'SEAPORT', lat: 25.0085, lng: 55.0605, defaultCarrierSea: 'Maersk / Hapag-Lloyd LCL', defaultCarrierAir: 'Emirates SkyCargo' },
+    { id: 'ae-khl', portName: 'Khalifa Port, Abu Dhabi', portType: 'SEAPORT', lat: 24.8054, lng: 54.6448, defaultCarrierSea: 'MSC / CMA CGM', defaultCarrierAir: 'Etihad Cargo' },
+    { id: 'ae-dxb', portName: 'Dubai Airport (DXB)', portType: 'AIRPORT', lat: 25.2532, lng: 55.3657, defaultCarrierSea: 'Maersk', defaultCarrierAir: 'Emirates SkyCargo / DHL' },
+  ],
+  indonesia: [
+    { id: 'id-jkt', portName: 'Tanjung Priok / Hub Jakarta', portType: 'SEAPORT', lat: -6.1045, lng: 106.8805, defaultCarrierSea: 'Meratus / SPIL Kargo', defaultCarrierAir: 'JNE / Lion Parcel' },
+    { id: 'id-sub', portName: 'Tanjung Perak / Hub Surabaya', portType: 'SEAPORT', lat: -7.2041, lng: 112.7294, defaultCarrierSea: 'Temas / Meratus Kargo', defaultCarrierAir: 'JNE / Pos Indonesia' },
+    { id: 'id-cgk', portName: 'Bandara Soekarno-Hatta (CGK)', portType: 'AIRPORT', lat: -6.1256, lng: 106.6559, defaultCarrierSea: 'JNE Trucking', defaultCarrierAir: 'Garuda Cargo / Lion Air' },
+  ],
+};
+
 export function resolveCountryName(codeOrName: string): string {
   const trimmed = codeOrName.trim();
   const upper = trimmed.toUpperCase();
@@ -62,7 +125,7 @@ export function haversineDistanceKm(lat1: number, lng1: number, lat2: number, ln
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.max(10, Math.round(R * c));
+  return Math.max(5, Math.round(R * c));
 }
 
 export function pickOriginPort(regions: string[]): { portName: string; coords: GeoCoords } {
@@ -83,8 +146,22 @@ export function pickOriginPort(regions: string[]): { portName: string; coords: G
   return { portName, coords: ORIGIN_PORT_COORDS[portName] };
 }
 
+export function getCandidateHubs(
+  country: string,
+  originCoords: GeoCoords,
+  destCoords: GeoCoords | null
+): Array<KnownHub & { distanceKm?: number; lastMileKm?: number }> {
+  const key = resolveCountryName(country).trim().toLowerCase();
+  const list = KNOWN_HUBS_BY_COUNTRY[key] || [];
+  return list.map((h) => ({
+    ...h,
+    distanceKm: haversineDistanceKm(originCoords.lat, originCoords.lng, h.lat, h.lng),
+    lastMileKm: destCoords ? haversineDistanceKm(h.lat, h.lng, destCoords.lat, destCoords.lng) : undefined,
+  }));
+}
+
 const geoCache = new Map<string, { value: GeoCoords | null; ts: number }>();
-const GEO_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
+const GEO_TTL_MS = 1000 * 60 * 60 * 6;
 
 export async function geocodeAddress(
   country: string,
@@ -109,7 +186,6 @@ export async function geocodeAddress(
       if (cached.value) return cached.value;
       continue;
     }
-
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4000);
@@ -138,7 +214,7 @@ export async function geocodeAddress(
       }
       geoCache.set(key, { value: null, ts: Date.now() });
     } catch {
-      // Try broader query on timeout/network failure
+      // Fall through to broader query
     }
   }
   return null;
@@ -146,6 +222,8 @@ export async function geocodeAddress(
 
 export interface GeminiShippingEstimate {
   destinationPort: string;
+  selectedPortId: string;
+  portOptions: PortRouteOption[];
   shippingMode: LogisticsQuote['shippingMode'];
   carrierLabel: string;
   etaDays: number;
@@ -164,7 +242,7 @@ export interface GeminiShippingEstimate {
 }
 
 const quoteCache = new Map<string, { value: GeminiShippingEstimate; ts: number }>();
-const QUOTE_TTL_MS = 1000 * 60 * 10; // 10 min
+const QUOTE_TTL_MS = 1000 * 60 * 10;
 
 function extractJsonObject(text: string): Record<string, unknown> | null {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -179,68 +257,181 @@ function extractJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-function sanitizeEstimate(
+export function buildFallbackPortOptions(params: {
+  country: string;
+  city?: string;
+  originCoords: GeoCoords;
+  destCoords: GeoCoords | null;
+  distanceKm: number | null;
+  totalKg: number;
+  subtotalUsd: number;
+  incoterms: Incoterms;
+  priority: ShippingPriority;
+  allSample: boolean;
+  domestic: boolean;
+  importDutyPct: number;
+  vatPct: number;
+}): PortRouteOption[] {
+  const hubs = getCandidateHubs(params.country, params.originCoords, params.destCoords);
+  const countryLabel = resolveCountryName(params.country);
+  const fallbackHubs: Array<KnownHub & { distanceKm?: number; lastMileKm?: number }> =
+    hubs.length > 0
+      ? hubs
+      : [
+          {
+            id: 'auto-sea',
+            portName: params.city ? `Pelabuhan Utama dekat ${params.city}, ${countryLabel}` : `Pelabuhan Utama ${countryLabel}`,
+            portType: 'SEAPORT',
+            lat: params.destCoords?.lat ?? 0,
+            lng: params.destCoords?.lng ?? 0,
+            defaultCarrierSea: 'Maersk / Hapag-Lloyd LCL',
+            defaultCarrierAir: 'DHL Express',
+            distanceKm: params.distanceKm ?? 6500,
+            lastMileKm: 80,
+          },
+          {
+            id: 'auto-air',
+            portName: params.city ? `Bandara Kargo dekat ${params.city}, ${countryLabel}` : `Bandara Utama ${countryLabel}`,
+            portType: 'AIRPORT',
+            lat: params.destCoords?.lat ?? 0,
+            lng: params.destCoords?.lng ?? 0,
+            defaultCarrierSea: 'Maersk',
+            defaultCarrierAir: 'DHL Express / Garuda Cargo',
+            distanceKm: params.distanceKm ?? 6500,
+            lastMileKm: 35,
+          },
+        ];
+
+  return fallbackHubs.map((h, i) => {
+    const isAir = h.portType === 'AIRPORT' || params.allSample;
+    const mode: LogisticsQuote['shippingMode'] = params.domestic
+      ? h.portType === 'AIRPORT'
+        ? 'Air Freight'
+        : 'Domestic Cargo'
+      : isAir
+      ? 'Air Freight'
+      : params.totalKg >= 12000
+      ? 'Sea FCL 20ft'
+      : 'Sea LCL';
+    const dKm = Math.max(20, h.distanceKm ?? params.distanceKm ?? 5000);
+    const lmKm = Math.max(10, h.lastMileKm ?? (h.portType === 'AIRPORT' ? 35 : 95));
+    const perKg = params.domestic
+      ? mode === 'Air Freight'
+        ? 0.65 + (dKm / 1000) * 0.45
+        : 0.05 + (dKm / 1000) * 0.14
+      : mode === 'Air Freight'
+      ? 1.55 + (dKm / 1000) * 0.36
+      : 0.09 + (dKm / 1000) * 0.035;
+    const freightUsd = params.incoterms === 'CIF' ? Number((params.totalKg * perKg).toFixed(2)) : 0;
+    const lastMileUsd =
+      params.incoterms === 'CIF'
+        ? Number(((params.domestic ? 3 : 16) + (lmKm / 100) * (params.totalKg * 0.09 + 6)).toFixed(2))
+        : 0;
+    const exportHandlingUsd = params.allSample
+      ? params.domestic
+        ? 3
+        : 18
+      : params.domestic
+      ? 5
+      : Number((45 + Math.ceil(params.totalKg / 25) * 2.5).toFixed(2));
+    const insuranceUsd =
+      params.incoterms === 'CIF'
+        ? Number(((params.subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
+        : 0;
+    const totalPayableUsd = Number(
+      (params.subtotalUsd + freightUsd + lastMileUsd + exportHandlingUsd + insuranceUsd).toFixed(2)
+    );
+    const cifBase = params.subtotalUsd + freightUsd + lastMileUsd + insuranceUsd;
+    const duty = (cifBase * params.importDutyPct) / 100;
+    const vat = ((cifBase + duty) * params.vatPct) / 100;
+    const estimatedLandedUsd = Number((totalPayableUsd + duty + vat).toFixed(2));
+    const etaDays = params.domestic
+      ? mode === 'Air Freight'
+        ? 2
+        : Math.max(3, Math.round(dKm / 450) + 1)
+      : mode === 'Air Freight'
+      ? Math.max(3, Math.round(dKm / 3400) + 2)
+      : Math.max(6, Math.round(dKm / 380) + 5);
+
+    return {
+      id: h.id,
+      portName: h.portName,
+      portType: h.portType,
+      shippingMode: mode,
+      carrierLabel: mode === 'Air Freight' ? h.defaultCarrierAir : h.defaultCarrierSea,
+      distanceKm: dKm,
+      lastMileKm: lmKm,
+      etaDays,
+      freightUsd,
+      lastMileUsd,
+      exportHandlingUsd,
+      insuranceUsd,
+      totalPayableUsd,
+      estimatedLandedUsd,
+      recommended:
+        params.priority === 'FASTEST'
+          ? mode === 'Air Freight'
+          : i === 0,
+      reason:
+        mode === 'Air Freight'
+          ? `Tercepat via udara (${etaDays} hari) · jarak ke alamat akhir ±${lmKm} km.`
+          : `Lebih hemat via ${h.portName} · jarak ke alamat ±${lmKm} km.`,
+    };
+  });
+}
+
+function sanitizePortOption(
   raw: Record<string, unknown>,
+  idx: number,
   defaults: {
-    shippingMode: LogisticsQuote['shippingMode'];
     incoterms: Incoterms;
     totalKg: number;
     subtotalUsd: number;
     domestic: boolean;
-    distanceKm?: number | null;
-  },
-  estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite',
-  sources: Array<{ title: string; url: string }>
-): GeminiShippingEstimate | null {
-  const modeStr = String(raw.shippingMode || defaults.shippingMode);
+    distanceKm: number | null;
+    importDutyPct: number;
+    vatPct: number;
+    suggestedMode: LogisticsQuote['shippingMode'];
+  }
+): PortRouteOption | null {
+  const portName = String(raw.portName || '').trim();
+  if (!portName) return null;
+
+  const rawType = String(raw.portType || 'SEAPORT').toUpperCase();
+  const portType: PortRouteOption['portType'] =
+    rawType === 'AIRPORT' ? 'AIRPORT' : rawType === 'LAND_HUB' ? 'LAND_HUB' : 'SEAPORT';
   const validModes: LogisticsQuote['shippingMode'][] = [
     'Air Freight',
     'Sea LCL',
     'Sea FCL 20ft',
     'Domestic Cargo',
   ];
-  const shippingMode = validModes.includes(modeStr as LogisticsQuote['shippingMode'])
-    ? (modeStr as LogisticsQuote['shippingMode'])
-    : defaults.shippingMode;
+  const rawMode = String(raw.shippingMode || (portType === 'AIRPORT' ? 'Air Freight' : defaults.suggestedMode));
+  const shippingMode = validModes.includes(rawMode as LogisticsQuote['shippingMode'])
+    ? (rawMode as LogisticsQuote['shippingMode'])
+    : portType === 'AIRPORT'
+    ? 'Air Freight'
+    : defaults.suggestedMode;
 
-  const destinationPort = String(raw.destinationPort || '').trim();
-  const carrierLabel = String(raw.carrierLabel || '').trim();
-  const etaDays = Number(raw.etaDays);
-  const freightRaw = Number(raw.freightUsd);
-  const lastMileRaw = Number(raw.lastMileUsd);
-  // Sanity floor: on CIF orders, freight must be itemized as a positive real cost (never 0)
-  let freightUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(freightRaw) ? freightRaw : 0) : 0;
-  let lastMileUsd = defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(lastMileRaw) ? lastMileRaw : 0) : 0;
+  const dKm = Math.max(10, Math.round(Number(raw.distanceKm) || defaults.distanceKm || 5000));
+  const lmKm = Math.max(5, Math.round(Number(raw.lastMileKm) || (portType === 'AIRPORT' ? 35 : 90)));
+
+  let freightUsd =
+    defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(Number(raw.freightUsd)) ? Number(raw.freightUsd) : 0) : 0;
+  let lastMileUsd =
+    defaults.incoterms === 'CIF' ? Math.max(0, Number.isFinite(Number(raw.lastMileUsd)) ? Number(raw.lastMileUsd) : 0) : 0;
   if (defaults.incoterms === 'CIF' && freightUsd <= 0) {
-    const km = Math.max(50, defaults.distanceKm || (defaults.domestic ? 800 : 6000));
     const perKg = defaults.domestic
-      ? 0.05 + (km / 1000) * 0.14
+      ? 0.05 + (dKm / 1000) * 0.14
       : shippingMode === 'Air Freight'
-      ? 1.5 + (km / 1000) * 0.36
-      : 0.1 + (km / 1000) * 0.036;
+      ? 1.5 + (dKm / 1000) * 0.36
+      : 0.095 + (dKm / 1000) * 0.036;
     freightUsd = Number((defaults.totalKg * perKg).toFixed(2));
   }
   if (defaults.incoterms === 'CIF' && lastMileUsd <= 0) {
-    lastMileUsd = Number((defaults.domestic ? Math.max(3, defaults.totalKg * 0.12) : Math.min(220, 18 + Math.ceil(defaults.totalKg / 25) * 3)).toFixed(2));
+    lastMileUsd = Number(((defaults.domestic ? 3 : 16) + (lmKm / 100) * (defaults.totalKg * 0.08 + 6)).toFixed(2));
   }
-  const exportHandlingUsd = Math.max(0, Number(raw.exportHandlingUsd));
-  const importDutyPct = Math.max(0, Math.min(100, Number(raw.importDutyPct)));
-  const vatPct = Math.max(0, Math.min(40, Number(raw.vatPct)));
-
-  if (
-    !destinationPort ||
-    !carrierLabel ||
-    !Number.isFinite(etaDays) ||
-    etaDays < 1 ||
-    !Number.isFinite(freightUsd) ||
-    !Number.isFinite(exportHandlingUsd) ||
-    !Number.isFinite(importDutyPct) ||
-    !Number.isFinite(vatPct)
-  ) {
-    return null;
-  }
-
-  // Compute marine/cargo insurance strictly from subtotal + freight + last mile when CIF
+  const exportHandlingUsd = Math.max(0, Number.isFinite(Number(raw.exportHandlingUsd)) ? Number(raw.exportHandlingUsd) : 0);
   const rawIns = Number(raw.insuranceUsd);
   const insuranceUsd =
     defaults.incoterms === 'CIF'
@@ -248,35 +439,42 @@ function sanitizeEstimate(
         ? Number(rawIns.toFixed(2))
         : Number(((defaults.subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
       : 0;
+  const etaDays = Math.min(90, Math.max(1, Math.round(Number(raw.etaDays) || (shippingMode === 'Air Freight' ? 5 : 28))));
 
-  const docs = Array.isArray(raw.requiredDocs)
-    ? raw.requiredDocs.map((d) => String(d).trim()).filter(Boolean).slice(0, 8)
-    : [];
+  const totalPayableUsd = Number(
+    (defaults.subtotalUsd + freightUsd + lastMileUsd + exportHandlingUsd + insuranceUsd).toFixed(2)
+  );
+  const cifBase = defaults.subtotalUsd + freightUsd + lastMileUsd + insuranceUsd;
+  const duty = (cifBase * defaults.importDutyPct) / 100;
+  const vat = ((cifBase + duty) * defaults.vatPct) / 100;
 
   return {
-    destinationPort,
+    id: String(raw.id || `hub-${idx + 1}`).toLowerCase().replace(/[^a-z0-9-_]/g, ''),
+    portName,
+    portType,
     shippingMode,
-    carrierLabel,
-    etaDays: Math.min(90, Math.max(1, Math.round(etaDays))),
+    carrierLabel: String(raw.carrierLabel || (shippingMode === 'Air Freight' ? 'DHL Express' : 'Maersk / Hapag-Lloyd')).trim(),
+    distanceKm: dKm,
+    lastMileKm: lmKm,
+    etaDays,
     freightUsd: Number(freightUsd.toFixed(2)),
-    lastMileUsd: Number((Number.isFinite(lastMileUsd) ? lastMileUsd : 0).toFixed(2)),
+    lastMileUsd: Number(lastMileUsd.toFixed(2)),
     exportHandlingUsd: Number(exportHandlingUsd.toFixed(2)),
     insuranceUsd,
-    importDutyPct: Number(importDutyPct.toFixed(2)),
-    vatPct: Number(vatPct.toFixed(2)),
-    tariffScheme: String(raw.tariffScheme || (defaults.domestic ? 'Pajak Domestik Indonesia' : 'MFN / Skema Tarif Negara Tujuan')).trim(),
-    hsCode: String(raw.hsCode || '0901.11.00').trim(),
-    requiredDocs: docs.length > 0 ? docs : ['Commercial Invoice', 'Packing List', 'Certificate of Origin', 'Phytosanitary Certificate'],
-    rationale: String(raw.rationale || '').trim().slice(0, 320),
-    estimationSource,
-    sources: sources.slice(0, 4),
+    totalPayableUsd,
+    estimatedLandedUsd: Number((totalPayableUsd + duty + vat).toFixed(2)),
+    recommended: Boolean(raw.recommended),
+    reason: String(raw.reason || '').trim().slice(0, 180) || `${shippingMode} via ${portName} (${etaDays} hari).`,
   };
 }
 
 export async function estimateShippingWithGemini(params: {
   originPort: string;
+  originCoords: GeoCoords;
   destinationCountry: DestinationCountry;
+  destCoords: GeoCoords | null;
   shippingAddress?: Partial<ShippingAddress>;
+  selectedPortId?: string;
   distanceKm: number | null;
   totalKg: number;
   grossWeightKg: number;
@@ -293,6 +491,7 @@ export async function estimateShippingWithGemini(params: {
 
   const countryName = resolveCountryName(params.destinationCountry);
   const domestic = isDomesticIndonesia(countryName);
+  const candidateHubs = getCandidateHubs(countryName, params.originCoords, params.destCoords);
   const fullAddr = [
     params.shippingAddress?.streetAddress,
     params.shippingAddress?.city,
@@ -315,82 +514,162 @@ export async function estimateShippingWithGemini(params: {
     .join('|')
     .toLowerCase();
 
-  const cached = quoteCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < QUOTE_TTL_MS) {
-    return cached.value;
-  }
+  let estimate = quoteCache.get(cacheKey);
+  if (!estimate || Date.now() - estimate.ts >= QUOTE_TTL_MS) {
+    const hubHint = candidateHubs.length
+      ? `Evaluate these REAL candidate hubs for ${countryName} (each MUST have different realistic freightUsd, lastMileUsd, etaDays, and carrierLabel reflecting its exact port & inland distance to the buyer address):\n${candidateHubs
+          .map(
+            (h) =>
+              `- id="${h.id}", portName="${h.portName}", portType="${h.portType}", seaOrAirDistanceKm=${h.distanceKm}, inlandLastMileKm=${h.lastMileKm ?? 'unknown'}`
+          )
+          .join('\n')}`
+      : `Choose 2 to 3 REAL nearest major seaports and/or international cargo airports serving ${fullAddr} with distinct freightUsd, lastMileUsd, etaDays, and carrierLabel.`;
 
-  const prompt = [
-    `Calculate realistic real-world green coffee (HS 0901.11 unroasted coffee beans) shipping, last-mile delivery, customs duty, and VAT/GST estimate.`,
-    `Origin: ${params.originPort}, Indonesia`,
-    `Full destination address: ${fullAddr}`,
-    params.distanceKm ? `Great-circle distance: ${params.distanceKm} km` : '',
-    `Cargo: ${params.totalKg} kg net (${params.grossWeightKg} kg gross, ${params.bagCount} bag(s)), coffee-only value USD ${params.subtotalUsd.toFixed(2)}`,
-    `Order type: ${params.allSample ? 'Sample pack (1-5 kg courier/air)' : 'Commercial/wholesale bulk'}`,
-    `Incoterms: ${params.incoterms}. IMPORTANT: Because the coffee-only value excludes shipping, when Incoterms is CIF you MUST output SEPARATE POSITIVE USD numbers for freightUsd (main ocean/air/domestic leg), lastMileUsd (port/hub delivery to the exact street & postal code), and insuranceUsd (approx 0.65% of coffee+freight). Do NOT set freightUsd to 0 for CIF! Only set freightUsd=0, lastMileUsd=0, insuranceUsd=0 if Incoterms is FOB.`,
-    `Priority: ${params.priority}, Suggested mode: ${params.suggestedMode}, Live FX: 1 USD = ${params.fxRateIdr} IDR`,
-    `Is domestic Indonesia: ${domestic ? 'YES (use real domestic Indonesian courier/cargo market rates in USD equivalent like JNE Trucking/Lion Parcel/Pos Indonesia, exportHandlingUsd ~ 0-5 USD, importDutyPct=0, vatPct=11)' : 'NO (international export)'}`,
-    `Respond ONLY with a single valid JSON object (no extra prose) matching these keys:`,
-    `{`,
-    `  "destinationPort": "exact real nearest seaport/airport/city hub to the destination address",`,
-    `  "shippingMode": "Air Freight | Sea LCL | Sea FCL 20ft | Domestic Cargo",`,
-    `  "carrierLabel": "real carrier names operating this lane",`,
-    `  "etaDays": number,`,
-    `  "freightUsd": number,`,
-    `  "lastMileUsd": number,`,
-    `  "exportHandlingUsd": number,`,
-    `  "insuranceUsd": number,`,
-    `  "importDutyPct": number,`,
-    `  "vatPct": number,`,
-    `  "tariffScheme": "real tariff/FTA/VAT rule name in Indonesian",`,
-    `  "hsCode": "real HS code for unroasted green coffee in destination country",`,
-    `  "requiredDocs": ["..."],`,
-    `  "rationale": "short 1-2 sentence explanation in plain Indonesian mentioning the real city, route, and why this mode/tariff applies"`,
-    `}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
+    const prompt = [
+      `You are calculating REAL-WORLD shipping quotes for unroasted green coffee (HS 0901.11) from Indonesia to ${fullAddr}.`,
+      `Origin: ${params.originPort}, Indonesia`,
+      params.distanceKm ? `Direct distance origin -> buyer address: ${params.distanceKm} km` : '',
+      `Cargo: ${params.totalKg} kg net (${params.grossWeightKg} kg gross, ${params.bagCount} bag(s)), coffee-only value USD ${params.subtotalUsd.toFixed(2)}`,
+      `Order type: ${params.allSample ? 'Sample pack (1-5 kg courier/air)' : 'Commercial/wholesale bulk'}`,
+      `Incoterms: ${params.incoterms}. CRITICAL: For CIF, ALWAYS itemize SEPARATE POSITIVE USD numbers for freightUsd, lastMileUsd (hub -> exact street address), and insuranceUsd (~0.65%). NEVER put 0 for freightUsd when CIF! Only set freightUsd=0, lastMileUsd=0, insuranceUsd=0 if Incoterms is FOB.`,
+      `Priority: ${params.priority}, Live FX: 1 USD = ${params.fxRateIdr} IDR`,
+      `Is domestic Indonesia: ${domestic ? 'YES (use real domestic courier/cargo rates like JNE Trucking/Lion Parcel/Pos Indonesia, exportHandlingUsd ~ 0-5 USD, importDutyPct=0, vatPct=11)' : 'NO (international export)'}`,
+      hubHint,
+      `Respond ONLY with valid JSON matching:`,
+      `{`,
+      `  "importDutyPct": number,`,
+      `  "vatPct": number,`,
+      `  "tariffScheme": "real FTA/CEPA/MFN tariff & VAT name in Indonesian",`,
+      `  "hsCode": "real HS code for green coffee in destination country",`,
+      `  "requiredDocs": ["..."],`,
+      `  "rationale": "1-2 clear sentences in Indonesian explaining the trade-off between the ports/airports and tax rule",`,
+      `  "portOptions": [`,
+      `    {`,
+      `      "id": "hub-id",`,
+      `      "portName": "Port or Airport Name",`,
+      `      "portType": "SEAPORT | AIRPORT | LAND_HUB",`,
+      `      "shippingMode": "Sea LCL | Sea FCL 20ft | Air Freight | Domestic Cargo",`,
+      `      "carrierLabel": "real carrier names",`,
+      `      "distanceKm": number,`,
+      `      "lastMileKm": number,`,
+      `      "etaDays": number,`,
+      `      "freightUsd": number,`,
+      `      "lastMileUsd": number,`,
+      `      "exportHandlingUsd": number,`,
+      `      "insuranceUsd": number,`,
+      `      "recommended": boolean,`,
+      `      "reason": "short 1-sentence Indonesian explanation why pick this hub"`,
+      `    }`,
+      `  ]`,
+      `}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-  const systemInstruction =
-    'You are the NusaExport Real-World Coffee Logistics & Tariff Specialist. ONLY calculate realistic shipping routes, freight + last-mile costs, import duties, VAT/GST, and export documents for coffee shipments from Indonesia. Refuse any unrelated requests. Always ground rates in realistic current market pricing for the exact destination city, postal code, and country.';
-
-  try {
-    const { GoogleGenAI } = await import('@google/genai');
-    const ai = new GoogleGenAI({ apiKey });
-
-    // Primary: Gemini 3.5 Flash Lite structured JSON grounded with real Nominatim coordinates & Haversine km
-    // (Verified active on free-tier GEMINI_API_KEY where gemini-2.5-flash returns 404 and search grounding returns 429)
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        temperature: 0.2,
-      },
-    });
-    const rawJson = extractJsonObject(response.text || '');
-    if (rawJson) {
-      const clean = sanitizeEstimate(
-        rawJson,
-        {
-          shippingMode: params.suggestedMode,
-          incoterms: params.incoterms,
-          totalKg: params.totalKg,
-          subtotalUsd: params.subtotalUsd,
-          domestic,
-          distanceKm: params.distanceKm,
+    try {
+      const { GoogleGenAI } = await import('@google/genai');
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'You are the NusaExport Multi-Port Coffee Logistics & Tariff Specialist. ONLY compare real seaports, airports, freight + last-mile costs, duties, and VAT for Indonesian coffee shipments. Refuse unrelated requests.',
+          responseMimeType: 'application/json',
+          temperature: 0.2,
         },
-        'gemini-3.5-flash-lite',
-        []
-      );
-      if (clean) {
-        quoteCache.set(cacheKey, { value: clean, ts: Date.now() });
-        return clean;
+      });
+
+      const rawJson = extractJsonObject(response.text || '');
+      if (rawJson) {
+        const importDutyPct = Math.max(0, Math.min(100, Number(rawJson.importDutyPct) || 0));
+        const vatPct = Math.max(0, Math.min(40, Number(rawJson.vatPct) || (domestic ? 11 : 0)));
+        const rawPorts = Array.isArray(rawJson.portOptions) ? rawJson.portOptions : [];
+        const portOptions = rawPorts
+          .map((p, idx) =>
+            p && typeof p === 'object'
+              ? sanitizePortOption(p as Record<string, unknown>, idx, {
+                  incoterms: params.incoterms,
+                  totalKg: params.totalKg,
+                  subtotalUsd: params.subtotalUsd,
+                  domestic,
+                  distanceKm: params.distanceKm,
+                  importDutyPct,
+                  vatPct,
+                  suggestedMode: params.suggestedMode,
+                })
+              : null
+          )
+          .filter(Boolean) as PortRouteOption[];
+
+        if (portOptions.length > 0) {
+          // Ensure at least one recommended option aligned with user priority
+          if (!portOptions.some((o) => o.recommended)) {
+            const pickIdx =
+              params.priority === 'FASTEST'
+                ? portOptions.reduce((best, cur, i, arr) => (cur.etaDays < arr[best].etaDays ? i : best), 0)
+                : portOptions.reduce((best, cur, i, arr) => (cur.totalPayableUsd < arr[best].totalPayableUsd ? i : best), 0);
+            portOptions[pickIdx].recommended = true;
+          }
+          const primary = portOptions.find((o) => o.recommended) || portOptions[0];
+          const docs = Array.isArray(rawJson.requiredDocs)
+            ? rawJson.requiredDocs.map((d) => String(d).trim()).filter(Boolean).slice(0, 8)
+            : [];
+
+          const built: GeminiShippingEstimate = {
+            destinationPort: primary.portName,
+            selectedPortId: primary.id,
+            portOptions,
+            shippingMode: primary.shippingMode,
+            carrierLabel: primary.carrierLabel,
+            etaDays: primary.etaDays,
+            freightUsd: primary.freightUsd,
+            lastMileUsd: primary.lastMileUsd,
+            exportHandlingUsd: primary.exportHandlingUsd,
+            insuranceUsd: primary.insuranceUsd,
+            importDutyPct: Number(importDutyPct.toFixed(2)),
+            vatPct: Number(vatPct.toFixed(2)),
+            tariffScheme: String(
+              rawJson.tariffScheme || (domestic ? 'Tarif Domestik Indonesia & PPN 11%' : `Skema tarif impor ${countryName}`)
+            ).trim(),
+            hsCode: String(rawJson.hsCode || '0901.11.00').trim(),
+            requiredDocs:
+              docs.length > 0
+                ? docs
+                : ['Commercial Invoice', 'Packing List', 'Certificate of Origin', 'Phytosanitary Certificate'],
+            rationale: String(rawJson.rationale || '').trim().slice(0, 320),
+            estimationSource: 'gemini-3.5-flash-lite',
+            sources: [],
+          };
+          estimate = { value: built, ts: Date.now() };
+          quoteCache.set(cacheKey, estimate);
+        }
       }
+    } catch {
+      return null;
     }
-  } catch {
-    // Caller falls back honestly to Haversine coordinate calculation
   }
-  return null;
+
+  if (!estimate) return null;
+  const val = estimate.value;
+
+  // Apply explicit buyer port/airport selection if provided
+  if (params.selectedPortId) {
+    const picked = val.portOptions.find((o) => o.id === params.selectedPortId);
+    if (picked) {
+      return {
+        ...val,
+        destinationPort: picked.portName,
+        selectedPortId: picked.id,
+        shippingMode: picked.shippingMode,
+        carrierLabel: picked.carrierLabel,
+        etaDays: picked.etaDays,
+        freightUsd: picked.freightUsd,
+        lastMileUsd: picked.lastMileUsd,
+        exportHandlingUsd: picked.exportHandlingUsd,
+        insuranceUsd: picked.insuranceUsd,
+      };
+    }
+  }
+  return val;
 }

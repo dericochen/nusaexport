@@ -10,6 +10,7 @@ import type {
   LogisticsQuote,
   NusaDatabase,
   ParsedIntent,
+  PortRouteOption,
   ProcessedBatch,
   PurchaseOrder,
   ShippingAddress,
@@ -192,6 +193,8 @@ export async function runShippingLogisticsAgent(
   liveEstimate?: {
     originPort: string;
     destinationPort: string;
+    selectedPortId?: string;
+    portOptions?: PortRouteOption[];
     destinationCountryLabel?: string;
     destinationCoords?: { lat: number; lng: number; displayName: string };
     distanceKm?: number;
@@ -397,6 +400,8 @@ export async function runShippingLogisticsAgent(
   return {
     originPort,
     destinationPort,
+    selectedPortId: liveEstimate?.selectedPortId,
+    portOptions: liveEstimate?.portOptions,
     destinationCountryLabel: liveEstimate?.destinationCountryLabel || rule.countryName,
     destinationCoords: liveEstimate?.destinationCoords,
     distanceKm: liveEstimate?.distanceKm,

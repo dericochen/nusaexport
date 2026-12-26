@@ -4,9 +4,11 @@ import {
   isHttpsRequest,
   normalizeUsername,
   SESSION_COOKIE,
+  signEmailVerifyToken,
   signSessionToken,
   toPublicUser,
 } from '@/lib/auth';
+import { isEmailConfigured, sendAccountVerificationEmail } from '@/lib/email';
 import { getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
 import type { Role, UserAccount } from '@/lib/types';
 
@@ -65,6 +67,7 @@ export async function POST(req: Request) {
     region,
     bio: bio || `Akun baru (${role}) dari ${region}.`,
     phone: phone || undefined,
+    emailVerified: false,
     verified: false,
     verificationStatus: 'NEW',
     createdAt: new Date().toISOString(),
@@ -73,11 +76,22 @@ export async function POST(req: Request) {
   db.users.push(user);
   await saveDatabase(db);
 
+  // Send verification email if Resend is configured (never fake sending)
+  let verificationEmailSent = false;
+  if (isEmailConfigured()) {
+    const verifyToken = signEmailVerifyToken(user.id, user.email);
+    const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
+    const verifyUrl = `${origin.replace(/\/$/, '')}/verify-email?token=${encodeURIComponent(verifyToken)}`;
+    const sentRes = await sendAccountVerificationEmail(user.email, user.name, verifyUrl);
+    verificationEmailSent = sentRes.sent;
+  }
+
   const token = signSessionToken(user.id);
   const res = NextResponse.json(
     {
       user: toPublicUser(user),
       storageMode: getStorageMode(),
+      verificationEmailSent,
       ephemeralWarning:
         getStorageMode() === 'local' && Boolean(process.env.VERCEL)
           ? 'Database Supabase belum terhubung di server ini; akun hanya tersimpan sementara di memori instance.'

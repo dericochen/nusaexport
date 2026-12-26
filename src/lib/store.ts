@@ -15,7 +15,10 @@ import type {
 const DB_DIR = path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DB_DIR, 'nusaexport-v3-db.json');
 
-let memoryDb: NusaDatabase | null = null;
+const globalForDb = globalThis as unknown as {
+  __nusaMemoryDb?: NusaDatabase | null;
+};
+
 let supabaseClient: SupabaseClient | null | undefined;
 
 export function getStorageMode(): 'supabase' | 'local' {
@@ -33,30 +36,30 @@ function getSupabase(): SupabaseClient | null {
 }
 
 function readLocal(): NusaDatabase {
-  if (memoryDb) return memoryDb;
+  if (globalForDb.__nusaMemoryDb) return globalForDb.__nusaMemoryDb;
   try {
     if (fs.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as NusaDatabase;
       if (Array.isArray(parsed.users) && parsed.users.some((u) => u.username === 'adminkopi123')) {
-        memoryDb = parsed;
-        return memoryDb;
+        globalForDb.__nusaMemoryDb = parsed;
+        return globalForDb.__nusaMemoryDb;
       }
     }
   } catch {
     // Re-seed if local file is stale/corrupt
   }
-  memoryDb = createSeedData();
-  writeLocal(memoryDb);
-  return memoryDb;
+  globalForDb.__nusaMemoryDb = createSeedData();
+  writeLocal(globalForDb.__nusaMemoryDb);
+  return globalForDb.__nusaMemoryDb;
 }
 
 function writeLocal(db: NusaDatabase): void {
-  memoryDb = db;
+  globalForDb.__nusaMemoryDb = db;
   try {
     if (!fs.existsSync(DB_DIR)) fs.mkdirSync(DB_DIR, { recursive: true });
     fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
   } catch {
-    // Serverless read-only filesystem fallback keeps memoryDb active
+    // Serverless read-only filesystem fallback keeps globalForDb.__nusaMemoryDb active
   }
 }
 
@@ -121,6 +124,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     bankAccountNo: r.bank_account_no || undefined,
     bankAccountName: r.bank_account_name || undefined,
     useConsolidatorLicense: Boolean(r.use_consolidator_license),
+    emailVerified: Boolean(r.email_verified),
     verified: Boolean(r.verified),
     verificationStatus: r.verification_status || (r.verified ? 'VERIFIED' : 'NEW'),
     createdAt: r.created_at,
@@ -270,6 +274,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         bank_account_no: u.bankAccountNo || null,
         bank_account_name: u.bankAccountName || null,
         use_consolidator_license: Boolean(u.useConsolidatorLicense),
+        email_verified: Boolean(u.emailVerified),
         verified: u.verified,
         verification_status: u.verificationStatus,
         created_at: u.createdAt,

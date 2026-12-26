@@ -116,6 +116,55 @@ export function verifyPasswordResetToken(
   return uid;
 }
 
+export function signEmailVerifyToken(
+  userId: string,
+  email: string,
+  ttlMs: number = 1000 * 60 * 60 * 24
+): string {
+  const exp = Date.now() + ttlMs;
+  const payload = Buffer.from(
+    JSON.stringify({ uid: userId, email: email.toLowerCase(), exp, purpose: 'email_verify' })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', `${AUTH_SECRET}:verify:${email.toLowerCase()}`)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyEmailVerifyToken(
+  token: string | undefined | null
+): { uid: string; email: string } | null {
+  if (!token || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      uid?: string;
+      email?: string;
+      exp?: number;
+      purpose?: string;
+    };
+    if (
+      parsed.purpose !== 'email_verify' ||
+      typeof parsed.uid !== 'string' ||
+      typeof parsed.email !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      Date.now() > parsed.exp
+    ) {
+      return null;
+    }
+    const expected = crypto
+      .createHmac('sha256', `${AUTH_SECRET}:verify:${parsed.email.toLowerCase()}`)
+      .update(payload)
+      .digest('base64url');
+    if (sig.length !== expected.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    return { uid: parsed.uid, email: parsed.email.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
 export async function getSessionUserId(): Promise<string | null> {
   const { cookies } = await import('next/headers');
   const store = await cookies();

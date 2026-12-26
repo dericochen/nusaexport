@@ -5,6 +5,12 @@ import Link from 'next/link';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
+  BackToTopButton,
+  HeaderDropdown,
+  MagneticWrap,
+  SpotlightTiltCard,
+} from './MotionPrimitives';
+import {
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
@@ -273,13 +279,26 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm text-[#cbb9a6] md:flex">
+          <nav className="hidden items-center gap-6 text-sm text-[#cbb9a6] md:flex">
             <Link href="/marketplace" className="font-medium text-crema transition-colors hover:text-white">
               Lihat Katalog Kopi
             </Link>
-            <a href="#galeri" className="transition-colors hover:text-[#fff9f0]">Cerita Perjalanan</a>
-            <a href="#peran" className="transition-colors hover:text-[#fff9f0]">Siapa Saja?</a>
-            <a href="#cara-kerja" className="transition-colors hover:text-[#fff9f0]">Cara Kerja</a>
+            <HeaderDropdown
+              label="Jelajahi"
+              items={[
+                { href: '#galeri', title: 'Cerita Perjalanan', desc: 'Tahapan dari kebun petani ke tujuan Anda' },
+                { href: '#peran', title: 'Pilih Peran Anda', desc: 'Untuk petani, pengekspor, dan pembeli' },
+                { href: '#cara-kerja', title: 'Cara Kerja', desc: 'Ongkir otomatis & persetujuan dua pihak' },
+              ]}
+            />
+            <HeaderDropdown
+              label="Akses Akun"
+              items={[
+                { href: '/login', title: 'Masuk Akun', desc: 'Lanjutkan pesanan atau kelola stok Anda' },
+                { href: '/register', title: 'Daftar Gratis', desc: 'Buat akun petani, pengekspor, atau pembeli' },
+                { href: '/forgot-password', title: 'Lupa Password', desc: 'Pulihkan akun lewat verifikasi email' },
+              ]}
+            />
           </nav>
 
           <div className="flex items-center gap-4">
@@ -336,19 +355,23 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               </p>
 
               <div className="hero-stagger mt-8 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/marketplace"
-                  className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-transform duration-200 hover:bg-crema active:scale-[0.98]"
-                >
-                  Lihat Katalog Kopi
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href={isLoggedIn ? '/dashboard' : '/register'}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#4a3526] bg-[#261810] px-5 py-2.5 text-sm font-medium text-[#f2e6d8] transition-colors hover:border-caramel/60 hover:text-white"
-                >
-                  {isLoggedIn ? 'Buka Dashboard' : 'Buat Akun Baru'}
-                </Link>
+                <MagneticWrap>
+                  <Link
+                    href="/marketplace"
+                    className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-all duration-200 hover:bg-crema hover:shadow-lg active:scale-[0.98]"
+                  >
+                    Lihat Katalog Kopi
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </MagneticWrap>
+                <MagneticWrap strength={0.14}>
+                  <Link
+                    href={isLoggedIn ? '/dashboard' : '/register'}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#4a3526] bg-[#261810] px-5 py-2.5 text-sm font-medium text-[#f2e6d8] transition-colors hover:border-caramel/60 hover:text-white"
+                  >
+                    {isLoggedIn ? 'Buka Dashboard' : 'Buat Akun Baru'}
+                  </Link>
+                </MagneticWrap>
               </div>
 
               <div className="hero-stagger mt-9 grid grid-cols-3 gap-4 border-t border-[#342318] pt-6">
@@ -449,7 +472,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
         </section>
 
         {/* Visual Story Carousel */}
-        <section id="galeri" className="mx-auto max-w-[1280px] px-6 py-20">
+        <section id="galeri" className="scroll-mt-20 mx-auto max-w-[1280px] px-6 py-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold text-caramel">Perjalanan kopi Indonesia</p>
@@ -564,7 +587,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
         </section>
 
         {/* Roles Section — Plain Indonesian, always visible */}
-        <section id="peran" className="border-t border-border bg-surface py-20">
+        <section id="peran" className="scroll-mt-20 border-t border-border bg-surface py-20">
           <div className="mx-auto max-w-[1280px] px-6">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold text-caramel">Pilih sesuai kebutuhan Anda</p>
@@ -603,34 +626,36 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                   cta: 'Daftar sebagai Pembeli',
                 },
               ].map(({ role, icon: Icon, tag, title, desc, cta }) => (
-                <article
+                <SpotlightTiltCard
                   key={role}
-                  className="role-3d-card group flex h-full flex-col justify-between rounded-2xl border border-border bg-canvas p-6 transition-all duration-300 hover:-translate-y-1 hover:border-caramel hover:shadow-lg"
+                  className="role-3d-card group rounded-2xl border border-border bg-canvas hover:border-caramel hover:shadow-lg"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-roast text-crema transition-colors group-hover:bg-accent group-hover:text-white">
-                        <Icon className="h-5 w-5" strokeWidth={1.6} />
+                  <article className="flex h-full flex-col justify-between p-6">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-roast text-crema transition-colors group-hover:bg-accent group-hover:text-white">
+                          <Icon className="h-5 w-5" strokeWidth={1.6} />
+                        </div>
+                        <span className="text-xs font-medium text-ink-muted">{tag}</span>
                       </div>
-                      <span className="text-xs font-medium text-ink-muted">{tag}</span>
+                      <h3 className="mt-5 text-lg font-semibold text-ink">{title}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{desc}</p>
                     </div>
-                    <h3 className="mt-5 text-lg font-semibold text-ink">{title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-ink-secondary">{desc}</p>
-                  </div>
-                  <Link
-                    href={`/register?role=${role}`}
-                    className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-                  >
-                    {cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </article>
+                    <Link
+                      href={`/register?role=${role}`}
+                      className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-accent transition-colors hover:text-accent-hover"
+                    >
+                      {cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </article>
+                </SpotlightTiltCard>
               ))}
             </div>
           </div>
         </section>
 
         {/* How It Works Section — Plain, Friendly Indonesian */}
-        <section id="cara-kerja" className="border-t border-border bg-canvas py-20">
+        <section id="cara-kerja" className="scroll-mt-20 border-t border-border bg-canvas py-20">
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-10 px-6 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <p className="text-xs font-semibold text-caramel">Cara kerja yang sederhana</p>
@@ -665,16 +690,18 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
                   desc: 'Pembeli dan petani sama-sama mengonfirmasi pesanan sebelum pembayaran diteruskan dan kopi dikirimkan.',
                 },
               ].map(({ icon: Icon, title, desc }) => (
-                <div
+                <SpotlightTiltCard
                   key={title}
-                  className="step-3d-card h-full rounded-xl border border-border bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-caramel/70 hover:shadow-md"
+                  className="step-3d-card h-full rounded-xl border border-border bg-surface hover:border-caramel/70 hover:shadow-md"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                  <div className="p-5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                      <Icon className="h-4 w-4" strokeWidth={1.75} />
+                    </div>
+                    <h3 className="mt-3.5 text-sm font-semibold text-ink">{title}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{desc}</p>
                   </div>
-                  <h3 className="mt-3.5 text-sm font-semibold text-ink">{title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{desc}</p>
-                </div>
+                </SpotlightTiltCard>
               ))}
             </div>
           </div>
@@ -699,13 +726,15 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               >
                 Masuk
               </Link>
-              <Link
-                href="/register"
-                className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-colors hover:bg-crema"
-              >
-                Daftar Gratis
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <MagneticWrap>
+                <Link
+                  href="/register"
+                  className="inline-flex items-center gap-2 rounded-lg bg-caramel px-5 py-2.5 text-sm font-semibold text-roast transition-colors hover:bg-crema"
+                >
+                  Daftar Gratis
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </MagneticWrap>
             </div>
           </div>
         </section>
@@ -720,6 +749,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           <span>Dari kebun petani langsung ke tangan pembeli</span>
         </div>
       </footer>
+      <BackToTopButton />
     </div>
   );
 }

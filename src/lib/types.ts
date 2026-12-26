@@ -13,9 +13,30 @@ export interface CartItemInput {
   orderType?: OrderType;
 }
 
+export interface PortRouteOption {
+  id: string;
+  portName: string;
+  portType: 'SEAPORT' | 'AIRPORT' | 'LAND_HUB';
+  shippingMode: 'Air Freight' | 'Sea LCL' | 'Sea FCL 20ft' | 'Domestic Cargo';
+  carrierLabel: string;
+  distanceKm?: number;
+  lastMileKm?: number;
+  etaDays: number;
+  freightUsd: number;
+  lastMileUsd: number;
+  exportHandlingUsd: number;
+  insuranceUsd: number;
+  totalPayableUsd: number;
+  estimatedLandedUsd: number;
+  recommended?: boolean;
+  reason: string;
+}
+
 export interface LogisticsQuote {
   originPort: string;
   destinationPort: string;
+  selectedPortId?: string;
+  portOptions?: PortRouteOption[];
   destinationCountryLabel?: string;
   destinationCoords?: { lat: number; lng: number; displayName: string };
   distanceKm?: number;
@@ -65,6 +86,7 @@ export interface UserAccount {
   bankAccountNo?: string;
   bankAccountName?: string;
   useConsolidatorLicense?: boolean;
+  emailVerified?: boolean;
   verified: boolean;
   verificationStatus: VerificationStatus;
   createdAt: string;

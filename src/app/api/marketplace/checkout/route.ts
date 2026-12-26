@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import {
   fetchUsdIdrRate,
+  getComplianceRule,
   getEffectiveWholesalePrice,
   runMarketplaceCheckoutAgent,
 } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import {
+  buildFallbackPortOptions,
   estimateShippingWithGemini,
   geocodeAddress,
   haversineDistanceKm,
@@ -43,6 +45,7 @@ export async function POST(req: Request) {
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
     priority?: ShippingPriority;
+    selectedPortId?: string;
     shippingAddress?: Partial<ShippingAddress>;
   };
 
@@ -53,6 +56,7 @@ export async function POST(req: Request) {
   const priority: ShippingPriority = VALID_PRIORITIES.includes(body.priority as ShippingPriority)
     ? (body.priority as ShippingPriority)
     : 'BALANCED';
+  const selectedPortId = body.selectedPortId ? String(body.selectedPortId).trim() : undefined;
 
   const shippingAddress: ShippingAddress = {
     recipientName: String(rawAddr.recipientName || '').trim(),
@@ -120,8 +124,11 @@ export async function POST(req: Request) {
 
     const geminiEst = await estimateShippingWithGemini({
       originPort,
+      originCoords,
       destinationCountry,
+      destCoords,
       shippingAddress,
+      selectedPortId,
       distanceKm,
       totalKg,
       grossWeightKg,
@@ -134,30 +141,79 @@ export async function POST(req: Request) {
       suggestedMode,
     });
 
-    const liveEstimate = geminiEst
-      ? {
-          originPort,
-          destinationPort: geminiEst.destinationPort,
-          destinationCountryLabel: resolveCountryName(destinationCountry),
-          destinationCoords: destCoords || undefined,
-          distanceKm: distanceKm ?? undefined,
-          shippingMode: geminiEst.shippingMode,
-          carrierLabel: geminiEst.carrierLabel,
-          etaDays: geminiEst.etaDays,
-          freightUsd: geminiEst.freightUsd,
-          lastMileUsd: geminiEst.lastMileUsd,
-          exportHandlingUsd: geminiEst.exportHandlingUsd,
-          insuranceUsd: geminiEst.insuranceUsd,
-          importDutyPct: geminiEst.importDutyPct,
-          vatPct: geminiEst.vatPct,
-          tariffScheme: geminiEst.tariffScheme,
-          hsCode: geminiEst.hsCode,
-          requiredDocs: geminiEst.requiredDocs,
-          estimationSource: geminiEst.estimationSource,
-          rationale: geminiEst.rationale,
-          sources: geminiEst.sources,
-        }
-      : undefined;
+    const rule = getComplianceRule(destinationCountry);
+    let liveEstimate: Parameters<typeof runMarketplaceCheckoutAgent>[7];
+    if (geminiEst) {
+      liveEstimate = {
+        originPort,
+        destinationPort: geminiEst.destinationPort,
+        selectedPortId: geminiEst.selectedPortId,
+        portOptions: geminiEst.portOptions,
+        destinationCountryLabel: resolveCountryName(destinationCountry),
+        destinationCoords: destCoords || undefined,
+        distanceKm:
+          geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId)?.distanceKm ??
+          distanceKm ??
+          undefined,
+        shippingMode: geminiEst.shippingMode,
+        carrierLabel: geminiEst.carrierLabel,
+        etaDays: geminiEst.etaDays,
+        freightUsd: geminiEst.freightUsd,
+        lastMileUsd: geminiEst.lastMileUsd,
+        exportHandlingUsd: geminiEst.exportHandlingUsd,
+        insuranceUsd: geminiEst.insuranceUsd,
+        importDutyPct: geminiEst.importDutyPct,
+        vatPct: geminiEst.vatPct,
+        tariffScheme: geminiEst.tariffScheme,
+        hsCode: geminiEst.hsCode,
+        requiredDocs: geminiEst.requiredDocs,
+        estimationSource: geminiEst.estimationSource,
+        rationale: geminiEst.rationale,
+        sources: geminiEst.sources,
+      };
+    } else {
+      const portOptions = buildFallbackPortOptions({
+        country: destinationCountry,
+        city: shippingAddress.city,
+        originCoords,
+        destCoords,
+        distanceKm,
+        totalKg,
+        subtotalUsd,
+        incoterms,
+        priority,
+        allSample,
+        domestic,
+        importDutyPct: rule.importDutyPct,
+        vatPct: rule.vatPct,
+      });
+      const picked =
+        (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
+        portOptions.find((o) => o.recommended) ||
+        portOptions[0];
+      liveEstimate = {
+        originPort,
+        destinationPort: picked.portName,
+        selectedPortId: picked.id,
+        portOptions,
+        destinationCountryLabel: resolveCountryName(destinationCountry),
+        destinationCoords: destCoords || undefined,
+        distanceKm: picked.distanceKm ?? distanceKm ?? undefined,
+        shippingMode: picked.shippingMode,
+        carrierLabel: picked.carrierLabel,
+        etaDays: picked.etaDays,
+        freightUsd: picked.freightUsd,
+        lastMileUsd: picked.lastMileUsd,
+        exportHandlingUsd: picked.exportHandlingUsd,
+        insuranceUsd: picked.insuranceUsd,
+        importDutyPct: rule.importDutyPct,
+        vatPct: rule.vatPct,
+        tariffScheme: rule.tariffScheme,
+        hsCode: rule.hsCode,
+        requiredDocs: rule.docs,
+        estimationSource: 'haversine-distance-fallback',
+      };
+    }
 
     const result = await runMarketplaceCheckoutAgent(
       db,

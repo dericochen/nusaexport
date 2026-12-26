@@ -28,6 +28,22 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
     useConsolidatorLicense: Boolean(user.useConsolidatorLicense),
   });
 
+  const [sendingVerify, setSendingVerify] = useState(false);
+
+  async function handleResendVerify() {
+    setSendingVerify(true);
+    try {
+      const res = await fetch('/api/auth/send-verification', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengirim email verifikasi');
+      onFeedback('ok', data.message || 'Email verifikasi telah dikirim.');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal mengirim email verifikasi');
+    } finally {
+      setSendingVerify(false);
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     await onAction(async () => {
@@ -45,9 +61,25 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
   return (
     <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <section className="space-y-4 rounded-xl border border-border bg-surface p-6 lg:col-span-7">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-accent" />
-          <h1 className="text-base font-semibold text-ink">Profil Usaha & Kontak Operasional</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-accent" />
+            <h1 className="text-base font-semibold text-ink">Profil Usaha & Kontak Operasional</h1>
+          </div>
+          {user.emailVerified ? (
+            <span className="rounded-md border border-accent/25 bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+              Email Terverifikasi
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={sendingVerify}
+              onClick={handleResendVerify}
+              className="rounded-md border border-caramel/40 bg-[#f7ebdc] px-2.5 py-1 text-[11px] font-medium text-[#6e4110] hover:bg-[#efddc5] disabled:opacity-50"
+            >
+              {sendingVerify ? 'Mengirim...' : 'Kirim Verifikasi Email'}
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

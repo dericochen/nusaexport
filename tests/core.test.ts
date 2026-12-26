@@ -10,6 +10,8 @@ import {
   runProcurementAgent,
 } from '../src/lib/agent.ts';
 import {
+  buildFallbackPortOptions,
+  getCandidateHubs,
   haversineDistanceKm,
   isDomesticIndonesia,
   resolveCountryName,
@@ -17,8 +19,10 @@ import {
 import {
   hashPassword,
   normalizeUsername,
+  signEmailVerifyToken,
   signPasswordResetToken,
   signSessionToken,
+  verifyEmailVerifyToken,
   verifyPassword,
   verifyPasswordResetToken,
   verifySessionToken,
@@ -133,4 +137,36 @@ assert.equal(isDomesticIndonesia('Indonesia'), true);
 assert.equal(isDomesticIndonesia('Netherlands'), false);
 assert.equal(getComplianceRule('United Kingdom').countryName, 'United Kingdom');
 
-console.log('PASS: auth, reset token, sample order, Haversine real distance, worldwide country rules, shipping agent, domain guardrail, and digest checks passed.');
+// 8. Multi-port/airport comparison (e.g. Germany: Hamburg, Bremerhaven, Frankfurt FRA)
+const deHubs = getCandidateHubs('Germany', { lat: 3.7905, lng: 98.6939, displayName: 'Belawan' }, { lat: 52.52, lng: 13.405, displayName: 'Berlin' });
+assert.ok(deHubs.length >= 3, 'Germany must offer multiple seaports/airports');
+const deOptions = buildFallbackPortOptions({
+  country: 'Germany',
+  city: 'Berlin',
+  originCoords: { lat: 3.7905, lng: 98.6939, displayName: 'Belawan' },
+  destCoords: { lat: 52.52, lng: 13.405, displayName: 'Berlin' },
+  distanceKm: 9800,
+  totalKg: 100,
+  subtotalUsd: 808,
+  incoterms: 'CIF',
+  priority: 'BALANCED',
+  allSample: false,
+  domestic: false,
+  importDutyPct: 0,
+  vatPct: 7,
+});
+assert.ok(deOptions.length >= 3, 'Must calculate quotes for all 3 Germany hubs');
+assert.notEqual(
+  deOptions[0].totalPayableUsd,
+  deOptions[2].totalPayableUsd,
+  'Seaport and Airport hubs must have distinct real totals'
+);
+
+// 9. Account email verification token
+const evTok = signEmailVerifyToken(admin.id, admin.email);
+const evParsed = verifyEmailVerifyToken(evTok);
+assert.equal(evParsed?.uid, admin.id);
+assert.equal(evParsed?.email, admin.email.toLowerCase());
+assert.equal(verifyEmailVerifyToken(signEmailVerifyToken(admin.id, admin.email, -1000)), null);
+
+console.log('PASS: auth, email verification, reset token, sample order, multi-port AI hubs, Haversine distance, domain guardrail, and digest checks passed.');

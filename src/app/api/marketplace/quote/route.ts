@@ -6,6 +6,7 @@ import {
   runShippingLogisticsAgent,
 } from '@/lib/agent';
 import {
+  buildFallbackPortOptions,
   estimateShippingWithGemini,
   geocodeAddress,
   haversineDistanceKm,
@@ -26,7 +27,7 @@ import type {
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
 const ipBuckets = new Map<string, number[]>();
 const WINDOW_MS = 60_000;
-const MAX_PER_MIN = 15;
+const MAX_PER_MIN = 20;
 
 export async function POST(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'anon';
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
     priority?: ShippingPriority;
+    selectedPortId?: string;
     shippingAddress?: Partial<ShippingAddress>;
   };
 
@@ -55,6 +57,7 @@ export async function POST(req: Request) {
   const priority: ShippingPriority = VALID_PRIORITIES.includes(body.priority as ShippingPriority)
     ? (body.priority as ShippingPriority)
     : 'BALANCED';
+  const selectedPortId = body.selectedPortId ? String(body.selectedPortId).trim() : undefined;
   const shippingAddress: Partial<ShippingAddress> = {
     streetAddress: String(body.shippingAddress?.streetAddress || '').trim(),
     city: String(body.shippingAddress?.city || '').trim(),
@@ -71,16 +74,15 @@ export async function POST(req: Request) {
 
   try {
     const db = await getDatabase();
-    const validBatches = items
-      .map((item) => {
-        const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
-        if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
-        const isSample = item.orderType === 'SAMPLE';
-        const price = isSample
-          ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
-          : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
-        return { batch, qtyKg: item.qtyKg, price, isSample };
-      });
+    const validBatches = items.map((item) => {
+      const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
+      if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
+      const isSample = item.orderType === 'SAMPLE';
+      const price = isSample
+        ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
+        : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
+      return { batch, qtyKg: item.qtyKg, price, isSample };
+    });
 
     const totalKg = validBatches.reduce((s, x) => s + x.qtyKg, 0);
     const grossWeightKg = Math.round(totalKg * 1.03 * 10) / 10;
@@ -109,8 +111,11 @@ export async function POST(req: Request) {
 
     const geminiEst = await estimateShippingWithGemini({
       originPort,
+      originCoords,
       destinationCountry,
+      destCoords,
       shippingAddress,
+      selectedPortId,
       distanceKm,
       totalKg,
       grossWeightKg,
@@ -126,15 +131,19 @@ export async function POST(req: Request) {
     const rule = getComplianceRule(destinationCountry);
     const countryLabel = resolveCountryName(destinationCountry);
 
-    // Distance-based Haversine fallback when Gemini API key is unavailable or rate-limited
     let liveEstimate: Parameters<typeof runShippingLogisticsAgent>[6];
     if (geminiEst) {
       liveEstimate = {
         originPort,
         destinationPort: geminiEst.destinationPort,
+        selectedPortId: geminiEst.selectedPortId,
+        portOptions: geminiEst.portOptions,
         destinationCountryLabel: countryLabel,
         destinationCoords: destCoords || undefined,
-        distanceKm: distanceKm ?? undefined,
+        distanceKm:
+          geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId)?.distanceKm ??
+          distanceKm ??
+          undefined,
         shippingMode: geminiEst.shippingMode,
         carrierLabel: geminiEst.carrierLabel,
         etaDays: geminiEst.etaDays,
@@ -151,43 +160,48 @@ export async function POST(req: Request) {
         rationale: geminiEst.rationale,
         sources: geminiEst.sources,
       };
-    } else if (distanceKm !== null) {
-      const isAir = suggestedMode === 'Air Freight';
-      const distRatePerKg = domestic
-        ? 0.04 + (distanceKm / 1000) * 0.14
-        : isAir
-        ? 1.4 + (distanceKm / 1000) * 0.36
-        : 0.08 + (distanceKm / 1000) * 0.032;
-      const freightUsd = incoterms === 'CIF' ? Number((totalKg * distRatePerKg).toFixed(2)) : 0;
-      const lastMileUsd = incoterms === 'CIF' ? Number((domestic ? 3 : Math.min(180, 14 + bagCount * 2.5)).toFixed(2)) : 0;
-      const exportHandlingUsd = allSample ? (domestic ? 4 : 18) : domestic ? 15 : Math.min(260, 85 + bagCount * 2);
-      const insuranceUsd =
-        incoterms === 'CIF' ? Number(((subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2)) : 0;
-      const etaDays = domestic
-        ? Math.max(2, Math.round(distanceKm / 450) + 1)
-        : isAir
-        ? Math.max(2, Math.round(distanceKm / 3500) + 2)
-        : Math.max(5, Math.round(distanceKm / 420) + 4);
+    } else {
+      const portOptions = buildFallbackPortOptions({
+        country: destinationCountry,
+        city: shippingAddress.city,
+        originCoords,
+        destCoords,
+        distanceKm,
+        totalKg,
+        subtotalUsd,
+        incoterms,
+        priority,
+        allSample,
+        domestic,
+        importDutyPct: rule.importDutyPct,
+        vatPct: rule.vatPct,
+      });
+      const picked =
+        (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
+        portOptions.find((o) => o.recommended) ||
+        portOptions[0];
       liveEstimate = {
         originPort,
-        destinationPort: shippingAddress.city ? `${shippingAddress.city}, ${countryLabel}` : rule.destPort,
+        destinationPort: picked.portName,
+        selectedPortId: picked.id,
+        portOptions,
         destinationCountryLabel: countryLabel,
         destinationCoords: destCoords || undefined,
-        distanceKm,
-        shippingMode: suggestedMode,
-        carrierLabel: isAir ? 'DHL Express / Garuda Cargo' : domestic ? 'Kargo Darat / Laut Domestik' : 'Maersk / Hapag-Lloyd / ONE',
-        etaDays,
-        freightUsd,
-        lastMileUsd,
-        exportHandlingUsd,
-        insuranceUsd,
+        distanceKm: picked.distanceKm ?? distanceKm ?? undefined,
+        shippingMode: picked.shippingMode,
+        carrierLabel: picked.carrierLabel,
+        etaDays: picked.etaDays,
+        freightUsd: picked.freightUsd,
+        lastMileUsd: picked.lastMileUsd,
+        exportHandlingUsd: picked.exportHandlingUsd,
+        insuranceUsd: picked.insuranceUsd,
         importDutyPct: rule.importDutyPct,
         vatPct: rule.vatPct,
         tariffScheme: rule.tariffScheme,
         hsCode: rule.hsCode,
         requiredDocs: rule.docs,
         estimationSource: 'haversine-distance-fallback',
-        rationale: `Dihitung berdasarkan jarak garis lurus nyata ${distanceKm.toLocaleString('id-ID')} km dari ${originPort} ke ${destCoords?.displayName || countryLabel}.`,
+        rationale: `Perbandingan ${portOptions.length} pelabuhan/bandara terdekat dihitung dari koordinat nyata ke ${destCoords?.displayName || countryLabel}.`,
       };
     }
 
