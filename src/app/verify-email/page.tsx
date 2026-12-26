@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Coffee, MailCheck, XCircle } from 'lucide-react';
+import { SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 function VerifyEmailInner() {
   const params = useSearchParams();
@@ -43,7 +44,7 @@ function VerifyEmailInner() {
   }, [token]);
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7 text-center shadow-sm">
+    <div className="p-7 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
         {status === 'ok' ? (
           <CheckCircle2 className="h-6 w-6 text-accent" />
@@ -95,10 +96,12 @@ export default function VerifyEmailPage() {
           </Link>
         </div>
       </header>
-      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12">
-        <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat...</div>}>
+      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12 animate-fade-rise">
+        <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm">
+        <Suspense fallback={<div className="p-7 text-center text-sm text-ink-secondary">Memuat...</div>}>
           <VerifyEmailInner />
         </Suspense>
+        </SpotlightTiltCard>
       </div>
     </div>
   );

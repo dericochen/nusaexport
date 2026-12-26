@@ -13,6 +13,7 @@ import {
   isDomesticIndonesia,
   pickOriginPort,
   resolveCountryName,
+  validateAddressMatchesCountry,
 } from '@/lib/shipping';
 import { getDatabase } from '@/lib/store';
 import type {
@@ -60,7 +61,9 @@ export async function POST(req: Request) {
   const selectedPortId = body.selectedPortId ? String(body.selectedPortId).trim() : undefined;
   const shippingAddress: Partial<ShippingAddress> = {
     streetAddress: String(body.shippingAddress?.streetAddress || '').trim(),
+    district: String(body.shippingAddress?.district || '').trim() || undefined,
     city: String(body.shippingAddress?.city || '').trim(),
+    province: String(body.shippingAddress?.province || '').trim() || undefined,
     postalCode: String(body.shippingAddress?.postalCode || '').trim(),
     country: destinationCountry,
   };
@@ -73,6 +76,14 @@ export async function POST(req: Request) {
   }
 
   try {
+    // Reject mismatched city vs country (e.g. "Medan, Germany")
+    if (shippingAddress.city) {
+      const check = await validateAddressMatchesCountry(destinationCountry, shippingAddress);
+      if (!check.valid) {
+        return NextResponse.json({ error: check.error }, { status: 400 });
+      }
+    }
+
     const db = await getDatabase();
     const validBatches = items.map((item) => {
       const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');

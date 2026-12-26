@@ -213,7 +213,9 @@ export interface ShippingAddress {
   recipientName: string;
   phone: string;
   streetAddress: string;
+  district?: string;
   city: string;
+  province?: string;
   postalCode: string;
   country?: string;
 }

@@ -86,6 +86,35 @@ body {
   }
 }
 
+@keyframes slideInRight {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeInBackdrop {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.96) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .animate-marquee {
   display: flex;
   width: max-content;
@@ -110,7 +139,31 @@ body {
 }
 
 .animate-fade-rise {
-  animation: fadeRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-in {
+  animation: fadeInBackdrop 0.24s ease-out both;
+}
+
+.animate-pop-in {
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-rise,
+  .animate-slide-in-right,
+  .animate-fade-in,
+  .animate-pop-in,
+  .animate-marquee,
+  .animate-float-slow,
+  .animate-ken-burns {
+    animation: none !important;
+  }
 }
 
 .reveal-hidden {

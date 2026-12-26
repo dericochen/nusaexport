@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
+import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -54,8 +55,9 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <div className="mx-auto my-auto w-full max-w-[430px] px-6 py-12">
-        <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+      <div className="mx-auto my-auto w-full max-w-[430px] px-6 py-12 animate-fade-rise">
+        <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm hover:border-caramel/60">
+        <div className="p-7">
           <p className="font-mono text-xs text-caramel">Akses ruang kerja</p>
           <h1 className="mt-1 text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
           <p className="mt-1.5 text-xs text-ink-secondary">
@@ -96,14 +98,16 @@ export default function LoginPage() {
                 className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
               />
             </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-            >
-              <span>{busy ? 'Memeriksa...' : 'Masuk'}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <MagneticWrap className="w-full" strength={0.14}>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-accent-hover hover:shadow-md disabled:opacity-50"
+              >
+                <span>{busy ? 'Memeriksa...' : 'Masuk'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </MagneticWrap>
           </form>
 
           <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
@@ -113,6 +117,7 @@ export default function LoginPage() {
             </Link>
           </p>
         </div>
+        </SpotlightTiltCard>
       </div>
     </div>
   );

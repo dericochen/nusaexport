@@ -4,6 +4,7 @@ import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee, KeyRound } from 'lucide-react';
+import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 function ResetPasswordInner() {
   const router = useRouter();
@@ -46,7 +47,7 @@ function ResetPasswordInner() {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+    <div className="p-7">
       <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
         <KeyRound className="h-5 w-5" />
       </div>
@@ -99,14 +100,16 @@ function ResetPasswordInner() {
             className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
-        <button
-          type="submit"
-          disabled={busy || !token || Boolean(done)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-        >
-          <span>{busy ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
-          <ArrowRight className="h-4 w-4" />
-        </button>
+        <MagneticWrap className="w-full" strength={0.14}>
+          <button
+            type="submit"
+            disabled={busy || !token || Boolean(done)}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-accent-hover hover:shadow-md disabled:opacity-50"
+          >
+            <span>{busy ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </MagneticWrap>
       </form>
     </div>
   );
@@ -131,10 +134,12 @@ export default function ResetPasswordPage() {
           </Link>
         </div>
       </header>
-      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12">
-        <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat...</div>}>
+      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12 animate-fade-rise">
+        <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm hover:border-caramel/60">
+        <Suspense fallback={<div className="p-7 text-center text-sm text-ink-secondary">Memuat...</div>}>
           <ResetPasswordInner />
         </Suspense>
+        </SpotlightTiltCard>
       </div>
     </div>
   );

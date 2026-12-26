@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   BackToTopButton,
+  MagneticWrap,
   SpotlightTiltCard,
 } from './MotionPrimitives';
 import type {
@@ -94,10 +95,21 @@ export default function MarketplaceView() {
     recipientName: '',
     phone: '',
     streetAddress: '',
+    province: '',
+    provinceId: '',
     city: '',
+    cityId: '',
+    district: '',
     postalCode: '',
   });
+  const [countries, setCountries] = useState<Array<{ id: string; name: string }>>(
+    WORLD_COUNTRIES.map((name) => ({ id: name, name }))
+  );
+  const [states, setStates] = useState<Array<{ id: string; name: string }>>([]);
+  const [cities, setCities] = useState<Array<{ id: string; name: string }>>([]);
+  const [districts, setDistricts] = useState<Array<{ id: string; name: string }>>([]);
   const [quote, setQuote] = useState<LogisticsQuote | null>(null);
+  const [quoteStale, setQuoteStale] = useState(true);
   const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -125,7 +137,7 @@ export default function MarketplaceView() {
       const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
       if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
       const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
-      if (savedAddr) setAddress(JSON.parse(savedAddr));
+      if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
     } catch {
       // Ignore corrupt storage
     } finally {
@@ -255,9 +267,113 @@ export default function MarketplaceView() {
 
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
+  // Load global countries list when cart drawer opens
+  useEffect(() => {
+    if (!cartOpen) return;
+    fetch('/api/locations?type=countries')
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.items) && d.items.length > 5) setCountries(d.items);
+      })
+      .catch(() => {});
+  }, [cartOpen]);
+
+  // Load real states/provinces whenever country changes
+  useEffect(() => {
+    if (!cartOpen || !destination.trim()) {
+      setStates([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/locations?type=states&country=${encodeURIComponent(destination)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d.items)) setStates(d.items);
+      })
+      .catch(() => {
+        if (!cancelled) setStates([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartOpen, destination]);
+
+  // Load real cities/regencies whenever province/state changes
+  useEffect(() => {
+    if (!cartOpen || !destination.trim() || (!address.province && !address.provinceId)) {
+      setCities([]);
+      return;
+    }
+    let cancelled = false;
+    const qs = new URLSearchParams({
+      type: 'cities',
+      country: destination,
+      state: address.province,
+      stateId: address.provinceId,
+    });
+    fetch(`/api/locations?${qs.toString()}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d.items)) setCities(d.items);
+      })
+      .catch(() => {
+        if (!cancelled) setCities([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartOpen, destination, address.province, address.provinceId]);
+
+  // Load real districts/kecamatan whenever city changes
+  useEffect(() => {
+    if (!cartOpen || !destination.trim() || (!address.city && !address.cityId)) {
+      setDistricts([]);
+      return;
+    }
+    let cancelled = false;
+    const qs = new URLSearchParams({
+      type: 'districts',
+      country: destination,
+      state: address.province,
+      city: address.city,
+      cityId: address.cityId,
+    });
+    fetch(`/api/locations?${qs.toString()}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d.items)) setDistricts(d.items);
+      })
+      .catch(() => {
+        if (!cancelled) setDistricts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartOpen, destination, address.province, address.city, address.cityId]);
+
+  // Mark tariff quote stale whenever inputs change so buyer always approves fresh rate first
+  useEffect(() => {
+    setQuoteStale(true);
+  }, [
+    cartItems.length,
+    totals.totalKg,
+    destination,
+    incoterms,
+    priority,
+    address.province,
+    address.city,
+    address.district,
+    address.postalCode,
+    address.streetAddress,
+  ]);
+
   const requestLiveQuote = useCallback(async (overridePortId?: string) => {
     if (cartItems.length === 0) {
       setQuote(null);
+      return;
+    }
+    if (!destination.trim() || !address.city.trim()) {
+      setQuoteError('Pilih negara dan kota tujuan terlebih dahulu untuk menghitung ongkir nyata.');
       return;
     }
     setQuoteLoading(true);
@@ -278,7 +394,9 @@ export default function MarketplaceView() {
           selectedPortId: overridePortId ?? selectedPortId ?? undefined,
           shippingAddress: {
             streetAddress: address.streetAddress,
+            district: address.district,
             city: address.city,
+            province: address.province,
             postalCode: address.postalCode,
             country: destination,
           },
@@ -290,13 +408,15 @@ export default function MarketplaceView() {
         const q = d.quote as LogisticsQuote;
         setQuote(q);
         setSelectedPortId(q.selectedPortId || q.portOptions?.[0]?.id || null);
+        setQuoteStale(false);
       }
     } catch (err) {
       setQuoteError(err instanceof Error ? err.message : 'Gagal menghitung ongkir');
+      setQuoteStale(true);
     } finally {
       setQuoteLoading(false);
     }
-  }, [cartItems, destination, incoterms, priority, selectedPortId, address.streetAddress, address.city, address.postalCode]);
+  }, [cartItems, destination, incoterms, priority, selectedPortId, address.streetAddress, address.district, address.city, address.province, address.postalCode]);
 
   function handleSelectPort(opt: PortRouteOption) {
     setSelectedPortId(opt.id);
@@ -326,6 +446,14 @@ export default function MarketplaceView() {
   useEffect(() => {
     if (cartItems.length === 0) setQuote(null);
   }, [cartItems.length]);
+
+  async function handlePrimaryDrawerAction() {
+    if (!quote || quoteStale) {
+      await requestLiveQuote();
+      return;
+    }
+    await handleCheckout();
+  }
 
   async function handleCheckout() {
     if (!state?.currentUser) {
@@ -533,7 +661,7 @@ export default function MarketplaceView() {
                   key={batch.id}
                   className="group"
                 >
-                  <SpotlightTiltCard tilt={false} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-caramel hover:shadow-md">
+                  <SpotlightTiltCard tilt={true} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-caramel hover:shadow-lg">
                   <div className="relative aspect-[16/10] overflow-hidden bg-roast">
                     <img
                       src={batch.imageUrl}
@@ -649,8 +777,8 @@ export default function MarketplaceView() {
 
       {/* Product Detail & Farmer Traceability Modal */}
       {detailBatch && state && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
+        <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+          <div className="animate-pop-in max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
             <div className="relative h-52 w-full bg-roast">
               <img src={detailBatch.imageUrl} alt={detailBatch.code} className="h-full w-full object-cover" />
               <button
@@ -748,8 +876,8 @@ export default function MarketplaceView() {
 
       {/* Slide-over Multi-Seller Wholesale Cart Drawer */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
+        <div className="animate-fade-in fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+          <div className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-ink">Keranjang Borongan Global</h2>
@@ -838,19 +966,30 @@ export default function MarketplaceView() {
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan (semua negara)</label>
-                      <input
-                        list="nusa-countries"
+                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan</label>
+                      <select
                         value={destination}
-                        onChange={(e) => setDestination(e.target.value)}
-                        placeholder="Germany / Japan / Indonesia..."
+                        onChange={(e) => {
+                          setDestination(e.target.value);
+                          setAddress((prev) => ({
+                            ...prev,
+                            province: '',
+                            provinceId: '',
+                            city: '',
+                            cityId: '',
+                            district: '',
+                          }));
+                          setQuote(null);
+                          setQuoteError(null);
+                        }}
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
-                      />
-                      <datalist id="nusa-countries">
-                        {WORLD_COUNTRIES.map((c) => (
-                          <option key={c} value={c} />
+                      >
+                        {countries.map((c) => (
+                          <option key={c.name} value={c.name}>
+                            {c.name}
+                          </option>
                         ))}
-                      </datalist>
+                      </select>
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] text-ink-secondary">Incoterms</label>
@@ -888,7 +1027,7 @@ export default function MarketplaceView() {
                     </div>
                   </div>
 
-                  {/* Full Shipping Address Form */}
+                  {/* Cascading Full Shipping Address Form (Country -> Province/State -> City -> District) */}
                   <div className="space-y-2 border-t border-border pt-3">
                     <p className="text-[11px] font-medium text-ink">Alamat Lengkap Pengiriman / Gudang Tujuan</p>
                     <div className="grid grid-cols-2 gap-2">
@@ -899,41 +1038,115 @@ export default function MarketplaceView() {
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       <input
-                        placeholder="No. telepon / WA (+62/+49)"
+                        placeholder="No. telepon / WA"
                         value={address.phone}
                         onChange={(e) => setAddress({ ...address, phone: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
+
+                      {states.length > 0 ? (
+                        <select
+                          aria-label="Provinsi atau Negara Bagian"
+                          value={address.province}
+                          onChange={(e) => {
+                            const found = states.find((s) => s.name === e.target.value);
+                            setAddress((prev) => ({
+                              ...prev,
+                              province: e.target.value,
+                              provinceId: found?.id || '',
+                              city: '',
+                              cityId: '',
+                              district: '',
+                            }));
+                          }}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        >
+                          <option value="">Pilih Provinsi / State</option>
+                          {states.map((s) => (
+                            <option key={s.id} value={s.name}>{s.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          placeholder="Provinsi / Negara bagian"
+                          value={address.province}
+                          onChange={(e) => setAddress({ ...address, province: e.target.value, provinceId: '' })}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        />
+                      )}
+
+                      {cities.length > 0 ? (
+                        <select
+                          aria-label="Kota atau Kabupaten"
+                          value={address.city}
+                          onChange={(e) => {
+                            const found = cities.find((c) => c.name === e.target.value);
+                            setAddress((prev) => ({
+                              ...prev,
+                              city: e.target.value,
+                              cityId: found?.id || '',
+                              district: '',
+                            }));
+                          }}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        >
+                          <option value="">Pilih Kota / Kabupaten</option>
+                          {cities.map((c) => (
+                            <option key={c.id} value={c.name}>{c.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          placeholder="Kota / Kabupaten"
+                          value={address.city}
+                          onChange={(e) => setAddress({ ...address, city: e.target.value, cityId: '' })}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        />
+                      )}
+
+                      {districts.length > 0 && destination.toLowerCase() === 'indonesia' ? (
+                        <select
+                          aria-label="Kecamatan"
+                          value={address.district}
+                          onChange={(e) => setAddress({ ...address, district: e.target.value })}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        >
+                          <option value="">Pilih Kecamatan</option>
+                          {districts.map((d) => (
+                            <option key={d.id} value={d.name}>{d.name}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <>
+                          <input
+                            list="nusa-districts"
+                            placeholder="Kecamatan / Distrik (opsional)"
+                            value={address.district}
+                            onChange={(e) => setAddress({ ...address, district: e.target.value })}
+                            className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                          />
+                          <datalist id="nusa-districts">
+                            {districts.map((d) => (
+                              <option key={d.id} value={d.name} />
+                            ))}
+                          </datalist>
+                        </>
+                      )}
+
+                      <input
+                        placeholder="Kode pos"
+                        value={address.postalCode}
+                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs focus:border-caramel focus:outline-none"
+                      />
+
                       <input
                         placeholder="Alamat jalan, gedung, atau gudang"
                         value={address.streetAddress}
                         onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
-                      <input
-                        placeholder="Kota"
-                        value={address.city}
-                        onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                      />
-                      <input
-                        placeholder="Kode pos"
-                        value={address.postalCode}
-                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono focus:border-caramel focus:outline-none"
-                      />
                     </div>
-                    <button
-                      type="button"
-                      disabled={quoteLoading || !destination.trim()}
-                      onClick={() => requestLiveQuote()}
-                      className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#6e4110] transition-colors hover:bg-[#efddc5] disabled:opacity-50"
-                    >
-                      <Globe className="h-3.5 w-3.5" />
-                      {quoteLoading
-                        ? 'Menghitung jarak & mencari tarif asli (Gemini)...'
-                        : 'Hitung Ongkir & Pajak Asli (AI + Koordinat)'}
-                    </button>
                     {quoteError && (
                       <p className="rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-2.5 py-1.5 text-[11px] text-[#8a2f22]">
                         {quoteError}
@@ -1107,21 +1320,44 @@ export default function MarketplaceView() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleCheckout}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
-                >
-                  <span>
-                    {busy
-                      ? 'Menjalankan Agen Kepatuhan...'
-                      : state?.currentUser
-                      ? 'Checkout & Jalankan Agen Ekspor'
-                      : 'Masuk untuk Checkout'}
-                  </span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                {quote && !quoteStale && (
+                  <div className="mt-3 flex items-center justify-between text-[11px] text-accent">
+                    <span>Tarif sudah siap. Pilih hub di atas jika ingin ganti.</span>
+                    <button
+                      type="button"
+                      onClick={() => requestLiveQuote()}
+                      className="font-medium underline hover:text-accent-hover"
+                    >
+                      Hitung ulang
+                    </button>
+                  </div>
+                )}
+
+                <MagneticWrap className="mt-2.5 w-full" strength={0.12}>
+                  <button
+                    type="button"
+                    disabled={busy || quoteLoading}
+                    onClick={handlePrimaryDrawerAction}
+                    className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-all disabled:opacity-50 ${
+                      !quote || quoteStale
+                        ? 'bg-caramel font-semibold text-roast hover:bg-crema hover:shadow-md'
+                        : 'bg-accent text-white hover:bg-accent-hover hover:shadow-md'
+                    }`}
+                  >
+                    <span>
+                      {quoteLoading
+                        ? 'Menghitung jarak & tarif nyata...'
+                        : busy
+                        ? 'Menjalankan Agen Kepatuhan...'
+                        : !quote || quoteStale
+                        ? 'Hitung Ongkir & Cek Tarif'
+                        : state?.currentUser
+                        ? 'Cocok, Checkout & Jalankan Agen'
+                        : 'Masuk untuk Checkout'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </MagneticWrap>
               </div>
             )}
           </div>

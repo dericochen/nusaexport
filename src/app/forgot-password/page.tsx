@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Coffee, Mail, Send } from 'lucide-react';
+import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -53,8 +54,9 @@ export default function ForgotPasswordPage() {
         </div>
       </header>
 
-      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12">
-        <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+      <div className="mx-auto my-auto w-full max-w-[440px] px-6 py-12 animate-fade-rise">
+        <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm hover:border-caramel/60">
+        <div className="p-7">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Mail className="h-5 w-5" />
           </div>
@@ -89,14 +91,16 @@ export default function ForgotPasswordPage() {
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-              <span>{busy ? 'Mengirim konfirmasi...' : 'Kirim Konfirmasi ke Email'}</span>
-            </button>
+            <MagneticWrap className="w-full" strength={0.14}>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-accent-hover hover:shadow-md disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                <span>{busy ? 'Mengirim konfirmasi...' : 'Kirim Konfirmasi ke Email'}</span>
+              </button>
+            </MagneticWrap>
           </form>
 
           <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
@@ -106,6 +110,7 @@ export default function ForgotPasswordPage() {
             </Link>
           </p>
         </div>
+        </SpotlightTiltCard>
       </div>
     </div>
   );

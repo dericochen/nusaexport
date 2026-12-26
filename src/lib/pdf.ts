@@ -69,7 +69,11 @@ export function buildExportPackPdfBase64(
     doc.setFont('helvetica', 'normal');
     doc.text(`${a.recipientName} (${a.phone})`, 52, y);
     y += 13;
-    doc.text(`${a.streetAddress}, ${a.city} ${a.postalCode} — ${rule.countryName}`, 52, y);
+    doc.text(
+      `${a.streetAddress}${a.district ? `, ${a.district}` : ''}, ${a.city}${a.province ? `, ${a.province}` : ''} ${a.postalCode} — ${rule.countryName}`,
+      52,
+      y
+    );
     y += 14;
   }
 

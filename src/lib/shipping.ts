@@ -163,18 +163,156 @@ export function getCandidateHubs(
 const geoCache = new Map<string, { value: GeoCoords | null; ts: number }>();
 const GEO_TTL_MS = 1000 * 60 * 60 * 6;
 
+export const COUNTRY_CODE_BY_NAME: Record<string, string> = {
+  indonesia: 'id',
+  germany: 'de',
+  jerman: 'de',
+  japan: 'jp',
+  jepang: 'jp',
+  'united states': 'us',
+  usa: 'us',
+  'amerika serikat': 'us',
+  singapore: 'sg',
+  singapura: 'sg',
+  australia: 'au',
+  'united arab emirates': 'ae',
+  uae: 'ae',
+  netherlands: 'nl',
+  belanda: 'nl',
+  'united kingdom': 'gb',
+  uk: 'gb',
+  inggris: 'gb',
+  france: 'fr',
+  prancis: 'fr',
+  italy: 'it',
+  italia: 'it',
+  'south korea': 'kr',
+  korea: 'kr',
+  malaysia: 'my',
+  canada: 'ca',
+  'saudi arabia': 'sa',
+  switzerland: 'ch',
+  norway: 'no',
+  sweden: 'se',
+  spain: 'es',
+  taiwan: 'tw',
+  thailand: 'th',
+  'new zealand': 'nz',
+};
+
+export function resolveCountryIso2(country: string): string | null {
+  const lower = country.trim().toLowerCase();
+  if (/^[a-z]{2}$/.test(lower)) return lower;
+  return COUNTRY_CODE_BY_NAME[lower] || null;
+}
+
+/**
+ * Cross-checks the entered city against the selected country using OpenStreetMap Nominatim.
+ * Catches real mistakes like "City: Medan, Country: Germany".
+ */
+export async function validateAddressMatchesCountry(
+  country: string,
+  addr?: Partial<ShippingAddress>
+): Promise<{ valid: boolean; error?: string; matchedDisplayName?: string }> {
+  const cityRaw = (addr?.city || '').trim();
+  // Strip Indonesian prefixes like "KOTA MEDAN" / "KABUPATEN BANDUNG" for cleaner lookup
+  const city = cityRaw.replace(/^(kota|kabupaten|kab\.?)\s+/i, '').trim();
+  if (!city || city.length < 2) return { valid: true };
+
+  const expectedIso = resolveCountryIso2(country);
+  const countryLabel = resolveCountryName(country);
+  const province = (addr?.province || '').trim();
+
+  try {
+    // 1. Check if the city exists inside the selected country
+    const withinQuery = [city, province, countryLabel].filter(Boolean).join(', ');
+    const withinRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=3&q=${encodeURIComponent(withinQuery)}`,
+      {
+        signal: AbortSignal.timeout(3500),
+        headers: {
+          'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+          'Accept-Language': 'id,en',
+        },
+      }
+    );
+    if (withinRes.ok) {
+      const withinRows = (await withinRes.json()) as Array<{
+        type?: string;
+        class?: string;
+        display_name?: string;
+        address?: { country_code?: string; country?: string; city?: string; town?: string; county?: string; state?: string };
+      }>;
+      const validInCountry = withinRows.find((r) => {
+        const cc = r.address?.country_code?.toLowerCase();
+        const matchesCountry = !expectedIso || cc === expectedIso;
+        const placeName = (
+          r.address?.city ||
+          r.address?.town ||
+          r.address?.county ||
+          r.address?.state ||
+          ''
+        ).toLowerCase();
+        const isActualPlace =
+          r.class === 'boundary' ||
+          r.class === 'place' ||
+          placeName.includes(city.toLowerCase());
+        return matchesCountry && isActualPlace;
+      });
+      if (validInCountry) {
+        return { valid: true, matchedDisplayName: validInCountry.display_name };
+      }
+    }
+
+    // 2. If not clearly a real city inside the selected country, check where the city actually lives
+    const globalRes = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=2&q=${encodeURIComponent(city)}`,
+      {
+        signal: AbortSignal.timeout(3500),
+        headers: {
+          'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+          'Accept-Language': 'id,en',
+        },
+      }
+    );
+    if (globalRes.ok) {
+      const rows = (await globalRes.json()) as Array<{
+        class?: string;
+        display_name?: string;
+        address?: { country_code?: string; country?: string };
+      }>;
+      const top = rows.find((r) => r.class === 'boundary' || r.class === 'place') || rows[0];
+      const foundCc = top?.address?.country_code?.toLowerCase();
+      if (foundCc && expectedIso && foundCc !== expectedIso) {
+        const actualCountry = top?.address?.country || foundCc.toUpperCase();
+        return {
+          valid: false,
+          error: `Alamat tidak cocok: kota "${cityRaw}" berada di ${actualCountry}, bukan di ${countryLabel}. Mohon sesuaikan negara atau pilih kota yang benar.`,
+        };
+      }
+    }
+  } catch {
+    // Do not block checkout if external geocoder times out
+  }
+  return { valid: true };
+}
+
 export async function geocodeAddress(
   country: string,
   addr?: Partial<ShippingAddress>
 ): Promise<GeoCoords | null> {
   const countryName = resolveCountryName(country);
-  const city = (addr?.city || '').trim();
+  const city = (addr?.city || '').replace(/^(kota|kabupaten|kab\.?)\s+/i, '').trim();
+  const province = (addr?.province || '').trim();
+  const district = (addr?.district || '').trim();
   const street = (addr?.streetAddress || '').trim();
   const postal = (addr?.postalCode || '').trim();
 
   const attempts = [
-    [street, city, postal, countryName].filter(Boolean).join(', '),
-    [city, postal, countryName].filter(Boolean).join(', '),
+    [street, district, city, province, postal, countryName].filter(Boolean).join(', '),
+    [district, city, province, postal, countryName].filter(Boolean).join(', '),
+    [city, province, postal, countryName].filter(Boolean).join(', '),
+    [city, province, countryName].filter(Boolean).join(', '),
     [city, countryName].filter(Boolean).join(', '),
     countryName,
   ].filter((q, idx, arr) => q.length >= 2 && arr.indexOf(q) === idx);

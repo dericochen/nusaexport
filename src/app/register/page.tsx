@@ -4,6 +4,7 @@ import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
+import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 import type { Role } from '@/lib/types';
 
 type RegisterRole = Exclude<Role, 'admin'>;
@@ -113,7 +114,8 @@ function RegisterFormInner() {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-7 shadow-sm">
+    <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm hover:border-caramel/60">
+    <div className="p-7">
       <p className="font-mono text-xs text-caramel">Pendaftaran akun baru</p>
       <h1 className="mt-1 text-xl font-semibold text-ink">Daftar ke NusaExport</h1>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{meta.subtitle}</p>
@@ -224,14 +226,16 @@ function RegisterFormInner() {
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-        >
-          <span>{busy ? 'Mendaftarkan...' : 'Buat akun'}</span>
-          <ArrowRight className="h-4 w-4" />
-        </button>
+        <MagneticWrap className="w-full" strength={0.14}>
+          <button
+            type="submit"
+            disabled={busy}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-accent-hover hover:shadow-md disabled:opacity-50"
+          >
+            <span>{busy ? 'Mendaftarkan...' : 'Buat akun'}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </MagneticWrap>
       </form>
 
       <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
@@ -241,6 +245,7 @@ function RegisterFormInner() {
         </Link>
       </p>
     </div>
+    </SpotlightTiltCard>
   );
 }
 
@@ -266,7 +271,7 @@ export default function RegisterPage() {
         </div>
       </header>
 
-      <div className="mx-auto my-auto w-full max-w-[540px] px-6 py-10">
+      <div className="mx-auto my-auto w-full max-w-[540px] px-6 py-10 animate-fade-rise">
         <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat formulir...</div>}>
           <RegisterFormInner />
         </Suspense>

@@ -14,6 +14,7 @@ import {
   isDomesticIndonesia,
   pickOriginPort,
   resolveCountryName,
+  validateAddressMatchesCountry,
 } from '@/lib/shipping';
 import { getDatabase, saveDatabase } from '@/lib/store';
 import type {
@@ -62,7 +63,9 @@ export async function POST(req: Request) {
     recipientName: String(rawAddr.recipientName || '').trim(),
     phone: String(rawAddr.phone || '').trim(),
     streetAddress: String(rawAddr.streetAddress || '').trim(),
+    district: String(rawAddr.district || '').trim() || undefined,
     city: String(rawAddr.city || '').trim(),
+    province: String(rawAddr.province || '').trim() || undefined,
     postalCode: String(rawAddr.postalCode || '').trim(),
     country: resolveCountryName(destinationCountry),
   };
@@ -87,6 +90,11 @@ export async function POST(req: Request) {
   }
 
   try {
+    const check = await validateAddressMatchesCountry(destinationCountry, shippingAddress);
+    if (!check.valid) {
+      return NextResponse.json({ error: check.error }, { status: 400 });
+    }
+
     const validBatches = items.map((item) => {
       const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
       if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);

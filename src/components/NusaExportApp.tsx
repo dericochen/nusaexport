@@ -23,6 +23,7 @@ import AdminWorkspace from './AdminWorkspace';
 import BuyerWorkspace from './BuyerWorkspace';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
+import { BackToTopButton, HeaderDropdown } from './MotionPrimitives';
 import ProfileSettingsPanel from './ProfileSettingsPanel';
 import SupplierWorkspace from './SupplierWorkspace';
 import { AppState, StatusBadge, roleLabel } from './ui';
@@ -159,9 +160,19 @@ export default function NusaExportApp() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <div className="hidden md:block">
+              <HeaderDropdown
+                label="Navigasi"
+                items={[
+                  { href: '/', title: 'Beranda', desc: 'Kembali ke halaman utama NusaExport' },
+                  { href: '/marketplace', title: 'Katalog Kopi', desc: 'Jelajahi kopi & cek ongkir global' },
+                ]}
+              />
+            </div>
+
             <Link
               href="/marketplace"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4a3526] bg-[#261810] px-3 py-1.5 text-xs font-medium text-crema hover:border-caramel"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#4a3526] bg-[#261810] px-3 py-1.5 text-xs font-medium text-crema transition-colors hover:border-caramel"
             >
               <Store className="h-3.5 w-3.5 text-caramel" />
               Katalog Marketplace
@@ -249,14 +260,16 @@ export default function NusaExportApp() {
           )}
 
           {tab === 'profile' ? (
+            <div key="profile" className="animate-fade-rise">
             <ProfileSettingsPanel
               user={user}
               busy={busy}
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
+            </div>
           ) : (
-            <>
+            <div key={tab} className="animate-fade-rise">
               {user.role === 'admin' && (
                 <AdminWorkspace
                   state={state}
@@ -308,10 +321,11 @@ export default function NusaExportApp() {
                   onFeedback={(type, text) => setFeedback({ type, text })}
                 />
               )}
-            </>
+            </div>
           )}
         </main>
       </div>
+      <BackToTopButton />
     </div>
   );
 }
