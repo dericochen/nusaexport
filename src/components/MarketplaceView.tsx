@@ -209,6 +209,9 @@ export default function MarketplaceView() {
         );
       })
       .sort((a, b) => {
+        if (aiSearchResult) {
+          return aiSearchResult.exactMatchIds.indexOf(a.id) - aiSearchResult.exactMatchIds.indexOf(b.id);
+        }
         if (sortBy === 'price') return a.unitPriceUsd - b.unitPriceUsd;
         if (sortBy === 'stock') return b.availableKg - a.availableKg;
         return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;

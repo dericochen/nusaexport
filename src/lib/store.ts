@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 const DB_DIR = path.join(process.cwd(), '.data');
-const DB_FILE = path.join(DB_DIR, 'nusaexport-v4-db.json');
+const DB_FILE = path.join(DB_DIR, 'nusaexport-v5-db.json');
 
 const globalForDb = globalThis as unknown as {
   __nusaMemoryDb?: NusaDatabase | null;

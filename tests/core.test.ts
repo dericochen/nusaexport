@@ -255,4 +255,14 @@ const lockedCtr = findActiveContract(db.contracts, 'usr-buy-1', 'pb-01');
 assert.equal(lockedCtr?.fixedUnitPriceUsd, 7.5);
 assert.equal(findActiveContract(db.contracts, 'usr-buy-2', 'pb-01'), undefined);
 
-console.log('PASS: 50-province catalog (38/38), voucher race-condition lock, annual contract lock, auth, multi-port hubs, domestic couriers, and guardrail checks passed.');
+// 14. Easy test accounts (adminkopi, buyer123, seller123 with real products)
+const easyAdmin = db.users.find((u) => u.username === 'adminkopi');
+const easyBuyer = db.users.find((u) => u.username === 'buyer123');
+const easySeller = db.users.find((u) => u.username === 'seller123');
+assert.ok(easyAdmin && verifyPassword('Admin123!', easyAdmin.passwordHash));
+assert.ok(easyBuyer && verifyPassword('Buyer123!', easyBuyer.passwordHash));
+assert.ok(easySeller && verifyPassword('Seller123!', easySeller.passwordHash));
+const sellerProducts = db.processedBatches.filter((b) => b.supplierId === easySeller.id);
+assert.ok(sellerProducts.length >= 10, `Expected seller123 to own >=10 products, got ${sellerProducts.length}`);
+
+console.log('PASS: 50-province catalog (38/38), voucher race-condition lock, annual contract lock, easy accounts, auth, multi-port hubs, domestic couriers, and guardrail checks passed.');
