@@ -109,7 +109,6 @@ export default function NusaExportApp() {
           },
           { id: 'listings', label: 'Kurasi Katalog', icon: Store },
           { id: 'orders', label: 'Monitoring & Sengketa', icon: ClipboardList },
-          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
       : user.role === 'exporter'
       ? [
@@ -282,7 +281,7 @@ export default function NusaExportApp() {
             </div>
           )}
 
-          {tab === 'profile' ? (
+          {tab === 'profile' && user.role !== 'admin' ? (
             <div key="profile" className="animate-fade-rise">
             <ProfileSettingsPanel
               user={user}
