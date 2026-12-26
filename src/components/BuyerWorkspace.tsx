@@ -19,9 +19,14 @@ interface Props {
 
 export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
   const { t } = useLang();
-  const [agentGoal, setAgentGoal] = React.useState('Siapkan 100 kg Arabika cupping >= 85 CIF Jerman');
+  const [agentGoal, setAgentGoal] = React.useState('Carikan 100 kg Arabika ke Jerman');
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
+  const quickExamples = [
+    t('Carikan 100 kg Arabika ke Jerman', 'Find 100 kg Arabica to Germany'),
+    t('Kopi paling murah 50 kg ke Singapura', 'Cheapest 50 kg coffee to Singapore'),
+    t('25 kg Robusta ke Jepang', '25 kg Robusta to Japan'),
+  ];
 
   async function handleRunAgent(e: React.FormEvent) {
     e.preventDefault();
@@ -67,12 +72,15 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
     <div className="space-y-6">
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-roast p-6 text-[#ffffff]">
         <div>
-          <p className="font-mono text-xs text-caramel">Target Utama · Roastery & Importir Kopi Global</p>
+          <p className="font-mono text-xs text-caramel">{t('Akun Pembeli', 'Buyer Account')}</p>
           <h1 className="mt-1 text-xl font-semibold text-[#ffffff]">
-            Belanja kopi langsung & borongan dengan pengiriman diatur Agen AI
+            {t('Halo, siap belanja kopi langsung dari petani?', 'Ready to buy coffee straight from farmers?')}
           </h1>
           <p className="mt-1 text-xs text-[#f0c674]">
-            Gabungkan beberapa mill dalam satu keranjang, verifikasi GPS/EUDR kebun petani, dan pantau status escrow hingga kargo tiba.
+            {t(
+              'Pilih kopi di katalog, isi alamat tujuan, lihat total ongkir & pajak dulu, baru bayar.',
+              'Pick coffee from the catalog, add your address, check shipping & tax first, then pay.'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -82,7 +90,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
             className="inline-flex items-center gap-2 rounded-lg bg-caramel px-4 py-2.5 text-sm font-semibold text-roast hover:bg-crema"
           >
             <ShoppingBag className="h-4 w-4" />
-            Buka Katalog Marketplace
+            {t('Belanja Kopi', 'Browse Coffee')}
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -91,18 +99,18 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-7">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">Pesanan Borongan & Status Pengiriman</h2>
-            <span className="font-mono text-xs text-ink-muted">{myOrders.length} pesanan</span>
+            <h2 className="text-base font-semibold text-ink">{t('Pesanan Saya', 'My Orders')}</h2>
+            <span className="font-mono text-xs text-ink-muted">{t(`${myOrders.length} pesanan`, `${myOrders.length} orders`)}</span>
           </div>
 
           {myOrders.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-8 text-center">
-              <p className="text-sm text-ink-secondary">Belum ada pesanan borongan.</p>
+              <p className="text-sm text-ink-secondary">{t('Belum ada pesanan.', 'No orders yet.')}</p>
               <Link
                 href="/marketplace"
                 className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
               >
-                Jelajahi Katalog Kopi Nusantara <ArrowRight className="h-3.5 w-3.5" />
+                {t('Pilih kopi pertama Anda', 'Pick your first coffee')} <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           ) : (
@@ -140,11 +148,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <p className="mt-1 text-xs text-ink-muted">{po.note}</p>
 
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
-                    <p className="text-[11px] font-medium text-ink-muted">Konfirmasi stok per Petani / Koperasi (Gate 2):</p>
+                    <p className="text-[11px] font-medium text-ink-muted">{t('Konfirmasi stok penjual:', 'Seller stock confirmation:')}</p>
                     {po.allocations.map((alloc) => (
                       <div key={alloc.batchId} className="flex items-center justify-between text-xs">
                         <span className="text-ink">
-                          {alloc.supplierName} ({alloc.batchCode} · {formatKg(alloc.allocatedKg)})
+                          {alloc.supplierName} · {formatKg(alloc.allocatedKg)}
                         </span>
                         <StatusBadge
                           status={alloc.approvedAt ? 'APPROVED' : alloc.rejectedAt ? 'REJECTED' : 'PENDING'}
@@ -176,7 +184,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             onClick={() => handleGate1(po.id, 'reject')}
                             className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
                           >
-                            {t('Tolak', 'Reject')}
+                            {t('Batalkan', 'Cancel')}
                           </button>
                           <button
                             type="button"
@@ -184,7 +192,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             onClick={() => handleGate1(po.id, 'approve')}
                             className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                           >
-                            {t('Setujui Gate 1', 'Approve Gate 1')}
+                            {t('Lanjut Pesan (Gate 1)', 'Confirm Order (Gate 1)')}
                           </button>
                         </>
                       )}
@@ -196,7 +204,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             onClick={() => handleFundEscrow(po.id)}
                             className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                           >
-                            <CreditCard className="h-3.5 w-3.5" /> Danai Escrow (L/C / DP)
+                            <CreditCard className="h-3.5 w-3.5" /> {t('Konfirmasi Dana Siap', 'Confirm Payment Ready')}
                           </button>
                         )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
@@ -204,7 +212,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                           href={`/api/orders/${po.id}/export`}
                           className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                         >
-                          <Download className="h-3.5 w-3.5" /> Unduh Export Pack PDF
+                          <Download className="h-3.5 w-3.5" /> {t('Unduh Dokumen PDF', 'Download PDF Pack')}
                         </a>
                       )}
                     </div>
@@ -216,49 +224,72 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         </section>
 
         <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-5">
-          <h2 className="text-base font-semibold text-ink">{t('Agen Pengadaan AI (Multi-Turn Tool Calling)', 'AI Procurement Agent (Multi-Turn Tools)')}</h2>
+          <h2 className="text-base font-semibold text-ink">{t('Asisten Carikan Kopi (AI)', 'AI Coffee Finder')}</h2>
+          <p className="mt-1 text-xs text-ink-secondary">
+            {t(
+              'Ketik kebutuhan Anda pakai bahasa biasa — AI akan cari stok, hitung ongkir, lalu tunggu persetujuan Anda.',
+              'Write what you need in plain words — AI finds stock, estimates shipping, and waits for your approval.'
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {quickExamples.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => setAgentGoal(ex)}
+                className="rounded-full border border-border bg-canvas px-2.5 py-1 text-[11px] text-ink-secondary hover:border-caramel hover:text-ink"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
           <form onSubmit={handleRunAgent} className="mt-3 space-y-2.5">
             <textarea
               rows={2}
               value={agentGoal}
               onChange={(e) => setAgentGoal(e.target.value)}
-              placeholder={t('Contoh: Siapkan 100 kg Arabika cupping >= 85 CIF Jerman', 'Example: Source 100 kg Arabica cupping >= 85 CIF Germany')}
+              placeholder={t('Contoh: Carikan 100 kg Arabika ke Jerman', 'Example: Find 100 kg Arabica to Germany')}
               className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
             />
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-lg bg-accent py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+              className="w-full rounded-lg bg-accent py-2.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
             >
-              {busy ? t('Agen sedang memanggil tools...', 'Agent calling tools...') : t('Jalankan Agen AI (Stop di Gate 1)', 'Run AI Agent (Pause at Gate 1)')}
+              {busy ? t('Sedang mencari & menghitung...', 'Searching & calculating...') : t('Carikan & Hitung Ongkir', 'Find & Estimate Shipping')}
             </button>
           </form>
 
-          <h3 className="mt-5 border-t border-border pt-4 text-sm font-semibold text-ink">
-            {t('Jejak Agen Logistik & Kepatuhan', 'Agent Tool-Call Trace')}
-          </h3>
           {myRuns.length === 0 ? (
-            <p className="mt-4 text-xs text-ink-secondary">
-              Saat Anda checkout borongan di Marketplace, agen otomatis menghitung rute, tarif, EUDR, dan dokumen ekspor di sini.
+            <p className="mt-4 border-t border-border pt-4 text-xs text-ink-muted">
+              {t(
+                'Setelah Anda menekan tombol di atas atau checkout di katalog, ringkasan proses AI akan tampil di sini.',
+                'Once you run the assistant above or check out from the catalog, the step-by-step AI summary appears here.'
+              )}
             </p>
           ) : (
-            <div className="mt-4 space-y-3">
-              <span className="inline-block rounded bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-                Engine: {myRuns[0].aiEngine || 'deterministic-fallback'}
-              </span>
-              <ol className="relative space-y-3 border-l border-border pl-4">
-                {myRuns[0].steps.map((s) => (
-                  <li key={s.step} className="relative">
-                    <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-surface" />
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
-                      <span className="font-mono text-[10px] text-ink-muted tabular-nums">{s.durationMs} ms</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-ink-secondary">{s.summary}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <details className="mt-5 border-t border-border pt-4">
+              <summary className="cursor-pointer text-xs font-semibold text-accent hover:underline">
+                {t(`Lihat rincian proses AI (${myRuns[0].steps.length} langkah)`, `View AI technical trace (${myRuns[0].steps.length} steps)`)}
+              </summary>
+              <div className="mt-3 space-y-3">
+                <span className="inline-block rounded bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
+                  Engine: {myRuns[0].aiEngine || 'deterministic-fallback'}
+                </span>
+                <ol className="relative space-y-3 border-l border-border pl-4">
+                  {myRuns[0].steps.map((s) => (
+                    <li key={s.step} className="relative">
+                      <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-surface" />
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
+                        <span className="font-mono text-[10px] text-ink-muted tabular-nums">{s.durationMs} ms</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-ink-secondary">{s.summary}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </details>
           )}
         </section>
       </div>

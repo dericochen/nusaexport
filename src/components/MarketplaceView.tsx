@@ -879,11 +879,27 @@ export default function MarketplaceView() {
           </div>
         )}
 
-        {/* Search & Filter Bar */}
-        <section className="rounded-2xl border border-border bg-surface p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[220px]">
+        {/* Simple 3-step guide for first-time buyers */}
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+          <span className="font-bold text-ink">{t('Cara pesan:', 'How to order:')}</span>
+          <span className="rounded-full border border-border bg-surface px-3 py-1">
+            <b className="text-accent">1.</b> {t('Pilih kopi', 'Pick coffee')}
+          </span>
+          <span aria-hidden="true" className="text-ink-muted">→</span>
+          <span className="rounded-full border border-border bg-surface px-3 py-1">
+            <b className="text-accent">2.</b> {t('Isi alamat', 'Add address')}
+          </span>
+          <span aria-hidden="true" className="text-ink-muted">→</span>
+          <span className="rounded-full border border-border bg-surface px-3 py-1">
+            <b className="text-accent">3.</b> {t('Cek ongkir & bayar', 'Check shipping & pay')}
+          </span>
+        </div>
+
+        {/* Clean 2-row Search & Filter Bar */}
+        <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
                   value={search}
@@ -894,83 +910,89 @@ export default function MarketplaceView() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleAiSearch();
                   }}
-                  placeholder={t('Coba ketik: "kopi termurah di sumatera utara" atau nama daerah...', 'Try: "cheapest coffee in north sumatra" or origin...')}
+                  placeholder={t('Cari kopi: misal "kopi termurah di sumatera utara" atau nama daerah...', 'Search coffee: e.g. "cheapest coffee in north sumatra" or region...')}
                   className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
               </div>
-              <button
-                type="button"
-                disabled={aiSearchLoading}
-                onClick={handleAiSearch}
-                className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-[#fffdf8] transition-colors hover:bg-accent-hover disabled:opacity-50"
-              >
-                {aiSearchLoading ? t('Mencari AI...', 'Searching...') : t('Cari dengan AI', 'AI Search')}
-              </button>
-              {aiSearchResult && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setAiSearchResult(null);
-                    setAiSearchError(null);
-                    setSearch('');
-                  }}
-                  className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                  disabled={aiSearchLoading}
+                  onClick={handleAiSearch}
+                  className="flex-1 shrink-0 rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-[#fffdf8] transition-colors hover:bg-accent-hover disabled:opacity-50 sm:flex-none"
                 >
-                  Reset
+                  {aiSearchLoading ? t('Mencari...', 'Searching...') : t('Cari Kopi', 'Find Coffee')}
                 </button>
-              )}
+                {aiSearchResult && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiSearchResult(null);
+                      setAiSearchError(null);
+                      setSearch('');
+                    }}
+                    className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(['ALL', 'Arabika', 'Robusta', 'Liberika'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setVariety(v)}
-                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
-                    variety === v
-                      ? 'border-accent bg-accent text-white'
-                      : 'border-border bg-canvas text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  {v === 'ALL' ? t('Semua varietas', 'All varieties') : v}
-                </button>
-              ))}
-
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary">
-                <input
-                  type="checkbox"
-                  checked={verifiedOnly}
-                  onChange={(e) => setVerifiedOnly(e.target.checked)}
-                  className="accent-accent"
-                />
-                <span>{t('Terverifikasi Admin saja', 'Verified only')}</span>
-              </label>
-
-              <select
-                aria-label={t('Filter provinsi', 'Filter province')}
-                value={provinceFilter}
-                onChange={(e) => setProvinceFilter(e.target.value)}
-                className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-              >
-                <option value="ALL">{t(`Semua provinsi (${provinceOptions.length})`, `All provinces (${provinceOptions.length})`)}</option>
-                {provinceOptions.map((prov) => (
-                  <option key={prov} value={prov}>
-                    {prov}
-                  </option>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['ALL', 'Arabika', 'Robusta', 'Liberika'] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setVariety(v)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      variety === v
+                        ? 'border-accent bg-accent text-white'
+                        : 'border-border bg-canvas text-ink-secondary hover:text-ink'
+                    }`}
+                  >
+                    {v === 'ALL' ? t('Semua', 'All') : v}
+                  </button>
                 ))}
-              </select>
+              </div>
 
-              <select
-                aria-label={t('Urutkan katalog', 'Sort catalog')}
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
-                className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-              >
-                <option value="cupping">{t('Urutkan: Cupping tertinggi', 'Sort: Highest cupping')}</option>
-                <option value="price">{t('Urutkan: Harga termurah', 'Sort: Lowest price')}</option>
-                <option value="stock">{t('Urutkan: Stok terbanyak', 'Sort: Highest stock')}</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink-secondary">
+                  <input
+                    type="checkbox"
+                    checked={verifiedOnly}
+                    onChange={(e) => setVerifiedOnly(e.target.checked)}
+                    className="accent-accent"
+                  />
+                  <span>{t('Terverifikasi', 'Verified')}</span>
+                </label>
+
+                <select
+                  aria-label={t('Filter provinsi', 'Filter province')}
+                  value={provinceFilter}
+                  onChange={(e) => setProvinceFilter(e.target.value)}
+                  className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="ALL">{t(`Semua provinsi (${provinceOptions.length})`, `All provinces (${provinceOptions.length})`)}</option>
+                  {provinceOptions.map((prov) => (
+                    <option key={prov} value={prov}>
+                      {prov}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label={t('Urutkan katalog', 'Sort catalog')}
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
+                  className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="cupping">{t('Urutkan: Rekomendasi terbaik', 'Sort: Top recommended')}</option>
+                  <option value="price">{t('Urutkan: Harga termurah', 'Sort: Lowest price')}</option>
+                  <option value="stock">{t('Urutkan: Stok terbanyak', 'Sort: Most in stock')}</option>
+                </select>
+              </div>
             </div>
           </div>
           {aiSearchError && (
@@ -1003,12 +1025,12 @@ export default function MarketplaceView() {
           )}
         </section>
 
-        <div className="mt-4 rounded-xl border border-caramel/40 bg-[#fdf6e7] px-4 py-2 text-[11px] text-[#5c3318]">
+        <p className="mt-3 text-[11px] text-ink-muted">
           {t(
-            'Data Katalog Evaluasi: 50 asal kopi dari 38 provinsi ditampilkan sebagai data sintetis demo (dikelola akun Seller demonstrasi untuk keperluan evaluasi Tech League 2026).',
-            'Demo Catalog Notice: 50 coffee origins across 38 provinces are synthetic evaluation listings managed by demo Seller accounts for Tech League 2026.'
+            'Catatan: 50 katalog dari 38 provinsi adalah data contoh (demo evaluasi Tech League 2026).',
+            'Note: 50 listings across 38 provinces are demo catalog data for Tech League 2026 evaluation.'
           )}
-        </div>
+        </p>
         {/* Product Grid */}
         {loading ? (
           <div className="mt-8 rounded-2xl border border-border bg-surface p-12 text-center text-sm text-ink-secondary">
@@ -1057,30 +1079,27 @@ export default function MarketplaceView() {
                         </span>
                       )}
                     </div>
-                    <span className="absolute bottom-3 right-3 rounded-md bg-roast/85 px-2 py-0.5 font-mono text-[11px] text-crema">
-                      SCA {batch.cuppingScore}
+                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-roast/85 px-2 py-0.5 font-mono text-[11px] text-crema">
+                      <Star className="h-3 w-3 fill-crema text-crema" />
+                      {batch.cuppingScore}
                     </span>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-5">
                     <div>
-                      <div className="flex items-center justify-between text-xs text-ink-muted">
-                        <span className="font-mono">{batch.code}</span>
-                        <span>{batch.processMethod}</span>
-                      </div>
-                      <h2 className="mt-1.5 text-base font-semibold text-ink">
+                      <h2 className="text-base font-semibold leading-snug text-ink">
                         {batch.variety} {batch.region}
                       </h2>
                       <Link
                         href={`/seller/${batch.supplierId}`}
-                        className="mt-0.5 flex items-center gap-1 text-xs text-ink-secondary hover:text-accent hover:underline"
+                        className="mt-1 flex items-center gap-1 text-xs text-ink-secondary hover:text-accent hover:underline"
                       >
-                        <MapPin className="h-3.5 w-3.5 text-caramel" />
-                        {batch.processorName}
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-caramel" />
+                        <span className="truncate">{batch.processorName}</span>
                       </Link>
 
                       {/* Price */}
-                      <div className="mt-3 flex items-baseline justify-between">
+                      <div className="mt-3 flex items-baseline justify-between gap-2">
                         <div>
                           <p className="font-mono text-xl font-semibold text-ink tabular-nums">
                             {formatUsd(batch.unitPriceUsd)}
@@ -1096,57 +1115,41 @@ export default function MarketplaceView() {
                         </div>
                       </div>
 
-                      {/* Wholesale Tiers */}
+                      {/* Quiet single-line wholesale discount hint */}
                       {batch.wholesaleTiers.length > 0 && (
-                        <div className="mt-3 rounded-lg border border-border bg-canvas p-2.5">
-                          <p className="text-[11px] font-medium text-ink-secondary">{t('Harga Borongan (Grosir):', 'Wholesale Tiers:')}</p>
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            {batch.wholesaleTiers.map((t) => (
-                              <span
-                                key={t.minKg}
-                                className="rounded border border-caramel/35 bg-[#f2e4d0] px-2 py-0.5 font-mono text-[11px] text-[#5c3318]"
-                              >
-                                ≥{t.minKg} kg (-{t.discountPct}%)
-                              </span>
-                            ))}
-                          </div>
-                        </div>
+                        <p className="mt-2.5 text-[11px] text-[#5c3318]">
+                          {t('Grosir:', 'Bulk discount:')}{' '}
+                          {batch.wholesaleTiers.map((tier) => `≥${tier.minKg} kg (-${tier.discountPct}%)`).join(' · ')}
+                        </p>
                       )}
                     </div>
 
                     <div className="mt-4 space-y-2 pt-2">
-                      <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => addToCart(batch, batch.minOrderKg)}
+                        className="w-full rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+                      >
+                        {inCartQty > 0
+                          ? `+ ${t('Tambah ke Keranjang', 'Add to Cart')} (${inCartQty} kg)`
+                          : `+ ${t('Beli', 'Buy')} (${batch.minOrderKg} kg)`}
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => addToCart(batch, batch.minOrderKg)}
-                          className="flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
+                          onClick={() => addToCart(batch, 1, true)}
+                          className="rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
                         >
-                          {inCartQty > 0
-                            ? `+ ${t('Tambah', 'Add')} (${inCartQty} kg)`
-                            : `+ ${t('Beli', 'Buy')} (${batch.minOrderKg} kg)`}
+                          {t('Coba 1 kg', 'Sample 1 kg')} (${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                         </button>
                         <button
                           type="button"
-                          onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
-                          className="rounded-lg border border-caramel bg-[#f2e4d0] px-3 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
+                          onClick={() => setDetailBatch(batch)}
+                          className="rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                         >
-                          {t('Borong 500 kg', 'Bulk 500 kg')}
+                          {t('Detail & Asal', 'Details & Origin')}
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(batch, 1, true)}
-                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
-                      >
-                        {t('Pesan Sampel Uji Sangrai', 'Order Roast Sample')} (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDetailBatch(batch)}
-                        className="w-full rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
-                      >
-                        {t('Lihat detail & jejak kebun petani (EUDR)', 'View details, reviews & farm origin')}
-                      </button>
                     </div>
                   </div>
                   </SpotlightTiltCard>
@@ -1274,13 +1277,23 @@ export default function MarketplaceView() {
                 </div>
               </div>
 
-              <div className="mt-5 flex items-center justify-end gap-2">
+              <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setDetailBatch(null)}
                   className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
                 >
-                  Tutup
+                  {t('Tutup', 'Close')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addToCart(detailBatch, Math.min(detailBatch.availableKg, 500));
+                    setDetailBatch(null);
+                  }}
+                  className="rounded-lg border border-caramel bg-[#f2e4d0] px-4 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
+                >
+                  {t('Borong 500 kg', 'Bulk 500 kg')}
                 </button>
                 <button
                   type="button"
@@ -1290,7 +1303,7 @@ export default function MarketplaceView() {
                   }}
                   className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
                 >
-                  Tambah ke Keranjang Borongan
+                  {t(`+ Beli (${detailBatch.minOrderKg} kg)`, `+ Buy (${detailBatch.minOrderKg} kg)`)}
                 </button>
               </div>
             </div>
