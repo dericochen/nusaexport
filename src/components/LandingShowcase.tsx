@@ -13,6 +13,7 @@ import {
   Sprout,
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
+import LiveFeatureSandbox from './LiveFeatureSandbox';
 import {
   BackToTopButton,
   HeaderDropdown,
@@ -123,6 +124,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               label="Jelajahi"
               items={[
                 { href: '#masalah', title: 'Kenapa NusaExport?', desc: 'Solusi nyata untuk petani & pembeli' },
+                { href: '#keunggulan', title: 'Pembeda Utama', desc: 'Beda dari marketplace & web ekspor biasa' },
+                { href: '#uji-coba', title: 'Uji Coba Langsung', desc: 'Tes AI & cek ongkir nyata tanpa daftar' },
                 { href: '#peran', title: 'Buyer & Seller', desc: 'Dua akun sederhana tanpa ribet' },
                 { href: '#cara-kerja', title: 'Cara Kerja', desc: 'Pilih alamat, cek harga, lalu pesan' },
               ]}
@@ -312,6 +315,9 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
           </div>
         </section>
+
+        {/* Comparison Table + Interactive Live Trial Sandbox */}
+        <LiveFeatureSandbox />
 
         {/* Simplified 2-Role Section: Buyer & Seller with Ulos Batak motif */}
         <section id="peran" className="motif-ulos-batak scroll-mt-20 border-t-2 border-[#1c1009] py-20">
