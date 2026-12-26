@@ -194,21 +194,29 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
 
           <div className="relative z-10 mx-auto max-w-[1180px] px-5 py-24 text-center sm:py-30 lg:py-36">
-            <span className="mom-pill inline-flex items-center gap-2 rounded-full bg-[#f0c674] px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-[#1c1009]">
+            <span className="hero-welcome-1 mom-pill inline-flex items-center gap-2 rounded-full bg-[#f0c674] px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-[#1c1009]">
               <CoffeeBeanLogo className="h-4 w-4" />
               Perdagangan Langsung Kopi Nusantara
             </span>
 
-            <h1 className="font-display mx-auto mt-6 max-w-5xl text-4xl uppercase leading-[1.06] text-[#fffdf8] drop-shadow-sm sm:text-5xl lg:text-6xl">
-              Dari Petani ke Tangan Anda,{' '}
-              <span className="text-[#f0c674]">Tanpa Tengkulak &amp; Tanpa Biaya Tersembunyi.</span>
+            <h1 className="font-display mx-auto mt-6 max-w-5xl text-4xl uppercase leading-[1.08] text-[#fffdf8] drop-shadow-sm sm:text-5xl lg:text-6xl">
+              <span className="hero-welcome-1 block">Dari Petani ke Tangan Anda,</span>
+              <span className="hero-welcome-2 relative mt-2 inline-block pb-2">
+                <span className="hero-gold-shimmer">
+                  Tanpa Tengkulak &amp; Tanpa Biaya Tersembunyi.
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hero-underline-sweep absolute inset-x-0 bottom-0 h-1.5 rounded-full bg-[#d99a4e]"
+                />
+              </span>
             </h1>
 
-            <p className="mx-auto mt-6 max-w-2xl text-base font-medium leading-relaxed text-[#f6ebdc] sm:text-lg">
+            <p className="hero-welcome-3 mx-auto mt-6 max-w-2xl text-base font-medium leading-relaxed text-[#f6ebdc] sm:text-lg">
               Petani Indonesia tidak lagi dirugikan rantai perantara yang panjang, dan pembeli tidak lagi bingung soal ongkir serta pajak lintas negara. Semua biaya dan asal kebun terlihat terang sejak awal.
             </p>
 
-            <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
+            <div className="hero-welcome-4 mt-9 flex flex-wrap items-center justify-center gap-4">
               <MagneticWrap>
                 <Link
                   href="/marketplace"
@@ -244,8 +252,9 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
         </div>
 
-        {/* Research-Backed Problem → Solution Band */}
-        <section id="masalah" className="scroll-mt-20 mx-auto max-w-[1320px] px-5 py-20">
+        {/* Research-Backed Problem → Solution Band with Batik Kawung motif */}
+        <section id="masalah" className="motif-batik-kawung scroll-mt-20 py-20">
+          <div className="mx-auto max-w-[1320px] px-5">
           <div className="max-w-3xl">
             <span className="mom-pill inline-block rounded-full bg-[#9b2c20] px-3.5 py-1 text-xs font-extrabold uppercase text-[#fffdf8]">
               Masalah Nyata Yang Kami Selesaikan
@@ -289,10 +298,11 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
               </SpotlightTiltCard>
             ))}
           </div>
+          </div>
         </section>
 
-        {/* Simplified 2-Role Section: Buyer & Seller */}
-        <section id="peran" className="scroll-mt-20 border-t-2 border-[#1c1009] bg-[#efe3d0] py-20">
+        {/* Simplified 2-Role Section: Buyer & Seller with Ulos Batak motif */}
+        <section id="peran" className="motif-ulos-batak scroll-mt-20 border-t-2 border-[#1c1009] py-20">
           <div className="mx-auto max-w-[1320px] px-5">
             <span className="mom-pill inline-block rounded-full bg-[#23140c] px-3.5 py-1 text-xs font-extrabold uppercase text-[#f0c674]">
               Dua Akun Sederhana
@@ -329,8 +339,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </div>
         </section>
 
-        {/* How It Works */}
-        <section id="cara-kerja" className="scroll-mt-20 border-t-2 border-[#1c1009] bg-canvas py-20">
+        {/* How It Works with Batik Parang / Songket motif */}
+        <section id="cara-kerja" className="motif-songket-parang scroll-mt-20 border-t-2 border-[#1c1009] py-20">
           <div className="mx-auto grid max-w-[1320px] grid-cols-1 items-start gap-10 px-5 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <span className="mom-pill inline-block rounded-full bg-[#d99a4e] px-3.5 py-1 text-xs font-extrabold uppercase text-[#1c1009]">
@@ -397,7 +407,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
         </section>
       </main>
 
-      <footer className="border-t-2 border-[#1c1009] bg-[#180d07] py-6 text-[#d5bfa3]">
+      <footer className="motif-tenun-footer border-t-2 border-[#1c1009] py-6 text-[#d5bfa3]">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-5 text-xs font-semibold">
           <span className="flex items-center gap-2">
             <CoffeeBeanLogo className="h-5 w-5" />
