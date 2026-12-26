@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import { LanguageToggle, useLang } from '@/components/LanguageProvider';
 import PasswordInput from '@/components/PasswordInput';

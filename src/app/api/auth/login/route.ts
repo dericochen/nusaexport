@@ -8,8 +8,16 @@ import {
   verifyPassword,
 } from '@/lib/auth';
 import { getDatabase } from '@/lib/store';
+import { checkRateLimit, getClientIp } from '@/lib/validation';
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit('auth_login', getClientIp(req), 12, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak percobaan login. Tunggu sebentar sebelum mencoba lagi.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as {
     identifier?: string;
     email?: string;

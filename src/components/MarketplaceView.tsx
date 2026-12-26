@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  Coffee,
   Globe,
   MapPin,
   Minus,
@@ -126,7 +125,7 @@ export default function MarketplaceView() {
   const [addrLabel, setAddrLabel] = useState('Alamat Utama');
   const [savingAddr, setSavingAddr] = useState(false);
   const [quote, setQuote] = useState<LogisticsQuote | null>(null);
-  const [quoteStale, setQuoteStale] = useState(true);
+  const [quotedKey, setQuotedKey] = useState<string | null>(null);
   const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -166,18 +165,25 @@ export default function MarketplaceView() {
 
   // Persist wholesale cart in localStorage across login redirects
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem('nusaexport_cart_v1');
-      if (saved) setCart(JSON.parse(saved) as Record<string, number>);
-      const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
-      if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
-      const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
-      if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
-    } catch {
-      // Ignore corrupt storage
-    } finally {
-      setCartHydrated(true);
-    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = window.localStorage.getItem('nusaexport_cart_v1');
+        if (saved) setCart(JSON.parse(saved) as Record<string, number>);
+        const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
+        if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
+        const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
+        if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
+      } catch {
+        // Ignore corrupt storage
+      } finally {
+        setCartHydrated(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -365,11 +371,15 @@ export default function MarketplaceView() {
 
   // Load real states/provinces whenever country changes
   useEffect(() => {
-    if (!cartOpen || !destination.trim()) {
-      setStates([]);
-      return;
-    }
     let cancelled = false;
+    if (!cartOpen || !destination.trim()) {
+      queueMicrotask(() => {
+        if (!cancelled) setStates([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     fetch(`/api/locations?type=states&country=${encodeURIComponent(destination)}`)
       .then((r) => r.json())
       .then((d) => {
@@ -385,11 +395,15 @@ export default function MarketplaceView() {
 
   // Load real cities/regencies whenever province/state changes
   useEffect(() => {
-    if (!cartOpen || !destination.trim() || (!address.province && !address.provinceId)) {
-      setCities([]);
-      return;
-    }
     let cancelled = false;
+    if (!cartOpen || !destination.trim() || (!address.province && !address.provinceId)) {
+      queueMicrotask(() => {
+        if (!cancelled) setCities([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const qs = new URLSearchParams({
       type: 'cities',
       country: destination,
@@ -411,11 +425,15 @@ export default function MarketplaceView() {
 
   // Load real districts/kecamatan whenever city changes
   useEffect(() => {
-    if (!cartOpen || !destination.trim() || (!address.city && !address.cityId)) {
-      setDistricts([]);
-      return;
-    }
     let cancelled = false;
+    if (!cartOpen || !destination.trim() || (!address.city && !address.cityId)) {
+      queueMicrotask(() => {
+        if (!cancelled) setDistricts([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const qs = new URLSearchParams({
       type: 'districts',
       country: destination,
@@ -438,11 +456,15 @@ export default function MarketplaceView() {
 
   // Load real villages (kelurahan/desa) whenever Indonesian district changes
   useEffect(() => {
-    if (!cartOpen || destination.toLowerCase() !== 'indonesia' || !address.districtId) {
-      setVillages([]);
-      return;
-    }
     let cancelled = false;
+    if (!cartOpen || destination.toLowerCase() !== 'indonesia' || !address.districtId) {
+      queueMicrotask(() => {
+        if (!cancelled) setVillages([]);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     fetch(`/api/locations?type=villages&country=Indonesia&districtId=${encodeURIComponent(address.districtId)}`)
       .then((r) => r.json())
       .then((d) => {
@@ -456,21 +478,35 @@ export default function MarketplaceView() {
     };
   }, [cartOpen, destination, address.districtId]);
 
-  // Mark tariff quote stale whenever inputs change so buyer always approves fresh rate first
-  useEffect(() => {
-    setQuoteStale(true);
-  }, [
-    cartItems.length,
-    totals.totalKg,
-    destination,
-    incoterms,
-    priority,
-    address.province,
-    address.city,
-    address.district,
-    address.postalCode,
-    address.streetAddress,
-  ]);
+  // Derive quote freshness from input fingerprint so buyer always approves fresh rate first
+  const quoteInputKey = useMemo(
+    () =>
+      JSON.stringify([
+        cartItems.length,
+        totals.totalKg,
+        destination,
+        incoterms,
+        priority,
+        address.province,
+        address.city,
+        address.district,
+        address.postalCode,
+        address.streetAddress,
+      ]),
+    [
+      cartItems.length,
+      totals.totalKg,
+      destination,
+      incoterms,
+      priority,
+      address.province,
+      address.city,
+      address.district,
+      address.postalCode,
+      address.streetAddress,
+    ]
+  );
+  const quoteStale = !quote || quotedKey !== quoteInputKey;
 
   const requestLiveQuoteFor = useCallback(async (
     destCountry: string,
@@ -517,15 +553,28 @@ export default function MarketplaceView() {
         const q = d.quote as LogisticsQuote;
         setQuote(q);
         setSelectedPortId(q.selectedPortId || q.portOptions?.[0]?.id || null);
-        setQuoteStale(false);
+        setQuotedKey(
+          JSON.stringify([
+            cartItems.length,
+            totals.totalKg,
+            destCountry,
+            incoterms,
+            priority,
+            addrObj.province,
+            addrObj.city,
+            addrObj.district,
+            addrObj.postalCode,
+            addrObj.streetAddress,
+          ])
+        );
       }
     } catch (err) {
       setQuoteError(err instanceof Error ? err.message : 'Gagal menghitung ongkir');
-      setQuoteStale(true);
+      setQuotedKey(null);
     } finally {
       setQuoteLoading(false);
     }
-  }, [cartItems, incoterms, priority, selectedPortId]);
+  }, [cartItems, totals.totalKg, incoterms, priority, selectedPortId]);
 
   const requestLiveQuote = useCallback(async (overridePortId?: string) => {
     await requestLiveQuoteFor(destination, address, overridePortId);
@@ -567,6 +616,7 @@ export default function MarketplaceView() {
           province: address.province,
           city: address.city,
           district: address.district,
+          village: address.village,
           postalCode: address.postalCode,
           streetAddress: address.streetAddress,
           isDefault: savedAddresses.length === 0,
@@ -643,28 +693,42 @@ export default function MarketplaceView() {
     const chosen = savedAddresses.find((a) => a.id === selectedAddrId) || savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
     if (!chosen) return;
     autoQuotedRef.current = true;
-    setSelectedAddrId(chosen.id);
-    setShowNewAddrForm(false);
-    setDestination(chosen.country);
-    setAddress({
-      recipientName: chosen.recipientName,
-      phone: chosen.phone,
-      streetAddress: chosen.streetAddress,
-      province: chosen.province || '',
-      provinceId: '',
-      city: chosen.city,
-      cityId: '',
-      district: chosen.district || '',
-      districtId: '',
-      village: chosen.village || '',
-      postalCode: chosen.postalCode,
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setSelectedAddrId(chosen.id);
+      setShowNewAddrForm(false);
+      setDestination(chosen.country);
+      setAddress({
+        recipientName: chosen.recipientName,
+        phone: chosen.phone,
+        streetAddress: chosen.streetAddress,
+        province: chosen.province || '',
+        provinceId: '',
+        city: chosen.city,
+        cityId: '',
+        district: chosen.district || '',
+        districtId: '',
+        village: chosen.village || '',
+        postalCode: chosen.postalCode,
+      });
+      void requestLiveQuoteFor(chosen.country, chosen);
     });
-    void requestLiveQuoteFor(chosen.country, chosen);
+    return () => {
+      cancelled = true;
+    };
   }, [cartOpen, cartItems.length, quote, quoteLoading, state?.currentUser, savedAddresses, selectedAddrId, requestLiveQuoteFor]);
 
   // Clear stale quote when cart empties
   useEffect(() => {
-    if (cartItems.length === 0) setQuote(null);
+    if (cartItems.length !== 0) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setQuote(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [cartItems.length]);
 
   async function handlePrimaryDrawerAction() {
@@ -884,7 +948,7 @@ export default function MarketplaceView() {
               </label>
 
               <select
-                aria-label="Filter provinsi"
+                aria-label={t('Filter provinsi', 'Filter province')}
                 value={provinceFilter}
                 onChange={(e) => setProvinceFilter(e.target.value)}
                 className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
@@ -898,7 +962,7 @@ export default function MarketplaceView() {
               </select>
 
               <select
-                aria-label="Urutkan katalog"
+                aria-label={t('Urutkan katalog', 'Sort catalog')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
                 className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
@@ -939,14 +1003,20 @@ export default function MarketplaceView() {
           )}
         </section>
 
+        <div className="mt-4 rounded-xl border border-caramel/40 bg-[#fdf6e7] px-4 py-2 text-[11px] text-[#5c3318]">
+          {t(
+            'Data Katalog Evaluasi: 50 asal kopi dari 38 provinsi ditampilkan sebagai data sintetis demo (dikelola akun Seller demonstrasi untuk keperluan evaluasi Tech League 2026).',
+            'Demo Catalog Notice: 50 coffee origins across 38 provinces are synthetic evaluation listings managed by demo Seller accounts for Tech League 2026.'
+          )}
+        </div>
         {/* Product Grid */}
         {loading ? (
           <div className="mt-8 rounded-2xl border border-border bg-surface p-12 text-center text-sm text-ink-secondary">
-            Memuat katalog kopi Nusantara...
+            {t('Memuat katalog kopi Nusantara...', 'Loading Indonesian coffee catalog...')}
           </div>
         ) : readyBatches.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-dashed border-border bg-surface p-12 text-center text-sm text-ink-secondary">
-            Tidak ada produk kopi yang sesuai filter pencarian Anda.
+            {t('Tidak ada produk kopi yang sesuai filter pencarian Anda.', 'No coffee listings match your current filters.')}
           </div>
         ) : (
           <section className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -978,12 +1048,12 @@ export default function MarketplaceView() {
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
                       {batch.verifiedListing && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-white">
-                          <ShieldCheck className="h-3 w-3" /> Terverifikasi
+                          <ShieldCheck className="h-3 w-3" /> {t('Terverifikasi', 'Verified')}
                         </span>
                       )}
                       {batch.featured && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-caramel px-2 py-0.5 text-[11px] font-semibold text-roast">
-                          <Star className="h-3 w-3" /> Unggulan
+                          <Star className="h-3 w-3" /> {t('Unggulan', 'Featured')}
                         </span>
                       )}
                     </div>
@@ -1021,7 +1091,7 @@ export default function MarketplaceView() {
                           </p>
                         </div>
                         <div className="text-right text-xs text-ink-secondary tabular-nums">
-                          <p>Stok {formatKg(batch.availableKg)}</p>
+                          <p>{t('Stok', 'Stock')} {formatKg(batch.availableKg)}</p>
                           <p className="text-[11px] text-ink-muted">Min. {batch.minOrderKg} kg</p>
                         </div>
                       </div>
@@ -1029,7 +1099,7 @@ export default function MarketplaceView() {
                       {/* Wholesale Tiers */}
                       {batch.wholesaleTiers.length > 0 && (
                         <div className="mt-3 rounded-lg border border-border bg-canvas p-2.5">
-                          <p className="text-[11px] font-medium text-ink-secondary">Harga Borongan (Grosir):</p>
+                          <p className="text-[11px] font-medium text-ink-secondary">{t('Harga Borongan (Grosir):', 'Wholesale Tiers:')}</p>
                           <div className="mt-1 flex flex-wrap gap-1.5">
                             {batch.wholesaleTiers.map((t) => (
                               <span
@@ -1718,7 +1788,10 @@ export default function MarketplaceView() {
                       </div>
 
                       <p className="text-[10px] leading-relaxed text-ink-muted">
-                        Catatan: Harga dihitung dari jarak koordinat nyata + riset AI real-time. Nilai tagihan akhir yang mengikat dikonfirmasi ulang bersama kurir/ekspedisi saat konfirmasi pesanan.
+                        {t(
+                          'Catatan: Ongkir & tarif adalah estimasi berbasis jarak koordinat nyata, kurs USD/IDR live, dan aturan tarif resmi — nilai tagihan akhir dikonfirmasi bersama kurir/ekspedisi saat pemrosesan pesanan.',
+                          'Note: Shipping & duties are estimates grounded in real coordinates, live USD/IDR FX, and verified tariff rules — final binding freight is confirmed with the carrier at dispatch.'
+                        )}
                       </p>
 
                       <details className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[11px]">
@@ -1768,6 +1841,11 @@ export default function MarketplaceView() {
                               subtotalUsd: quote?.subtotalCoffeeUsd ?? totals.subtotalUsd,
                               totalQtyKg: totals.totalKg,
                               sellerIds: cartItems.map((i) => i.batch.supplierId),
+                              lines: cartItems.map((i) => ({
+                                sellerId: i.batch.supplierId,
+                                subtotalUsd: Number((i.unitPriceUsd * i.qtyKg).toFixed(2)),
+                                qtyKg: i.qtyKg,
+                              })),
                             }),
                           });
                           const d = await res.json();

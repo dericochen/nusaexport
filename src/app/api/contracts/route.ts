@@ -50,13 +50,22 @@ export async function POST(req: Request) {
   }
 
   const actorIsSeller = actor.role === 'supplier' || actor.role === 'farmer';
+  if (actorIsSeller && batch.supplierId !== actor.id) {
+    return NextResponse.json(
+      { error: 'Anda hanya dapat mengajukan kontrak untuk produk milik Anda sendiri.' },
+      { status: 403 }
+    );
+  }
   const seller = db.users.find((u) => u.id === batch.supplierId);
   const buyer = actorIsSeller
-    ? db.users.find((u) => u.id === body.counterpartyId)
+    ? db.users.find((u) => u.id === body.counterpartyId && (u.role === 'buyer' || u.role === 'exporter'))
     : actor;
 
   if (!seller || !buyer) {
     return NextResponse.json({ error: 'Pilih pihak Buyer/Seller yang valid untuk kontrak.' }, { status: 400 });
+  }
+  if (seller.id === buyer.id) {
+    return NextResponse.json({ error: 'Tidak dapat membuat kontrak dengan akun sendiri.' }, { status: 400 });
   }
 
   const now = new Date();
@@ -76,6 +85,7 @@ export async function POST(req: Request) {
     initiatedBy: actorIsSeller ? 'seller' : 'buyer',
     fixedUnitPriceUsd: Number(price.toFixed(2)),
     committedKgPerYear: Math.round(volume),
+    fulfilledKg: 0,
     startDate: nowIso,
     endDate: end.toISOString(),
     terms: String(

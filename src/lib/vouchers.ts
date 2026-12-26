@@ -3,8 +3,8 @@ import type { NusaDatabase, SupplyContract, Voucher } from './types';
 const lockMap = new Map<string, Promise<unknown>>();
 
 /**
- * Serializes voucher checks/redemptions per code so two concurrent checkouts
- * cannot both claim the last remaining use (race-condition protection).
+ * In-process serializer for local/test mode.
+ * In production Supabase mode, atomic row-level locking is enforced by Postgres RPC `redeem_voucher_atomic`.
  */
 export async function withVoucherLock<T>(code: string, fn: () => Promise<T>): Promise<T> {
   const key = code.trim().toUpperCase();
@@ -23,14 +23,32 @@ export async function withVoucherLock<T>(code: string, fn: () => Promise<T>): Pr
   }
 }
 
+export interface VoucherCartLine {
+  sellerId: string;
+  subtotalUsd: number;
+  qtyKg: number;
+}
+
+export function computeDiscountForSeller(
+  voucher: Pick<Voucher, 'discountType' | 'discountValue'>,
+  eligibleSubtotalUsd: number
+): number {
+  const rawDisc =
+    voucher.discountType === 'PERCENT'
+      ? (eligibleSubtotalUsd * voucher.discountValue) / 100
+      : voucher.discountValue;
+  return Number(Math.min(eligibleSubtotalUsd * 0.9, Math.max(0, rawDisc)).toFixed(2));
+}
+
 export function evaluateVoucher(
   vouchers: Voucher[],
   rawCode: string,
   userId: string,
   subtotalUsd: number,
   totalQtyKg: number,
-  sellerIdsInCart: string[]
-): { ok: true; voucher: Voucher; discountUsd: number } | { ok: false; error: string } {
+  sellerIdsInCart: string[],
+  lines?: VoucherCartLine[]
+): { ok: true; voucher: Voucher; discountUsd: number; eligibleSubtotalUsd: number } | { ok: false; error: string } {
   const code = rawCode.trim().toUpperCase();
   const v = vouchers.find((x) => x.code.toUpperCase() === code);
   if (!v || !v.active) return { ok: false, error: `Kode voucher "${code}" tidak ditemukan atau tidak aktif.` };
@@ -40,8 +58,27 @@ export function evaluateVoucher(
   if (sellerIdsInCart.length > 0 && !sellerIdsInCart.includes(v.sellerId)) {
     return { ok: false, error: `Voucher "${code}" hanya berlaku untuk produk dari ${v.sellerName}.` };
   }
-  if (v.minQtyKg && totalQtyKg < v.minQtyKg) {
-    return { ok: false, error: `Minimal pembelian untuk voucher "${code}" adalah ${v.minQtyKg} kg.` };
+
+  // Strictly scope eligible subtotal & quantity to THIS voucher's seller in multi-seller carts
+  const sellerLines = lines?.filter((l) => l.sellerId === v.sellerId);
+  const eligibleSubtotalUsd =
+    sellerLines && sellerLines.length > 0
+      ? sellerLines.reduce((s, l) => s + l.subtotalUsd, 0)
+      : sellerIdsInCart.length === 1 && sellerIdsInCart[0] === v.sellerId
+      ? subtotalUsd
+      : sellerIdsInCart.length === 0
+      ? subtotalUsd
+      : 0;
+  const eligibleQtyKg =
+    sellerLines && sellerLines.length > 0
+      ? sellerLines.reduce((s, l) => s + l.qtyKg, 0)
+      : totalQtyKg;
+
+  if (eligibleSubtotalUsd <= 0) {
+    return { ok: false, error: `Voucher "${code}" hanya berlaku untuk produk dari ${v.sellerName}.` };
+  }
+  if (v.minQtyKg && eligibleQtyKg < v.minQtyKg) {
+    return { ok: false, error: `Minimal pembelian produk ${v.sellerName} untuk voucher "${code}" adalah ${v.minQtyKg} kg.` };
   }
   if (v.usedCount >= v.maxUses) {
     return { ok: false, error: `Kuota voucher "${code}" sudah habis dipakai (${v.maxUses}/${v.maxUses}).` };
@@ -50,10 +87,8 @@ export function evaluateVoucher(
   if (!uniqueUsers.has(userId) && uniqueUsers.size >= v.maxUsers) {
     return { ok: false, error: `Voucher "${code}" sudah mencapai batas maksimal ${v.maxUsers} pengguna.` };
   }
-  const rawDisc =
-    v.discountType === 'PERCENT' ? (subtotalUsd * v.discountValue) / 100 : v.discountValue;
-  const discountUsd = Number(Math.min(subtotalUsd * 0.9, Math.max(0, rawDisc)).toFixed(2));
-  return { ok: true, voucher: v, discountUsd };
+  const discountUsd = computeDiscountForSeller(v, eligibleSubtotalUsd);
+  return { ok: true, voucher: v, discountUsd, eligibleSubtotalUsd };
 }
 
 export function redeemVoucherAtomic(db: NusaDatabase, code: string, userId: string): boolean {
@@ -66,20 +101,19 @@ export function redeemVoucherAtomic(db: NusaDatabase, code: string, userId: stri
   return true;
 }
 
-/** Returns the active locked contract price for a buyer+batch pair, if any. */
+/** Returns the active locked contract price for a buyer+batch pair, if remaining annual volume allows. */
 export function findActiveContract(
   contracts: SupplyContract[] | undefined,
   buyerId: string,
-  batchId: string
+  batchId: string,
+  requestedKg = 0
 ): SupplyContract | undefined {
   if (!contracts || !buyerId) return undefined;
   const now = Date.now();
-  return contracts.find(
-    (c) =>
-      c.status === 'ACTIVE' &&
-      c.buyerId === buyerId &&
-      c.batchId === batchId &&
-      new Date(c.startDate).getTime() <= now &&
-      new Date(c.endDate).getTime() >= now
-  );
+  return contracts.find((c) => {
+    if (c.status !== 'ACTIVE' || c.buyerId !== buyerId || c.batchId !== batchId) return false;
+    if (new Date(c.startDate).getTime() > now || new Date(c.endDate).getTime() < now) return false;
+    const remaining = c.committedKgPerYear - (c.fulfilledKg ?? 0);
+    return requestedKg > 0 ? remaining >= requestedKg : remaining > 0;
+  });
 }

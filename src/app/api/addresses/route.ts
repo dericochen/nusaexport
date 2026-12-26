@@ -29,6 +29,7 @@ export async function POST(req: Request) {
   const province = String(body.province || '').trim() || undefined;
   const city = String(body.city || '').trim();
   const district = String(body.district || '').trim() || undefined;
+  const village = String(body.village || '').trim() || undefined;
   const postalCode = String(body.postalCode || '').trim();
   const streetAddress = String(body.streetAddress || '').trim();
 
@@ -61,6 +62,7 @@ export async function POST(req: Request) {
     province,
     city,
     district,
+    village,
     postalCode,
     streetAddress,
     isDefault: list.length === 0 || Boolean(body.isDefault),

@@ -19,20 +19,36 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<AppLanguage>('id');
 
   useEffect(() => {
+    let cancelled = false;
     try {
       const saved = window.localStorage.getItem('nusaexport_lang');
       if (saved === 'en' || saved === 'id') {
-        setLangState(saved);
         document.documentElement.lang = saved;
+        document.title =
+          saved === 'en'
+            ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
+            : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
+        queueMicrotask(() => {
+          if (!cancelled) setLangState(saved);
+        });
       }
     } catch {
       // Ignore storage errors
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function setLang(next: AppLanguage) {
     setLangState(next);
-    if (typeof document !== 'undefined') document.documentElement.lang = next;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = next;
+      document.title =
+        next === 'en'
+          ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
+          : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
+    }
     try {
       window.localStorage.setItem('nusaexport_lang', next);
     } catch {

@@ -2,10 +2,19 @@ import { NextResponse } from 'next/server';
 import { getSessionUserId, signEmailVerifyToken } from '@/lib/auth';
 import { isEmailConfigured, sendAccountVerificationEmail } from '@/lib/email';
 import { getDatabase } from '@/lib/store';
+import { checkRateLimit } from '@/lib/validation';
 
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
+
+  const rl = checkRateLimit('auth_verify_send', userId, 3, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Email verifikasi baru saja dikirim. Tunggu sebentar sebelum mengirim ulang.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
 
   if (!isEmailConfigured()) {
     return NextResponse.json(

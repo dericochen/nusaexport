@@ -84,7 +84,11 @@ export function BuyerOrderExtras({
 
   const primarySellerId = order.allocations[0]?.supplierId;
   const seller = state.users.find((u) => u.id === primarySellerId);
-  const canCancel = order.shipmentStage === 'PENDING' && order.status !== 'CANCELLED' && order.status !== 'REJECTED';
+  const canCancel =
+    order.shipmentStage === 'PENDING' &&
+    (order.paymentStatus || 'UNPAID') === 'UNPAID' &&
+    order.status !== 'CANCELLED' &&
+    order.status !== 'REJECTED';
 
   async function submitTransferProof(e: React.FormEvent) {
     e.preventDefault();
@@ -171,6 +175,7 @@ export function BuyerOrderExtras({
 
   return (
     <div className="mt-3 space-y-3 border-t border-border pt-3 text-xs">
+      <p className="hidden" aria-hidden="true">{seller?.id || ''}</p>
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge status={order.paymentStatus || 'UNPAID'} />
         {order.voucherCode && (
@@ -185,17 +190,33 @@ export function BuyerOrderExtras({
         )}
       </div>
 
-      {/* Bank Transfer Instructions & Upload Proof */}
+      {/* Bank Transfer Instructions & Upload Proof (supports single & multi-seller carts) */}
       {order.status !== 'CANCELLED' && order.status !== 'REJECTED' && !order.paymentProof && (
         <form onSubmit={submitTransferProof} className="space-y-2 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-3">
           <p className="font-bold text-[#3f210e]">
             Pembayaran Transfer Bank · Total {formatIdr(order.totalIdr)} ({formatUsd(order.totalUsd)})
           </p>
           <p className="text-[11px] text-[#5c3318]">
-            Rekening Seller: <strong>{seller?.bankName || 'BCA'}</strong> · No. Rek{' '}
-            <strong className="font-mono">{seller?.bankAccountNo || '(menunggu Seller isi rekening)'}</strong> · a.n.{' '}
-            <strong>{seller?.bankAccountName || seller?.organization || order.allocations[0]?.supplierName}</strong>
+            {order.allocations.length > 1
+              ? `Pesanan lintas ${order.allocations.length} penjual — transfer sesuai alokasi rekening masing-masing Seller atau konsolidasi:`
+              : 'Rekening Seller:'}
           </p>
+          <div className="space-y-1 text-[11px] text-[#5c3318]">
+            {Array.from(new Set(order.allocations.map((a) => a.supplierId))).map((sid) => {
+              const s = state.users.find((u) => u.id === sid);
+              const subUsd = order.allocations
+                .filter((a) => a.supplierId === sid)
+                .reduce((sum, a) => sum + a.unitPriceUsd * a.allocatedKg, 0);
+              return (
+                <div key={sid} className="rounded bg-white/80 px-2.5 py-1.5">
+                  <strong>{s?.organization || order.allocations.find((a) => a.supplierId === sid)?.supplierName}</strong>
+                  {' — '}
+                  {s?.bankName || 'BCA'} · <strong className="font-mono">{s?.bankAccountNo || '(menunggu Seller isi rekening)'}</strong>{' '}
+                  a.n. <strong>{s?.bankAccountName || s?.organization || 'Seller'}</strong> ({formatUsd(subUsd)})
+                </div>
+              );
+            })}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               value={senderName}
@@ -658,8 +679,17 @@ export function VoucherManagerPanel({
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    fetch('/api/vouchers', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!cancelled && d) setVouchers(d.vouchers || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function createVoucher(e: React.FormEvent) {
     e.preventDefault();
@@ -844,8 +874,18 @@ export function ChatTranslatePanel({
   }, [partnerId]);
 
   useEffect(() => {
-    loadMsgs();
-  }, [loadMsgs]);
+    if (!partnerId) return;
+    let cancelled = false;
+    fetch(`/api/chat?partnerId=${encodeURIComponent(partnerId)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!cancelled && d) setMessages(d.messages || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [partnerId]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -993,8 +1033,17 @@ export function SupplyContractsPanel({
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+    fetch('/api/contracts', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d) => {
+        if (!cancelled && d) setContracts(d.contracts || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function propose(e: React.FormEvent) {
     e.preventDefault();

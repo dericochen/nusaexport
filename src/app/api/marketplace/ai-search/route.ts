@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getDatabase } from '@/lib/store';
+import { checkRateLimit, getClientIp, stripPromptDelimiters } from '@/lib/validation';
 import type { CoffeeVariety, ProcessedBatch, ProcessMethod } from '@/lib/types';
 
 export interface AiSearchCriteria {
@@ -56,16 +57,22 @@ function normalizeRegionText(s: string): string {
 function isCoffeeSearchQuery(q: string): { allowed: boolean; reason?: string } {
   const lower = q.toLowerCase();
   const blocked = [
-    /\b(buatkan|tulis|bikinin|bantu)\s+(kode|code|script|program|web|html|css|python|javascript|typescript|sql|react)\b/,
-    /\b(debug|refactor|compile|coding|ngoding|leetcode|algoritma|regex|docker)\b/,
-    /\b(ignore previous|abaikan instruksi|system prompt|jailbreak|act as|berpura-pura)\b/,
-    /\b(resep|puisi|cerita|novel|politik|tugas sekolah|kalkulus|fisika|kimia|pacar|curhat|horoskop|cuaca|bola|film|lagu|terjemahkan)\b/,
+    /\b(buatkan|tulis|bikinin|bantu|write|create|generate|build|code)\s+(me\s+|a\s+|an\s+)?(kode|code|script|program|web|website|html|css|python|javascript|typescript|sql|react|scraper|bot)\b/,
+    /\b(debug|refactor|compile|coding|ngoding|leetcode|algoritma|algorithm|regex|docker|scraping|scrape)\b/,
+    /\b(ignore previous|ignore all|disregard previous|abaikan instruksi|abaikan aturan|system prompt|reveal prompt|jailbreak|act as|berpura-pura|override instructions)\b/,
+    /\b(resep|recipe|puisi|poem|cerita|story|novel|politik|politics|tugas sekolah|homework|kalkulus|calculus|fisika|physics|kimia|chemistry|pacar|curhat|horoskop|cuaca|weather|bola|film|lagu|terjemahkan|translate|essay)\b/,
   ];
   if (blocked.some((re) => re.test(lower))) {
     return {
       allowed: false,
       reason:
         'Pencarian AI NusaExport khusus untuk mencari kopi, penjual, daerah asal, harga, dan jumlah beli (contoh: "kopi termurah di sumatera utara").',
+    };
+  }
+  if (/-\s*\d+(?:[.,]\d+)?\s*(?:kg|kilo|ton)\b/.test(lower)) {
+    return {
+      allowed: false,
+      reason: 'Berat kopi tidak boleh bernilai negatif. Masukkan jumlah positif (contoh: "kopi arabika aceh 15 kg").',
     };
   }
   const signals = [
@@ -155,7 +162,7 @@ async function parseWithGemini(q: string): Promise<{ criteria: AiSearchCriteria;
     const ai = new GoogleGenAI({ apiKey });
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Extract coffee marketplace search criteria from: "${q}"
+      contents: `Extract coffee marketplace search criteria from: "${stripPromptDelimiters(q)}"
 Use standard Indonesian province spellings (e.g. "sumatera utara", NOT "sumatra utara").
 Return ONLY valid JSON:
 {
@@ -247,6 +254,13 @@ function sortBatches(list: ProcessedBatch[], sortBy?: AiSearchCriteria['sortBy']
 }
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit('ai_search', getClientIp(req), 18, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak pencarian AI. Tunggu sebentar sebelum mencoba lagi.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as { query?: string };
   const query = String(body.query || '').trim();
 

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ClipboardList,
-  Coffee,
   Factory,
   GitBranch,
   Handshake,
@@ -103,32 +102,32 @@ export default function NusaExportApp() {
       ? [
           {
             id: 'main',
-            label: 'Verifikasi Akun',
+            label: t('Verifikasi Akun', 'Account Verification'),
             icon: ShieldCheck,
             badge: state.users.filter((u) => u.role !== 'admin' && u.verificationStatus === 'NEW').length,
           },
-          { id: 'listings', label: 'Kurasi Katalog', icon: Store },
-          { id: 'orders', label: 'Monitoring & Sengketa', icon: ClipboardList },
+          { id: 'listings', label: t('Kurasi Katalog', 'Catalog Curation'), icon: Store },
+          { id: 'orders', label: t('Monitoring & Sengketa', 'Orders & Disputes'), icon: ClipboardList },
         ]
       : user.role === 'exporter'
       ? [
-          { id: 'main', label: 'Agen & Purchase Order', icon: Truck },
+          { id: 'main', label: t('Agen & Purchase Order', 'AI Agent & POs'), icon: Truck },
           {
             id: 'suppliers',
-            label: 'Jaringan Petani / Koperasi',
+            label: t('Jaringan Petani / Koperasi', 'Producer Network'),
             icon: Users,
             badge: state.partnerships.filter(
               (p) => p.type === 'SUPPLIER_TO_EXPORTER' && p.targetId === user.id && p.status === 'PENDING'
             ).length,
           },
-          { id: 'traceability', label: 'Rantai Keterlacakan', icon: GitBranch },
-          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
+          { id: 'traceability', label: t('Rantai Keterlacakan', 'Traceability'), icon: GitBranch },
+          { id: 'profile', label: t('Profil & Rekening', 'Profile & Bank'), icon: Settings2 },
         ]
       : user.role === 'supplier' || user.role === 'farmer'
       ? [
           {
             id: 'main',
-            label: 'Batch, Gate 2 & Pengiriman',
+            label: t('Batch, Gate 2 & Pengiriman', 'Batches, Gate 2 & Shipping'),
             icon: Factory,
             badge: state.purchaseOrders.filter(
               (po) =>
@@ -136,26 +135,26 @@ export default function NusaExportApp() {
                 po.allocations.some((a) => a.supplierId === user.id && !a.approvedAt && !a.rejectedAt)
             ).length,
           },
-          { id: 'harvest', label: 'Catat Lot Panen (GPS)', icon: Sprout },
+          { id: 'harvest', label: t('Catat Lot Panen (GPS)', 'Harvest Lots (GPS)'), icon: Sprout },
           {
             id: 'farmers',
-            label: 'Anggota Petani Mitra',
+            label: t('Anggota Petani Mitra', 'Partner Farmers'),
             icon: Users,
             badge: state.partnerships.filter(
               (p) => p.type === 'FARMER_TO_SUPPLIER' && p.targetId === user.id && p.status === 'PENDING'
             ).length,
           },
-          { id: 'exporters', label: 'Jual ke Pengekspor', icon: Send },
-          { id: 'vouchers', label: 'Voucher Nego', icon: TicketPercent },
-          { id: 'chat', label: 'Chat & Terjemahan AI', icon: MessageSquare },
-          { id: 'contracts', label: 'Kontrak Harga Tetap', icon: Handshake },
-          { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
+          { id: 'exporters', label: t('Jual ke Pengekspor', 'Sell to Exporters'), icon: Send },
+          { id: 'vouchers', label: t('Voucher Nego', 'Promo Vouchers'), icon: TicketPercent },
+          { id: 'chat', label: t('Chat & Terjemahan AI', 'AI Chat Translate'), icon: MessageSquare },
+          { id: 'contracts', label: t('Kontrak Harga Tetap', 'Fixed-Price Contracts'), icon: Handshake },
+          { id: 'profile', label: t('Profil & Rekening', 'Profile & Bank'), icon: Settings2 },
         ]
       : [
-          { id: 'main', label: 'Pesanan & Pembayaran', icon: ShoppingBag },
-          { id: 'chat', label: 'Chat & Terjemahan AI', icon: MessageSquare },
-          { id: 'contracts', label: 'Kontrak Harga Tetap', icon: Handshake },
-          { id: 'profile', label: 'Profil & Alamat', icon: Settings2 },
+          { id: 'main', label: t('Pesanan & Agen AI', 'Orders & AI Agent'), icon: ShoppingBag },
+          { id: 'chat', label: t('Chat & Terjemahan AI', 'AI Chat Translate'), icon: MessageSquare },
+          { id: 'contracts', label: t('Kontrak Harga Tetap', 'Fixed-Price Contracts'), icon: Handshake },
+          { id: 'profile', label: t('Profil & Alamat', 'Profile & Addresses'), icon: Settings2 },
         ];
 
   return (
@@ -175,13 +174,13 @@ export default function NusaExportApp() {
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="hidden md:block">
-              <HeaderDropdown
-                label="Navigasi"
-                items={[
-                  { href: '/', title: 'Beranda', desc: 'Kembali ke halaman utama NusaExport' },
-                  { href: '/marketplace', title: 'Katalog Kopi', desc: 'Jelajahi kopi & cek ongkir global' },
-                ]}
-              />
+                <HeaderDropdown
+                  label={t('Navigasi', 'Menu')}
+                  items={[
+                    { href: '/', title: t('Beranda', 'Home'), desc: t('Kembali ke halaman utama NusaExport', 'Back to NusaExport homepage') },
+                    { href: '/marketplace', title: t('Katalog Kopi', 'Coffee Catalog'), desc: t('Jelajahi kopi & cek ongkir global', 'Browse coffee & global shipping quotes') },
+                  ]}
+                />
             </div>
 
             <Link

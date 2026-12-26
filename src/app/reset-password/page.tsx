@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Coffee, KeyRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, KeyRound } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';

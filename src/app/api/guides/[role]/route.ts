@@ -8,7 +8,11 @@ export async function GET(
   context: { params: Promise<{ role: string }> }
 ) {
   const { role } = await context.params;
-  const isSeller = role.toLowerCase() === 'seller';
+  const norm = role.toLowerCase();
+  if (norm !== 'buyer' && norm !== 'seller') {
+    return NextResponse.json({ error: 'Panduan hanya tersedia untuk role buyer atau seller.' }, { status: 400 });
+  }
+  const isSeller = norm === 'seller';
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const title = isSeller

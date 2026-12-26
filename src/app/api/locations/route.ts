@@ -46,6 +46,19 @@ const FALLBACK_COUNTRIES: OptionItem[] = [
   'Taiwan',
   'Thailand',
   'New Zealand',
+  'Belgium',
+  'Denmark',
+  'Finland',
+  'Austria',
+  'Poland',
+  'Brazil',
+  'Vietnam',
+  'Philippines',
+  'India',
+  'China',
+  'Hong Kong',
+  'Qatar',
+  'Kuwait',
 ].map((name) => ({ id: name, name }));
 
 export async function GET(req: Request) {
@@ -199,7 +212,7 @@ export async function GET(req: Request) {
           {
             signal: AbortSignal.timeout(4000),
             headers: {
-              'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+              'User-Agent': 'NusaExport/1.0 (https://nusaexport.vercel.app)',
               'Accept-Language': 'id,en',
             },
           }

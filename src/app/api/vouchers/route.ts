@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
-import { evaluateVoucher } from '@/lib/vouchers';
+import { deleteVoucherRow, getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
+import { evaluateVoucher, type VoucherCartLine } from '@/lib/vouchers';
 
 export async function GET() {
   const userId = await getSessionUserId();
@@ -39,6 +39,7 @@ export async function POST(req: Request) {
     subtotalUsd?: number;
     totalQtyKg?: number;
     sellerIds?: string[];
+    lines?: VoucherCartLine[];
   };
 
   const userId = await getSessionUserId();
@@ -55,7 +56,8 @@ export async function POST(req: Request) {
       user.id,
       Number(body.subtotalUsd) || 0,
       Number(body.totalQtyKg) || 0,
-      Array.isArray(body.sellerIds) ? body.sellerIds : []
+      Array.isArray(body.sellerIds) ? body.sellerIds : [],
+      Array.isArray(body.lines) ? body.lines : undefined
     );
     if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
     return NextResponse.json({
@@ -129,6 +131,10 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   db.vouchers!.splice(idx, 1);
-  await saveDatabase(db);
+  if (getStorageMode() === 'supabase') {
+    await deleteVoucherRow(id);
+  } else {
+    await saveDatabase(db);
+  }
   return NextResponse.json({ ok: true });
 }

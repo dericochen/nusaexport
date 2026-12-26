@@ -1,16 +1,9 @@
--- NusaExport v3 — Global Coffee Marketplace, Multi-Account B2B, & Admin Control Schema (Supabase / PostgreSQL)
+-- NusaExport v4 — Non-Destructive PostgreSQL Schema (Supabase)
+-- Safe to re-run: uses IF NOT EXISTS and avoids DROP TABLE CASCADE.
 
 create extension if not exists "pgcrypto";
 
-drop table if exists public.agent_runs cascade;
-drop table if exists public.purchase_orders cascade;
-drop table if exists public.batch_harvest_links cascade;
-drop table if exists public.processed_batches cascade;
-drop table if exists public.harvest_lots cascade;
-drop table if exists public.partnerships cascade;
-drop table if exists public.nusa_users cascade;
-
-create table public.nusa_users (
+create table if not exists public.nusa_users (
   id text primary key,
   username text not null unique,
   email text not null unique,
@@ -36,7 +29,7 @@ create table public.nusa_users (
   created_at timestamptz not null default now()
 );
 
-create table public.partnerships (
+create table if not exists public.partnerships (
   id text primary key,
   type text not null check (type in ('FARMER_TO_SUPPLIER', 'SUPPLIER_TO_EXPORTER')),
   applicant_id text not null references public.nusa_users(id) on delete cascade,
@@ -49,7 +42,7 @@ create table public.partnerships (
   decided_at timestamptz
 );
 
-create table public.harvest_lots (
+create table if not exists public.harvest_lots (
   id text primary key,
   code text not null unique,
   farmer_id text not null references public.nusa_users(id) on delete cascade,
@@ -69,7 +62,7 @@ create table public.harvest_lots (
   harvested_at timestamptz not null default now()
 );
 
-create table public.processed_batches (
+create table if not exists public.processed_batches (
   id text primary key,
   code text not null unique,
   supplier_id text not null references public.nusa_users(id) on delete cascade,
@@ -97,7 +90,7 @@ create table public.processed_batches (
   created_at timestamptz not null default now()
 );
 
-create table public.batch_harvest_links (
+create table if not exists public.batch_harvest_links (
   batch_id text not null references public.processed_batches(id) on delete cascade,
   harvest_lot_id text not null references public.harvest_lots(id) on delete cascade,
   farmer_id text not null references public.nusa_users(id) on delete cascade,
@@ -105,7 +98,7 @@ create table public.batch_harvest_links (
   primary key (batch_id, harvest_lot_id)
 );
 
-create table public.purchase_orders (
+create table if not exists public.purchase_orders (
   id text primary key,
   po_number text not null unique,
   exporter_id text not null references public.nusa_users(id) on delete cascade,
@@ -155,7 +148,7 @@ create table public.purchase_orders (
   created_at timestamptz not null default now()
 );
 
-create table public.agent_runs (
+create table if not exists public.agent_runs (
   id text primary key,
   exporter_id text not null references public.nusa_users(id) on delete cascade,
   ai_engine text not null default 'deterministic-fallback',
@@ -238,6 +231,7 @@ create table if not exists public.supply_contracts (
   initiated_by text not null check (initiated_by in ('buyer', 'seller')),
   fixed_unit_price_usd numeric not null check (fixed_unit_price_usd > 0),
   committed_kg_per_year numeric not null check (committed_kg_per_year > 0),
+  fulfilled_kg numeric not null default 0 check (fulfilled_kg >= 0),
   start_date timestamptz not null,
   end_date timestamptz not null,
   terms text not null default '',
@@ -252,3 +246,33 @@ alter table public.vouchers enable row level security;
 alter table public.chat_messages enable row level security;
 alter table public.product_reviews enable row level security;
 alter table public.supply_contracts enable row level security;
+
+create table if not exists public.webhook_events (
+  id text primary key,
+  received_at timestamptz not null default now(),
+  event text not null,
+  po_number text not null,
+  digest text not null default ''
+);
+alter table public.webhook_events enable row level security;
+
+create index if not exists idx_agent_runs_exporter_id on public.agent_runs (exporter_id);
+create index if not exists idx_agent_runs_po_id on public.agent_runs (po_id);
+create index if not exists idx_batch_harvest_links_farmer_id on public.batch_harvest_links (farmer_id);
+create index if not exists idx_batch_harvest_links_lot_id on public.batch_harvest_links (harvest_lot_id);
+create index if not exists idx_chat_messages_buyer_id on public.chat_messages (buyer_id);
+create index if not exists idx_chat_messages_seller_id on public.chat_messages (seller_id);
+create index if not exists idx_chat_messages_sender_id on public.chat_messages (sender_id);
+create index if not exists idx_harvest_lots_farmer_id on public.harvest_lots (farmer_id);
+create index if not exists idx_partnerships_applicant_id on public.partnerships (applicant_id);
+create index if not exists idx_partnerships_target_id on public.partnerships (target_id);
+create index if not exists idx_processed_batches_supplier_id on public.processed_batches (supplier_id);
+create index if not exists idx_product_reviews_batch_id on public.product_reviews (batch_id);
+create index if not exists idx_product_reviews_buyer_id on public.product_reviews (buyer_id);
+create index if not exists idx_product_reviews_order_id on public.product_reviews (order_id);
+create index if not exists idx_product_reviews_seller_id on public.product_reviews (seller_id);
+create index if not exists idx_purchase_orders_exporter_id on public.purchase_orders (exporter_id);
+create index if not exists idx_supply_contracts_batch_id on public.supply_contracts (batch_id);
+create index if not exists idx_supply_contracts_buyer_id on public.supply_contracts (buyer_id);
+create index if not exists idx_supply_contracts_seller_id on public.supply_contracts (seller_id);
+create index if not exists idx_vouchers_seller_id on public.vouchers (seller_id);

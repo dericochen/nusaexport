@@ -4,7 +4,30 @@ import type { PublicUser, UserAccount } from './types';
 export const SESSION_COOKIE = 'nusaexport_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 const RESET_TTL_MS = 1000 * 60 * 30; // 30 minutes
-const AUTH_SECRET = process.env.AUTH_SECRET || 'nusaexport-techleague-2026-session-secret';
+
+const gAuth = globalThis as unknown as { __nusaDevAuthSecret?: string };
+function getAuthSecret(): string {
+  const envSecret = process.env.AUTH_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  if (process.env.NODE_ENV === 'production' && process.env.VERCEL) {
+    throw new Error('FATAL: AUTH_SECRET environment variable must be set in production.');
+  }
+  if (!gAuth.__nusaDevAuthSecret) {
+    gAuth.__nusaDevAuthSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return gAuth.__nusaDevAuthSecret;
+}
+
+export function signWebhookSignature(body: string): string {
+  const secret = process.env.WEBHOOK_SECRET?.trim() || getAuthSecret();
+  return crypto.createHmac('sha256', secret).update(body).digest('hex');
+}
+
+export function verifyWebhookSignature(body: string, signature: string | null): boolean {
+  if (!signature || signature.length !== 64) return false;
+  const expected = signWebhookSignature(body);
+  return crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), Buffer.from(expected, 'utf8'));
+}
 
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -42,14 +65,14 @@ export function signSessionToken(userId: string, ttlMs: number = SESSION_TTL_MS)
   const payload = Buffer.from(
     JSON.stringify({ uid: userId, iat: now, exp: now + ttlMs })
   ).toString('base64url');
-  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
 export function verifySessionToken(token: string | undefined | null): string | null {
   if (!token || !token.includes('.')) return null;
   const [payload, sig] = token.split('.');
-  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  const expected = crypto.createHmac('sha256', getAuthSecret()).update(payload).digest('base64url');
   if (sig.length !== expected.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
@@ -79,7 +102,7 @@ export function signPasswordResetToken(
   const payload = Buffer.from(JSON.stringify({ uid: userId, exp, purpose: 'pwd_reset' })).toString(
     'base64url'
   );
-  const key = `${AUTH_SECRET}:reset:${currentPasswordHash}`;
+  const key = `${getAuthSecret()}:reset:${currentPasswordHash}`;
   const sig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
@@ -109,7 +132,7 @@ export function verifyPasswordResetToken(
   const uid = parsePasswordResetUserId(token);
   if (!uid) return null;
   const [payload, sig] = token.split('.');
-  const key = `${AUTH_SECRET}:reset:${currentPasswordHash}`;
+  const key = `${getAuthSecret()}:reset:${currentPasswordHash}`;
   const expected = crypto.createHmac('sha256', key).update(payload).digest('base64url');
   if (sig.length !== expected.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
@@ -126,7 +149,7 @@ export function signEmailVerifyToken(
     JSON.stringify({ uid: userId, email: email.toLowerCase(), exp, purpose: 'email_verify' })
   ).toString('base64url');
   const sig = crypto
-    .createHmac('sha256', `${AUTH_SECRET}:verify:${email.toLowerCase()}`)
+    .createHmac('sha256', `${getAuthSecret()}:verify:${email.toLowerCase()}`)
     .update(payload)
     .digest('base64url');
   return `${payload}.${sig}`;
@@ -154,7 +177,7 @@ export function verifyEmailVerifyToken(
       return null;
     }
     const expected = crypto
-      .createHmac('sha256', `${AUTH_SECRET}:verify:${parsed.email.toLowerCase()}`)
+      .createHmac('sha256', `${getAuthSecret()}:verify:${parsed.email.toLowerCase()}`)
       .update(payload)
       .digest('base64url');
     if (sig.length !== expected.length) return null;

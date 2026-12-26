@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Coffee, Mail, Send } from 'lucide-react';
+import { ArrowLeft, Mail, Send } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 

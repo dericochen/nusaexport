@@ -19,9 +19,13 @@ export async function POST(
   const prt = db.partnerships.find((p) => p.id === id);
   if (!prt) return NextResponse.json({ error: 'Pengajuan tidak ditemukan' }, { status: 404 });
 
-  // Only the receiving target (Supplier for Farmer app, Exporter for Supplier app) may decide
-  if (prt.targetId !== userId) {
-    return NextResponse.json({ error: 'Hanya pihak tujuan yang berwenang menyetujui pengajuan ini' }, { status: 403 });
+  // Only the receiving party (never the initiator) may approve or reject the partnership
+  const approverId = prt.initiatedBy === 'target' ? prt.applicantId : prt.targetId;
+  if (approverId !== userId) {
+    return NextResponse.json({ error: 'Hanya pihak yang menerima pengajuan yang berwenang memutuskan kemitraan ini' }, { status: 403 });
+  }
+  if (prt.status !== 'PENDING') {
+    return NextResponse.json({ error: 'Pengajuan kemitraan ini sudah diputuskan sebelumnya' }, { status: 409 });
   }
 
   prt.status = body.decision === 'approve' ? 'APPROVED' : 'REJECTED';

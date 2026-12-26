@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { buildOrderDigest } from '@/lib/agent';
-import { getSessionUserId } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getSessionUserId, signWebhookSignature } from '@/lib/auth';
+import { adjustBatchStockInDb, getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
 
 export async function POST(
   req: Request,
@@ -27,8 +27,8 @@ export async function POST(
   const now = new Date().toISOString();
   po.auditEvents = Array.isArray(po.auditEvents) ? po.auditEvents : [];
 
-  // Gate 1: Exporter owning this PO
-  if (user.role === 'exporter') {
+    // Gate 1: Exporter or Buyer owning this PO
+  if (user.role === 'exporter' || user.role === 'buyer') {
     if (po.exporterId !== user.id) {
       return NextResponse.json({ error: 'Anda bukan pemilik PO ini' }, { status: 403 });
     }
@@ -86,12 +86,16 @@ export async function POST(
       return NextResponse.json({ order: po });
     }
 
-    // Verify stock availability before committing Gate 2 lock (prevents overselling)
+    // Verify aggregated stock availability per batch before committing Gate 2 lock (prevents overselling)
+    const needByBatch = new Map<string, number>();
     for (const alloc of myAllocations) {
-      const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
-      if (!batch || batch.availableKg < alloc.allocatedKg) {
+      needByBatch.set(alloc.batchId, (needByBatch.get(alloc.batchId) || 0) + alloc.allocatedKg);
+    }
+    for (const [batchId, neededKg] of needByBatch.entries()) {
+      const batch = db.processedBatches.find((b) => b.id === batchId);
+      if (!batch || batch.availableKg < neededKg) {
         return NextResponse.json(
-          { error: `Stok batch ${alloc.batchCode} tidak mencukupi (tersedia ${batch?.availableKg ?? 0} kg)` },
+          { error: `Stok batch ${batch?.code || batchId} tidak mencukupi (tersedia ${batch?.availableKg ?? 0} kg, butuh ${neededKg} kg)` },
           { status: 409 }
         );
       }
@@ -107,11 +111,28 @@ export async function POST(
       po.status = 'APPROVED_READY';
       po.shipmentStage = 'PREPARING';
 
-      // Lock stock across allocated batches; only lock linked farmer lots when batch is fully allocated
+      // Atomically deduct stock across aggregated allocations (DB RPC prevents cross-instance oversell)
+      const totalByBatch = new Map<string, number>();
       for (const alloc of po.allocations) {
-        const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
+        totalByBatch.set(alloc.batchId, (totalByBatch.get(alloc.batchId) || 0) + alloc.allocatedKg);
+      }
+      const deducted: Array<{ batchId: string; kg: number }> = [];
+      for (const [batchId, kg] of totalByBatch.entries()) {
+        if (getStorageMode() === 'supabase') {
+          const rpcRes = await adjustBatchStockInDb(batchId, -kg);
+          if (!rpcRes?.ok) {
+            // Rollback previously deducted batches in this approval
+            for (const d of deducted) await adjustBatchStockInDb(d.batchId, d.kg);
+            return NextResponse.json(
+              { error: `Stok batch ${batchId} tidak mencukupi saat penguncian atomik.` },
+              { status: 409 }
+            );
+          }
+          deducted.push({ batchId, kg });
+        }
+        const batch = db.processedBatches.find((b) => b.id === batchId);
         if (!batch) continue;
-        batch.availableKg = Math.max(0, batch.availableKg - alloc.allocatedKg);
+        batch.availableKg = Math.max(0, batch.availableKg - kg);
         if (batch.availableKg === 0) {
           batch.status = 'RESERVED';
           for (const link of batch.links) {
@@ -132,18 +153,22 @@ export async function POST(
         detail: `Seluruh alokasi (${po.allocations.length}/${po.allocations.length}) dikonfirmasi. SHA-256 ${po.sha256Hash.slice(0, 12)}…`,
       });
 
-      // Dispatch real HTTP webhook to internal webhook-sink (non-blocking)
+      // Dispatch signed HTTP webhook to internal webhook-sink (non-blocking)
       try {
         const origin = new URL(req.url).origin;
+        const webhookBody = JSON.stringify({
+          event: 'PO_GATE2_LOCKED',
+          poNumber: po.poNumber,
+          sha256Hash: po.sha256Hash,
+          allocatedKg: po.allocatedKg,
+        });
         await fetch(`${origin}/api/webhook-sink`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            event: 'PO_GATE2_LOCKED',
-            poNumber: po.poNumber,
-            sha256Hash: po.sha256Hash,
-            allocatedKg: po.allocatedKg,
-          }),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-NusaExport-Signature': signWebhookSignature(webhookBody),
+          },
+          body: webhookBody,
         });
       } catch {
         // Keep order lock successful even if outbound webhook loop is unreachable

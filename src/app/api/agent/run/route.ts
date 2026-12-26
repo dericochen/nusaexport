@@ -2,31 +2,27 @@ import { NextResponse } from 'next/server';
 import { isCoffeeExportDomainGoal, runProcurementAgent } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-
-// Lightweight per-user sliding-window rate limit (protects free-tier Gemini quota)
-const requestBuckets = new Map<string, number[]>();
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_MIN = 8;
+import { checkRateLimit } from '@/lib/validation';
 
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Pengekspor' }, { status: 401 });
+  if (!userId) return NextResponse.json({ error: 'Silakan login sebagai Pembeli atau Pengekspor' }, { status: 401 });
 
-  const now = Date.now();
-  const hits = (requestBuckets.get(userId) || []).filter((ts) => now - ts < WINDOW_MS);
-  if (hits.length >= MAX_REQUESTS_PER_MIN) {
+  const rl = checkRateLimit('agent_run', userId, 8, 60_000);
+  if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Terlalu banyak permintaan agen. Tunggu beberapa detik sebelum mencoba lagi.' },
-      { status: 429 }
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
     );
   }
-  hits.push(now);
-  requestBuckets.set(userId, hits);
 
   const db = await getDatabase();
   const exporter = db.users.find((u) => u.id === userId);
-  if (!exporter || exporter.role !== 'exporter') {
-    return NextResponse.json({ error: 'Hanya akun Pengekspor yang dapat menjalankan agen pengadaan' }, { status: 403 });
+  if (!exporter || (exporter.role !== 'exporter' && exporter.role !== 'buyer')) {
+    return NextResponse.json(
+      { error: 'Hanya akun Buyer atau Pengekspor yang dapat menjalankan agen pengadaan' },
+      { status: 403 }
+    );
   }
 
   const body = (await req.json().catch(() => ({}))) as {

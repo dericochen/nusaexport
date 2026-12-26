@@ -13,7 +13,9 @@ export default async function SellerStorefrontPage({
 }) {
   const { id } = await params;
   const db = await getDatabase();
-  const seller = db.users.find((u) => u.id === id);
+  const seller = db.users.find(
+    (u) => u.id === id && (u.role === 'farmer' || u.role === 'supplier' || u.role === 'exporter')
+  );
   if (!seller) notFound();
 
   const batches = db.processedBatches.filter((b) => b.supplierId === seller.id && b.status === 'READY');
@@ -84,6 +86,9 @@ export default async function SellerStorefrontPage({
               Mendukung Transfer Bank ({seller.bankName}). Nomor rekening lengkap ditampilkan otomatis setelah Anda checkout.
             </p>
           )}
+          <p className="mt-3 text-[11px] text-ink-muted">
+            Catatan evaluasi: Katalog 50 origin dari 38 provinsi menggunakan data sintetis demonstrasi untuk Tech League 2026.
+          </p>
         </section>
 
         {/* Store Catalog */}

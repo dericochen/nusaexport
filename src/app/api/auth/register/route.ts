@@ -12,9 +12,18 @@ import { isEmailConfigured, sendAccountVerificationEmail } from '@/lib/email';
 import { getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
 import type { Role, UserAccount } from '@/lib/types';
 
-const REGISTERABLE_ROLES: Role[] = ['farmer', 'supplier', 'exporter', 'buyer'];
+import { checkRateLimit, getClientIp } from '@/lib/validation';
+
+const REGISTERABLE_ROLES: Role[] = ['buyer', 'farmer'];
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit('auth_register', getClientIp(req), 8, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak percobaan pendaftaran. Coba lagi nanti.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const email = String(body.email || '').trim().toLowerCase();
   const rawUsername = normalizeUsername(String(body.username || ''));
@@ -40,7 +49,10 @@ export async function POST(req: Request) {
     );
   }
   if (!REGISTERABLE_ROLES.includes(role)) {
-    return NextResponse.json({ error: 'Peran tidak valid' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Peran publik hanya mendukung Buyer (Pembeli) atau Seller/Petani (farmer).' },
+      { status: 400 }
+    );
   }
 
   const db = await getDatabase();

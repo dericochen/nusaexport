@@ -22,6 +22,8 @@ import {
   redeemVoucherAtomic,
   withVoucherLock,
 } from '../src/lib/vouchers.ts';
+import { escapeHtml, isSafeHttpsUrl, mergeCartItems } from '../src/lib/validation.ts';
+import { AUTHORITATIVE_TARIFFS } from '../src/lib/shipping.ts';
 import {
   hashPassword,
   normalizeUsername,
@@ -255,14 +257,72 @@ const lockedCtr = findActiveContract(db.contracts, 'usr-buy-1', 'pb-01');
 assert.equal(lockedCtr?.fixedUnitPriceUsd, 7.5);
 assert.equal(findActiveContract(db.contracts, 'usr-buy-2', 'pb-01'), undefined);
 
-// 14. Easy test accounts (adminkopi, buyer123, seller123 with real products)
-const easyAdmin = db.users.find((u) => u.username === 'adminkopi');
+// 14. Security & validation regression tests (BUG-01..BUG-30)
+assert.equal(AUTHORITATIVE_TARIFFS.DE.vatPct, 7, 'Germany green coffee import VAT must be 7% reduced rate');
+assert.equal(escapeHtml('<script>"x"</script>'), '&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
+assert.equal(isSafeHttpsUrl('javascript:alert(1)'), false);
+assert.equal(isSafeHttpsUrl('https://track.example.com/123'), true);
+assert.equal(isCoffeeExportDomainGoal('write me a python script for coffee price scraping').allowed, false);
+assert.equal(isCoffeeExportDomainGoal('kopi arabika -50 kg aceh').allowed, false);
+
+// Duplicate batchId merge & NaN rejection
+const merged = mergeCartItems([
+  { batchId: 'pb-01', qtyKg: 400 },
+  { batchId: 'pb-01', qtyKg: 350 },
+]);
+assert.equal(merged.length, 1);
+assert.equal(merged[0].qtyKg, 750);
+assert.throws(() => mergeCartItems([{ batchId: 'pb-01', qtyKg: Number('abc') }]));
+
+// Multi-seller voucher must ONLY discount the issuing seller's items (BUG-09)
+const multiVoucher = evaluateVoucher(
+  [
+    {
+      id: 'vch-m',
+      code: 'SELLERA50',
+      sellerId: 'seller-A',
+      sellerName: 'Seller A',
+      description: '50% off Seller A only',
+      discountType: 'PERCENT',
+      discountValue: 50,
+      maxUses: 5,
+      maxUsers: 5,
+      usedCount: 0,
+      redeemedUserIds: [],
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      active: true,
+      createdAt: new Date().toISOString(),
+    },
+  ],
+  'SELLERA50',
+  'buyer-1',
+  2000,
+  100,
+  ['seller-A', 'seller-B'],
+  [
+    { sellerId: 'seller-A', subtotalUsd: 100, qtyKg: 10 },
+    { sellerId: 'seller-B', subtotalUsd: 1900, qtyKg: 90 },
+  ]
+);
+assert.equal(multiVoucher.ok, true);
+if (multiVoucher.ok) {
+  assert.equal(multiVoucher.discountUsd, 50, 'Discount must apply only to Seller A ($100 * 50% = $50), never Seller B');
+}
+
+// All seeded users must use random per-user salt (salt:hash) and only 1 admin exists
+assert.ok(db.users.every((u) => u.passwordHash.includes(':')), 'Every seeded user must use random salt:hash');
+assert.equal(db.users.filter((u) => u.role === 'admin').length, 1, 'Only one admin account should be seeded');
+
+// Easy buyer & seller demo accounts retained
 const easyBuyer = db.users.find((u) => u.username === 'buyer123');
 const easySeller = db.users.find((u) => u.username === 'seller123');
-assert.ok(easyAdmin && verifyPassword('Admin123!', easyAdmin.passwordHash));
 assert.ok(easyBuyer && verifyPassword('Buyer123!', easyBuyer.passwordHash));
 assert.ok(easySeller && verifyPassword('Seller123!', easySeller.passwordHash));
 const sellerProducts = db.processedBatches.filter((b) => b.supplierId === easySeller.id);
 assert.ok(sellerProducts.length >= 10, `Expected seller123 to own >=10 products, got ${sellerProducts.length}`);
 
-console.log('PASS: 50-province catalog (38/38), voucher race-condition lock, annual contract lock, easy accounts, auth, multi-port hubs, domestic couriers, and guardrail checks passed.');
+// Contract volume enforcement (BUG-16)
+assert.equal(findActiveContract(db.contracts, 'usr-buy-1', 'pb-01', 1000)?.fixedUnitPriceUsd, 7.5);
+assert.equal(findActiveContract(db.contracts, 'usr-buy-1', 'pb-01', 1001), undefined, 'Must not apply contract past committedKgPerYear');
+
+console.log('PASS: Security, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, and guardrail checks passed.');

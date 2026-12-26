@@ -51,8 +51,8 @@ export function ScrollReveal({
     const el = ref.current;
     if (!el) return;
     if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
+      const id = window.requestAnimationFrame(() => setVisible(true));
+      return () => window.cancelAnimationFrame(id);
     }
     const obs = new IntersectionObserver(
       ([entry]) => {

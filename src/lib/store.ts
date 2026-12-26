@@ -82,7 +82,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
   ]);
 
   if (uRes.error || pRes.error || hlRes.error || pbRes.error || poRes.error || runRes.error) {
-    console.error('Supabase read error, falling back to local store:', {
+    console.error('Supabase read error:', {
       users: uRes.error?.message,
       partnerships: pRes.error?.message,
       harvestLots: hlRes.error?.message,
@@ -90,7 +90,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
       purchaseOrders: poRes.error?.message,
       agentRuns: runRes.error?.message,
     });
-    return readLocal();
+    throw new Error('Gagal membaca database Supabase. Silakan coba beberapa saat lagi.');
   }
 
   if ((uRes.data || []).length === 0) {
@@ -258,7 +258,15 @@ export async function getDatabase(): Promise<NusaDatabase> {
     createdAt: r.created_at,
   }));
 
-  const extra = globalForDb.__nusaMemoryDb;
+  if (vchRes.error || chatRes.error || revRes.error || ctrRes.error) {
+    console.error('Supabase secondary table read error:', {
+      vouchers: vchRes.error?.message,
+      chatMessages: chatRes.error?.message,
+      reviews: revRes.error?.message,
+      contracts: ctrRes.error?.message,
+    });
+    throw new Error('Gagal memuat data transaksi tambahan dari database.');
+  }
   return {
     users,
     partnerships,
@@ -266,91 +274,90 @@ export async function getDatabase(): Promise<NusaDatabase> {
     processedBatches,
     purchaseOrders,
     agentRuns,
-    vouchers: vchRes.error
-      ? extra?.vouchers || []
-      : (vchRes.data || []).map((v) => ({
-          id: v.id,
-          code: v.code,
-          sellerId: v.seller_id,
-          sellerName: v.seller_name,
-          description: v.description || '',
-          discountType: v.discount_type,
-          discountValue: Number(v.discount_value),
-          minQtyKg: v.min_qty_kg ? Number(v.min_qty_kg) : undefined,
-          maxUses: Number(v.max_uses),
-          maxUsers: Number(v.max_users),
-          usedCount: Number(v.used_count),
-          redeemedUserIds: v.redeemed_user_ids || [],
-          expiresAt: v.expires_at,
-          active: Boolean(v.active),
-          createdAt: v.created_at,
-        })),
-    chatMessages: chatRes.error
-      ? extra?.chatMessages || []
-      : (chatRes.data || []).map((m) => ({
-          id: m.id,
-          threadId: m.thread_id,
-          buyerId: m.buyer_id,
-          sellerId: m.seller_id,
-          senderId: m.sender_id,
-          senderName: m.sender_name,
-          senderRole: m.sender_role,
-          batchId: m.batch_id || undefined,
-          originalText: m.original_text,
-          detectedLang: m.detected_lang || 'id',
-          translatedText: m.translated_text || undefined,
-          translatedToLang: m.translated_to_lang || undefined,
-          translationEngine: m.translation_engine || undefined,
-          createdAt: m.created_at,
-        })),
-    reviews: revRes.error
-      ? extra?.reviews || []
-      : (revRes.data || []).map((r) => ({
-          id: r.id,
-          orderId: r.order_id,
-          batchId: r.batch_id,
-          sellerId: r.seller_id,
-          buyerId: r.buyer_id,
-          buyerName: r.buyer_name,
-          rating: Number(r.rating),
-          comment: r.comment || '',
-          createdAt: r.created_at,
-        })),
-    contracts: ctrRes.error
-      ? extra?.contracts || []
-      : (ctrRes.data || []).map((c) => ({
-          id: c.id,
-          contractNumber: c.contract_number,
-          batchId: c.batch_id,
-          batchCode: c.batch_code,
-          batchTitle: c.batch_title,
-          buyerId: c.buyer_id,
-          buyerName: c.buyer_name,
-          sellerId: c.seller_id,
-          sellerName: c.seller_name,
-          initiatedBy: c.initiated_by,
-          fixedUnitPriceUsd: Number(c.fixed_unit_price_usd),
-          committedKgPerYear: Number(c.committed_kg_per_year),
-          startDate: c.start_date,
-          endDate: c.end_date,
-          terms: c.terms || '',
-          status: c.status,
-          buyerApprovedAt: c.buyer_approved_at,
-          sellerApprovedAt: c.seller_approved_at,
-          createdAt: c.created_at,
-          updatedAt: c.updated_at,
-        })),
+    vouchers: (vchRes.data || []).map((v) => ({
+      id: v.id,
+      code: v.code,
+      sellerId: v.seller_id,
+      sellerName: v.seller_name,
+      description: v.description || '',
+      discountType: v.discount_type,
+      discountValue: Number(v.discount_value),
+      minQtyKg: v.min_qty_kg ? Number(v.min_qty_kg) : undefined,
+      maxUses: Number(v.max_uses),
+      maxUsers: Number(v.max_users),
+      usedCount: Number(v.used_count),
+      redeemedUserIds: v.redeemed_user_ids || [],
+      expiresAt: v.expires_at,
+      active: Boolean(v.active),
+      createdAt: v.created_at,
+    })),
+    chatMessages: (chatRes.data || []).map((m) => ({
+      id: m.id,
+      threadId: m.thread_id,
+      buyerId: m.buyer_id,
+      sellerId: m.seller_id,
+      senderId: m.sender_id,
+      senderName: m.sender_name,
+      senderRole: m.sender_role,
+      batchId: m.batch_id || undefined,
+      originalText: m.original_text,
+      detectedLang: m.detected_lang || 'id',
+      translatedText: m.translated_text || undefined,
+      translatedToLang: m.translated_to_lang || undefined,
+      translationEngine: m.translation_engine || undefined,
+      createdAt: m.created_at,
+    })),
+    reviews: (revRes.data || []).map((r) => ({
+      id: r.id,
+      orderId: r.order_id,
+      batchId: r.batch_id,
+      sellerId: r.seller_id,
+      buyerId: r.buyer_id,
+      buyerName: r.buyer_name,
+      rating: Number(r.rating),
+      comment: r.comment || '',
+      createdAt: r.created_at,
+    })),
+    contracts: (ctrRes.data || []).map((c) => ({
+      id: c.id,
+      contractNumber: c.contract_number,
+      batchId: c.batch_id,
+      batchCode: c.batch_code,
+      batchTitle: c.batch_title,
+      buyerId: c.buyer_id,
+      buyerName: c.buyer_name,
+      sellerId: c.seller_id,
+      sellerName: c.seller_name,
+      initiatedBy: c.initiated_by,
+      fixedUnitPriceUsd: Number(c.fixed_unit_price_usd),
+      committedKgPerYear: Number(c.committed_kg_per_year),
+      fulfilledKg: c.fulfilled_kg ? Number(c.fulfilled_kg) : 0,
+      startDate: c.start_date,
+      endDate: c.end_date,
+      terms: c.terms || '',
+      status: c.status,
+      buyerApprovedAt: c.buyer_approved_at,
+      sellerApprovedAt: c.seller_approved_at,
+      createdAt: c.created_at,
+      updatedAt: c.updated_at,
+    })),
   };
 }
 
 export async function saveDatabase(db: NusaDatabase): Promise<void> {
-  writeLocal(db);
   const sb = getSupabase();
-  if (!sb) return;
+  if (!sb) {
+    writeLocal(db);
+    return;
+  }
 
-  const logErr = (table: string, error: { message: string } | null) => {
-    if (error) console.error(`Supabase upsert ${table} failed:`, error.message);
+  const throwIfErr = (table: string, error: { message: string } | null) => {
+    if (error) {
+      console.error(`Supabase upsert ${table} failed:`, error.message);
+      throw new Error(`Gagal menyimpan data ${table}: ${error.message}`);
+    }
   };
+  const logErr = throwIfErr;
 
   if (db.users.length) {
     const { error } = await sb.from('nusa_users').upsert(
@@ -619,6 +626,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         initiated_by: c.initiatedBy,
         fixed_unit_price_usd: c.fixedUnitPriceUsd,
         committed_kg_per_year: c.committedKgPerYear,
+        fulfilled_kg: c.fulfilledKg ?? 0,
         start_date: c.startDate,
         end_date: c.endDate,
         terms: c.terms,
@@ -637,12 +645,118 @@ export async function deleteHarvestLotRow(id: string): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
   const { error } = await sb.from('harvest_lots').delete().eq('id', id);
-  if (error) console.error('Supabase delete harvest_lots failed:', error.message);
+  if (error) throw new Error(`Gagal menghapus lot panen: ${error.message}`);
 }
 
 export async function deleteBatchRow(id: string): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
   const { error } = await sb.from('processed_batches').delete().eq('id', id);
-  if (error) console.error('Supabase delete processed_batches failed:', error.message);
+  if (error) throw new Error(`Gagal menghapus batch: ${error.message}`);
+}
+
+export async function deleteVoucherRow(id: string): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from('vouchers').delete().eq('id', id);
+  if (error) throw new Error(`Gagal menghapus voucher: ${error.message}`);
+}
+
+export async function redeemVoucherInDb(
+  code: string,
+  userId: string
+): Promise<{
+  ok: boolean;
+  error?: string;
+  voucher?: {
+    id: string;
+    code: string;
+    sellerId: string;
+    discountType: 'PERCENT' | 'FIXED_USD';
+    discountValue: number;
+    minQtyKg?: number;
+  };
+} | null> {
+  const sb = getSupabase();
+  if (!sb) return null; // Local fallback handled by caller
+  const { data, error } = await sb.rpc('redeem_voucher_atomic', {
+    p_code: code.trim().toUpperCase(),
+    p_user_id: userId,
+  });
+  if (error) throw new Error(`Gagal memverifikasi kuota voucher: ${error.message}`);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || !row.ok) {
+    return { ok: false, error: row?.error_msg || 'Voucher tidak dapat digunakan.' };
+  }
+  return {
+    ok: true,
+    voucher: {
+      id: row.id,
+      code: row.code,
+      sellerId: row.seller_id,
+      discountType: row.discount_type === 'FIXED_USD' ? 'FIXED_USD' : 'PERCENT',
+      discountValue: Number(row.discount_value),
+      minQtyKg: row.min_qty_kg ? Number(row.min_qty_kg) : undefined,
+    },
+  };
+}
+
+export async function adjustBatchStockInDb(
+  batchId: string,
+  deltaKg: number
+): Promise<{ ok: boolean; availableKg: number } | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc('adjust_batch_stock_atomic', {
+    p_batch_id: batchId,
+    p_delta: deltaKg,
+  });
+  if (error) throw new Error(`Gagal memperbarui stok batch: ${error.message}`);
+  const row = Array.isArray(data) ? data[0] : data;
+  return { ok: Boolean(row?.ok), availableKg: Number(row?.available_kg ?? 0) };
+}
+
+export interface WebhookEventRow {
+  id: string;
+  receivedAt: string;
+  event: string;
+  poNumber: string;
+  digest: string;
+}
+
+const localWebhookEvents: WebhookEventRow[] = [];
+
+export async function saveWebhookEvent(entry: WebhookEventRow): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    localWebhookEvents.unshift(entry);
+    if (localWebhookEvents.length > 50) localWebhookEvents.length = 50;
+    return;
+  }
+  const { error } = await sb.from('webhook_events').insert({
+    id: entry.id,
+    received_at: entry.receivedAt,
+    event: entry.event,
+    po_number: entry.poNumber,
+    digest: entry.digest,
+  });
+  if (error) throw new Error(`Gagal menyimpan webhook event: ${error.message}`);
+}
+
+export async function getWebhookEvents(limit = 20): Promise<WebhookEventRow[]> {
+  const sb = getSupabase();
+  if (!sb) return localWebhookEvents.slice(0, limit);
+  const { data, error } = await sb
+    .from('webhook_events')
+    .select('*')
+    .order('received_at', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`Gagal memuat webhook event: ${error.message}`);
+  return (data || []).map((r) => ({
+    id: r.id,
+    receivedAt: r.received_at,
+    event: r.event,
+    poNumber: r.po_number,
+    digest: r.digest || '',
+  }));
 }

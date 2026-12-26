@@ -36,12 +36,31 @@ export async function POST(
     );
   }
 
-  // Restore batch stock when cancelled
-  for (const alloc of order.allocations) {
-    const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
-    if (batch) {
-      batch.availableKg = Math.min(batch.readyKg, batch.availableKg + alloc.allocatedKg);
-      if (batch.availableKg > 0 && batch.status === 'RESERVED') batch.status = 'READY';
+  // Block direct cancel once Buyer already submitted payment proof — must go through Refund dispute flow
+  if (order.paymentStatus && order.paymentStatus !== 'UNPAID') {
+    return NextResponse.json(
+      {
+        error:
+          'Pesanan sudah memiliki bukti pembayaran. Gunakan fitur Ajukan Refund agar ditinjau Admin.',
+      },
+      { status: 409 }
+    );
+  }
+
+  // Only restore stock if Gate 2 had already deducted it (APPROVED_READY / EXPORTED)
+  if (order.status === 'APPROVED_READY' || order.status === 'EXPORTED') {
+    for (const alloc of order.allocations) {
+      const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
+      if (batch) {
+        batch.availableKg = Math.min(batch.readyKg, batch.availableKg + alloc.allocatedKg);
+        if (batch.availableKg > 0 && batch.status === 'RESERVED') {
+          batch.status = 'READY';
+          for (const link of batch.links) {
+            const lot = db.harvestLots.find((h) => h.id === link.harvestLotId);
+            if (lot && lot.status === 'LOCKED') lot.status = 'BATCHED';
+          }
+        }
+      }
     }
   }
 

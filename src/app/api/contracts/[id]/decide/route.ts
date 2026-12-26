@@ -26,11 +26,22 @@ export async function POST(
   }
 
   const nowIso = new Date().toISOString();
+  if (contract.status === 'ACTIVE' && (body.decision === 'REJECT' || body.decision === 'CANCEL')) {
+    if (user.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'Kontrak AKTIF tidak dapat dibatalkan sepihak. Hubungi Admin untuk mediasi.' },
+        { status: 409 }
+      );
+    }
+  }
   if (body.decision === 'REJECT') {
     contract.status = 'REJECTED';
   } else if (body.decision === 'CANCEL') {
     contract.status = 'CANCELLED';
   } else if (body.decision === 'APPROVE') {
+    if (contract.status === 'REJECTED' || contract.status === 'CANCELLED') {
+      return NextResponse.json({ error: 'Kontrak sudah ditutup dan tidak dapat disetujui ulang.' }, { status: 409 });
+    }
     if (isBuyer) contract.buyerApprovedAt = nowIso;
     if (isSeller) contract.sellerApprovedAt = nowIso;
     // Active ONLY once BOTH parties have approved

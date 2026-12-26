@@ -6,18 +6,51 @@ import type { HarvestLot, PublicUser } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-function sanitizeDirectoryUser(u: PublicUser, viewerId: string | null, isAdmin: boolean, allowedBankSellerIds?: Set<string>): PublicUser {
+function sanitizeDirectoryUser(
+  u: PublicUser,
+  viewerId: string | null,
+  isAdmin: boolean,
+  allowedBankSellerIds?: Set<string>
+): PublicUser {
   if (isAdmin || u.id === viewerId) return u;
   const canSeeBank = Boolean(allowedBankSellerIds?.has(u.id));
+  // Explicit allowlist projection — never leak phone, savedAddresses, npwp, nib, businessAddress, or bank details to other users
   return {
-    ...u,
+    id: u.id,
+    username: u.username,
     email: '',
+    name: u.name,
+    organization: u.organization,
+    role: u.role,
+    region: u.region,
+    bio: u.bio,
+    preferredLang: u.preferredLang,
+    bankName: canSeeBank ? u.bankName : undefined,
     bankAccountNo: canSeeBank ? u.bankAccountNo : undefined,
+    bankAccountName: canSeeBank ? u.bankAccountName : undefined,
+    verified: u.verified,
+    verificationStatus: u.verificationStatus,
+    createdAt: u.createdAt,
   };
 }
 
 function redactFarmGatePrice(lot: HarvestLot): HarvestLot {
-  return { ...lot, farmGateIdrPerKg: 0 };
+  return { ...lot, farmGateIdrPerKg: 0, geoJsonSnippet: undefined };
+}
+
+function stripOrderBase64Proofs<T extends { id: string; paymentProof?: { proofImage: string }; dispute?: { mutationProofImage: string } }>(
+  orders: T[]
+): T[] {
+  return orders.map((o) => {
+    const next = { ...o };
+    if (next.paymentProof && next.paymentProof.proofImage?.startsWith('data:image/')) {
+      next.paymentProof = { ...next.paymentProof, proofImage: `/api/orders/${o.id}/proof?kind=payment` };
+    }
+    if (next.dispute && next.dispute.mutationProofImage?.startsWith('data:image/')) {
+      next.dispute = { ...next.dispute, mutationProofImage: `/api/orders/${o.id}/proof?kind=dispute` };
+    }
+    return next;
+  });
 }
 
 export async function GET() {
@@ -75,7 +108,7 @@ export async function GET() {
       partnerships: db.partnerships,
       harvestLots: db.harvestLots,
       processedBatches: db.processedBatches,
-      purchaseOrders: db.purchaseOrders,
+      purchaseOrders: stripOrderBase64Proofs(db.purchaseOrders),
       agentRuns: db.agentRuns,
       reviews: db.reviews || [],
       vouchers: db.vouchers || [],
@@ -131,7 +164,7 @@ export async function GET() {
     partnerships,
     harvestLots,
     processedBatches: db.processedBatches,
-    purchaseOrders,
+    purchaseOrders: stripOrderBase64Proofs(purchaseOrders),
     agentRuns,
     reviews: db.reviews || [],
     vouchers:

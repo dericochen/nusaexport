@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, CreditCard, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
+import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
 import { BuyerOrderExtras, PdfGuideButton } from './TradeExtrasPanels';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
@@ -17,8 +18,37 @@ interface Props {
 }
 
 export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
+  const { t } = useLang();
+  const [agentGoal, setAgentGoal] = React.useState('Siapkan 100 kg Arabika cupping >= 85 CIF Jerman');
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
+
+  async function handleRunAgent(e: React.FormEvent) {
+    e.preventDefault();
+    await onAction(async () => {
+      const res = await fetch('/api/agent/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ goal: agentGoal }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Agen gagal dijalankan');
+      onFeedback(data.run.status === 'FAILED' ? 'err' : 'ok', data.run.summary);
+    });
+  }
+
+  async function handleGate1(orderId: string, decision: 'approve' | 'reject') {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memproses Gate 1');
+      onFeedback('ok', data.order.note);
+    });
+  }
 
   async function handleFundEscrow(orderId: string) {
     await onAction(async () => {
@@ -138,6 +168,26 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                       HS {po.hsCode} · {po.complianceStatus}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
+                      {po.status === 'AWAITING_EXPORTER' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleGate1(po.id, 'reject')}
+                            className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
+                          >
+                            {t('Tolak', 'Reject')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleGate1(po.id, 'approve')}
+                            className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
+                          >
+                            {t('Setujui Gate 1', 'Approve Gate 1')}
+                          </button>
+                        </>
+                      )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) &&
                         (po.escrowStatus || 'UNPAID') === 'UNPAID' && (
                           <button
@@ -166,7 +216,27 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         </section>
 
         <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-5">
-          <h2 className="text-base font-semibold text-ink">Jejak Agen Logistik & Kepatuhan</h2>
+          <h2 className="text-base font-semibold text-ink">{t('Agen Pengadaan AI (Multi-Turn Tool Calling)', 'AI Procurement Agent (Multi-Turn Tools)')}</h2>
+          <form onSubmit={handleRunAgent} className="mt-3 space-y-2.5">
+            <textarea
+              rows={2}
+              value={agentGoal}
+              onChange={(e) => setAgentGoal(e.target.value)}
+              placeholder={t('Contoh: Siapkan 100 kg Arabika cupping >= 85 CIF Jerman', 'Example: Source 100 kg Arabica cupping >= 85 CIF Germany')}
+              className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-accent py-2 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+            >
+              {busy ? t('Agen sedang memanggil tools...', 'Agent calling tools...') : t('Jalankan Agen AI (Stop di Gate 1)', 'Run AI Agent (Pause at Gate 1)')}
+            </button>
+          </form>
+
+          <h3 className="mt-5 border-t border-border pt-4 text-sm font-semibold text-ink">
+            {t('Jejak Agen Logistik & Kepatuhan', 'Agent Tool-Call Trace')}
+          </h3>
           {myRuns.length === 0 ? (
             <p className="mt-4 text-xs text-ink-secondary">
               Saat Anda checkout borongan di Marketplace, agen otomatis menghitung rute, tarif, EUDR, dan dokumen ekspor di sini.
@@ -180,7 +250,10 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                 {myRuns[0].steps.map((s) => (
                   <li key={s.step} className="relative">
                     <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-surface" />
-                    <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-xs font-medium text-ink">{s.tool}</p>
+                      <span className="font-mono text-[10px] text-ink-muted tabular-nums">{s.durationMs} ms</span>
+                    </div>
                     <p className="mt-0.5 text-xs text-ink-secondary">{s.summary}</p>
                   </li>
                 ))}

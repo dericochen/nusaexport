@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
@@ -67,17 +68,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Pengajuan atau kemitraan dengan pihak ini sudah ada' }, { status: 409 });
   }
 
+  // Always require explicit consent from the receiving counterparty before activating access
   const partnership: Partnership = {
-    id: `prt-${Date.now()}`,
+    id: `prt-${crypto.randomUUID().slice(0, 8)}`,
     type,
     applicantId,
     targetId,
     initiatedBy,
-    status: initiatedBy === 'target' ? 'APPROVED' : 'PENDING',
+    status: 'PENDING',
     pitch,
     proposedRate: proposedRate || '-',
     createdAt: new Date().toISOString(),
-    decidedAt: initiatedBy === 'target' ? new Date().toISOString() : null,
+    decidedAt: null,
   };
 
   db.partnerships.unshift(partnership);

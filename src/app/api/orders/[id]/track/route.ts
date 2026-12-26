@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
+import { isSafeHttpsUrl } from '@/lib/validation';
 import type { ShipmentMeta, ShipmentStage } from '@/lib/types';
 
 const STAGE_ORDER: ShipmentStage[] = [
@@ -71,13 +72,20 @@ export async function POST(
 
   if (body.action === 'update_tracking') {
     const m = body.shipmentMeta || {};
+    const rawCarrierUrl = String(m.carrierUrl ?? po.shipmentMeta?.carrierUrl ?? '').trim();
+    if (rawCarrierUrl && !isSafeHttpsUrl(rawCarrierUrl)) {
+      return NextResponse.json(
+        { error: 'URL pelacakan kurir harus menggunakan https:// yang valid.' },
+        { status: 400 }
+      );
+    }
     po.shipmentMeta = {
       vesselName: String(m.vesselName ?? po.shipmentMeta?.vesselName ?? '').trim() || undefined,
       containerNumber:
         String(m.containerNumber ?? po.shipmentMeta?.containerNumber ?? '').trim() || undefined,
       trackingNumber:
         String(m.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? '').trim() || undefined,
-      carrierUrl: String(m.carrierUrl ?? po.shipmentMeta?.carrierUrl ?? '').trim() || undefined,
+      carrierUrl: rawCarrierUrl || undefined,
       updatedAt: now,
     };
     const detail = [

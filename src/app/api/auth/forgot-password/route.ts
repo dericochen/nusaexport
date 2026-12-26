@@ -2,8 +2,16 @@ import { NextResponse } from 'next/server';
 import { signPasswordResetToken } from '@/lib/auth';
 import { isEmailConfigured, sendPasswordResetEmail } from '@/lib/email';
 import { getDatabase } from '@/lib/store';
+import { checkRateLimit, getClientIp } from '@/lib/validation';
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit('auth_forgot', getClientIp(req), 5, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak permintaan reset password. Coba lagi sebentar.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as { email?: string };
   const email = String(body.email || '').trim().toLowerCase();
 

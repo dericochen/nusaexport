@@ -16,6 +16,7 @@ import {
   validateAddressMatchesCountry,
 } from '@/lib/shipping';
 import { getDatabase } from '@/lib/store';
+import { checkRateLimit, getClientIp, mergeCartItems } from '@/lib/validation';
 import type {
   CartItemInput,
   DestinationCountry,
@@ -26,22 +27,15 @@ import type {
 } from '@/lib/types';
 
 const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
-const ipBuckets = new Map<string, number[]>();
-const WINDOW_MS = 60_000;
-const MAX_PER_MIN = 20;
 
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'anon';
-  const now = Date.now();
-  const hits = (ipBuckets.get(ip) || []).filter((ts) => now - ts < WINDOW_MS);
-  if (hits.length >= MAX_PER_MIN) {
+  const rl = checkRateLimit('marketplace_quote', getClientIp(req), 20, 60_000);
+  if (!rl.allowed) {
     return NextResponse.json(
       { error: 'Terlalu banyak perhitungan ongkir. Tunggu sebentar lalu coba lagi.' },
-      { status: 429 }
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
     );
   }
-  hits.push(now);
-  ipBuckets.set(ip, hits);
 
   const body = (await req.json().catch(() => ({}))) as {
     items?: CartItemInput[];
@@ -84,11 +78,18 @@ export async function POST(req: Request) {
       }
     }
 
+    const mergedItems = mergeCartItems(items);
     const db = await getDatabase();
-    const validBatches = items.map((item) => {
+    const validBatches = mergedItems.map((item) => {
       const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
       if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
       const isSample = item.orderType === 'SAMPLE';
+      if (isSample && (item.qtyKg < 0.5 || item.qtyKg > 5)) {
+        throw new Error(`Sampel ${batch.code} harus antara 0.5–5 kg`);
+      }
+      if (!isSample && (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg)) {
+        throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
+      }
       const price = isSample
         ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
         : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
@@ -218,7 +219,7 @@ export async function POST(req: Request) {
 
     const quote = await runShippingLogisticsAgent(
       db,
-      items,
+      mergedItems,
       destinationCountry,
       incoterms,
       priority,

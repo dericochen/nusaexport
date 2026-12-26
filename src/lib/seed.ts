@@ -1,16 +1,17 @@
-import crypto from 'crypto';
+import { hashPassword } from './auth.ts';
 import { buildNationalCatalog } from './catalog50.ts';
 import type { NusaDatabase } from './types';
 
 function seedHash(password: string): string {
-  return crypto.scryptSync(password, 'nusaexport-salt-v1', 32).toString('hex');
+  // Always use per-user random salt (salt:hash) for every seeded account
+  return hashPassword(password);
 }
 
-export const ADMIN_INITIAL_PASSWORD = 'Nusa#74Kp9mVx!28';
+export const ADMIN_INITIAL_PASSWORD = process.env.ADMIN_SEED_PASSWORD || 'Nusa#74Kp9mVx!28';
 
 export function createSeedData(): NusaDatabase {
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
-  const memberPass = seedHash('NusaMember#2026');
+  const memberPass = () => seedHash(process.env.DEMO_MEMBER_PASSWORD || 'NusaMember#2026');
   const adminPass = seedHash(ADMIN_INITIAL_PASSWORD);
 
   return {
@@ -30,22 +31,7 @@ export function createSeedData(): NusaDatabase {
         verificationStatus: 'VERIFIED',
         createdAt: daysAgo(60),
       },
-      // Easy test accounts requested by owner (Admin, Buyer, Seller with active products)
-      {
-        id: 'usr-adm-easy',
-        username: 'adminkopi',
-        email: 'admin@nusaexport.id',
-        passwordHash: seedHash('Admin123!'),
-        name: 'Admin Utama NusaExport',
-        organization: 'NusaExport Control Center',
-        role: 'admin',
-        region: 'Jakarta, Indonesia',
-        bio: 'Akun admin untuk verifikasi akun, kurasi produk, dan pemeriksaan sengketa bukti transfer.',
-        preferredLang: 'id',
-        verified: true,
-        verificationStatus: 'VERIFIED',
-        createdAt: daysAgo(59),
-      },
+      // Easy demo accounts (Buyer, Seller with active products; single admin above for stronger security)
       {
         id: 'usr-buy-easy',
         username: 'buyer123',
@@ -104,7 +90,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-exp-1',
         username: 'andi_nusaexport',
         email: 'exporter@nusaexport.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Andi Pratama',
         organization: 'NusaExport Trading PT',
         role: 'exporter',
@@ -118,7 +104,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-exp-2',
         username: 'clara_archipelago',
         email: 'sourcing@archipelagocoffee.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Clara Wijaya',
         organization: 'Archipelago Roasters Export',
         role: 'exporter',
@@ -133,7 +119,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-buy-1',
         username: 'nordic_roastery',
         email: 'procurement@nordicbean.de',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Lukas Weber',
         organization: 'Nordic Bean Roastery GmbH',
         role: 'buyer',
@@ -147,7 +133,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-buy-2',
         username: 'merlion_roast',
         email: 'hello@merlioncoffee.sg',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Rachel Tan',
         organization: 'Merlion Craft Roasters Pte Ltd',
         role: 'buyer',
@@ -162,7 +148,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-sup-1',
         username: 'gayo_mill',
         email: 'gayo@mill.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Fajar Maulana',
         organization: 'Gayo Highland Mill',
         role: 'supplier',
@@ -180,7 +166,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-sup-2',
         username: 'toraja_mill',
         email: 'toraja@mill.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Daniel Pongtiku',
         organization: 'Toraja Origin Mill',
         role: 'supplier',
@@ -198,7 +184,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-sup-3',
         username: 'lampung_mill',
         email: 'lampung@mill.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Budi Santoso',
         organization: 'Lampung Fine Mill',
         role: 'supplier',
@@ -217,7 +203,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-frm-1',
         username: 'rahmat_gayo',
         email: 'rahmat@tani.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Pak Rahmat Gayo',
         organization: 'Kebun Takengon Utara (3.5 Ha)',
         role: 'farmer',
@@ -231,7 +217,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-frm-2',
         username: 'siti_gayo',
         email: 'siti@tani.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Bu Siti Aminah',
         organization: 'Kebun Bebesen Lestari (2.8 Ha)',
         role: 'farmer',
@@ -245,7 +231,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-frm-3',
         username: 'yohanis_toraja',
         email: 'yohanis@tani.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Yohanis Tandi',
         organization: 'Kebun Sesean Toraja (4.0 Ha)',
         role: 'farmer',
@@ -259,7 +245,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-frm-4',
         username: 'slamet_lampung',
         email: 'slamet@tani.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'Slamet Riyadi',
         organization: 'Kebun Sumber Jaya (6.0 Ha)',
         role: 'farmer',
@@ -273,7 +259,7 @@ export function createSeedData(): NusaDatabase {
         id: 'usr-frm-5',
         username: 'made_kintamani',
         email: 'made@tani.id',
-        passwordHash: memberPass,
+        passwordHash: memberPass(),
         name: 'I Made Wijaya',
         organization: 'Subak Abian Kintamani (3.2 Ha)',
         role: 'farmer',

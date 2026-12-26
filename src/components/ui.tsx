@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useLang } from './LanguageProvider';
 import type {
   AgentRun,
   FxRate,
@@ -49,47 +50,124 @@ export function roleLabel(role: Role): string {
   return 'Admin';
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const map: Record<string, { label: string; cls: string }> = {
-    NEW: { label: 'Akun Baru', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    VERIFIED: { label: 'Terverifikasi', cls: 'bg-accent-soft text-accent border-accent/20' },
-    SUSPENDED: { label: 'Nonaktif', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    PENDING: { label: 'Menunggu', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    APPROVED: { label: 'Bermitra', cls: 'bg-accent-soft text-accent border-accent/20' },
-    REJECTED: { label: 'Ditolak', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    AVAILABLE: { label: 'Tersedia', cls: 'bg-accent-soft text-accent border-accent/20' },
-    BATCHED: { label: 'Dibatch', cls: 'bg-surface-muted text-ink-secondary border-border' },
-    LOCKED: { label: 'Terkunci PO', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    READY: { label: 'Siap jual', cls: 'bg-accent-soft text-accent border-accent/20' },
-    RESERVED: { label: 'Direservasi', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    EXPORTED: { label: 'Terekspor', cls: 'bg-surface-muted text-ink border-border' },
-    AWAITING_EXPORTER: { label: 'Konfirmasi Buyer', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    AWAITING_SUPPLIERS: { label: 'Konfirmasi Seller', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
-    APPROVED_READY: { label: 'Siap ekspor', cls: 'bg-accent-soft text-accent border-accent/20' },
-    CANCELLED: { label: 'Dibatalkan', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    WAITING_SELLER_CHECK: { label: 'Cek Bukti Transfer', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    DISPUTED_NOT_RECEIVED: { label: 'Sengketa (Admin)', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    REFUND_REQUESTED: { label: 'Ajuan Refund', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    REFUNDED: { label: 'Dana Dikembalikan', cls: 'bg-surface-muted text-ink border-border' },
-    ACTIVE: { label: 'Kontrak Aktif', cls: 'bg-accent-soft text-accent border-accent/20' },
-    PENDING_SELLER: { label: 'Menunggu Seller', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    PENDING_BUYER: { label: 'Menunggu Buyer', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
-    WAITING_APPROVAL: { label: 'Menunggu persetujuan', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    COMPLETED: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },
-    DONE: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },
-    FAILED: { label: 'Gagal', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
-    UNPAID: { label: 'Escrow Belum Didanai', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    ESCROW_FUNDED: { label: 'Escrow Terdanai', cls: 'bg-accent-soft text-accent border-accent/20' },
-    RELEASED: { label: 'Escrow Cair', cls: 'bg-surface-muted text-ink border-border' },
-    PREPARING: { label: 'Persiapan Kargo', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
-    CUSTOMS_CLEARANCE: { label: 'Bea Cukai Ekspor', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    IN_TRANSIT: { label: 'Dalam Pengapalan', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
-    DELIVERED: { label: 'Tiba di Tujuan', cls: 'bg-accent-soft text-accent border-accent/20' },
+export function useStatusLabel(status: string): string {
+  const { lang } = useLang();
+  const idMap: Record<string, string> = {
+    NEW: 'Akun Baru',
+    VERIFIED: 'Terverifikasi',
+    SUSPENDED: 'Nonaktif',
+    PENDING: 'Menunggu',
+    APPROVED: 'Bermitra',
+    REJECTED: 'Ditolak',
+    AVAILABLE: 'Tersedia',
+    BATCHED: 'Dibatch',
+    LOCKED: 'Terkunci PO',
+    READY: 'Siap jual',
+    RESERVED: 'Direservasi',
+    EXPORTED: 'Terekspor',
+    AWAITING_EXPORTER: 'Konfirmasi Buyer',
+    AWAITING_SUPPLIERS: 'Konfirmasi Seller',
+    APPROVED_READY: 'Siap ekspor',
+    CANCELLED: 'Dibatalkan',
+    WAITING_SELLER_CHECK: 'Cek Bukti Transfer',
+    DISPUTED_NOT_RECEIVED: 'Sengketa (Admin)',
+    REFUND_REQUESTED: 'Ajuan Refund',
+    REFUNDED: 'Dana Dikembalikan',
+    ACTIVE: 'Kontrak Aktif',
+    PENDING_SELLER: 'Menunggu Seller',
+    PENDING_BUYER: 'Menunggu Buyer',
+    WAITING_APPROVAL: 'Menunggu persetujuan',
+    COMPLETED: 'Selesai',
+    DONE: 'Selesai',
+    FAILED: 'Gagal',
+    UNPAID: 'Menunggu Pembayaran',
+    ESCROW_FUNDED: 'Proteksi Transfer Aktif',
+    RELEASED: 'Selesai & Cair',
+    PREPARING: 'Persiapan Kargo',
+    CUSTOMS_CLEARANCE: 'Bea Cukai Ekspor',
+    IN_TRANSIT: 'Dalam Pengapalan',
+    DELIVERED: 'Tiba di Tujuan',
   };
-  const info = map[status] || { label: status, cls: 'bg-surface-muted text-ink-secondary border-border' };
+  const enMap: Record<string, string> = {
+    NEW: 'New Account',
+    VERIFIED: 'Verified',
+    SUSPENDED: 'Suspended',
+    PENDING: 'Pending',
+    APPROVED: 'Approved',
+    REJECTED: 'Rejected',
+    AVAILABLE: 'Available',
+    BATCHED: 'Batched',
+    LOCKED: 'Locked (PO)',
+    READY: 'Ready',
+    RESERVED: 'Reserved',
+    EXPORTED: 'Exported',
+    AWAITING_EXPORTER: 'Awaiting Gate 1',
+    AWAITING_SUPPLIERS: 'Awaiting Gate 2',
+    APPROVED_READY: 'Ready to Ship',
+    CANCELLED: 'Cancelled',
+    WAITING_SELLER_CHECK: 'Verify Transfer Proof',
+    DISPUTED_NOT_RECEIVED: 'Disputed (Admin)',
+    REFUND_REQUESTED: 'Refund Requested',
+    REFUNDED: 'Refunded',
+    ACTIVE: 'Active Contract',
+    PENDING_SELLER: 'Awaiting Seller',
+    PENDING_BUYER: 'Awaiting Buyer',
+    WAITING_APPROVAL: 'Waiting Approval',
+    COMPLETED: 'Completed',
+    DONE: 'Done',
+    FAILED: 'Failed',
+    UNPAID: 'Awaiting Payment',
+    ESCROW_FUNDED: 'Transfer Protected',
+    RELEASED: 'Completed',
+    PREPARING: 'Preparing Cargo',
+    CUSTOMS_CLEARANCE: 'Customs Clearance',
+    IN_TRANSIT: 'In Transit',
+    DELIVERED: 'Delivered',
+  };
+  return (lang === 'en' ? enMap[status] : idMap[status]) || status;
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  const label = useStatusLabel(status);
+  const clsMap: Record<string, string> = {
+    NEW: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    VERIFIED: 'bg-accent-soft text-accent border-accent/20',
+    SUSPENDED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    PENDING: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    APPROVED: 'bg-accent-soft text-accent border-accent/20',
+    REJECTED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    AVAILABLE: 'bg-accent-soft text-accent border-accent/20',
+    BATCHED: 'bg-surface-muted text-ink-secondary border-border',
+    LOCKED: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    READY: 'bg-accent-soft text-accent border-accent/20',
+    RESERVED: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    EXPORTED: 'bg-surface-muted text-ink border-border',
+    AWAITING_EXPORTER: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    AWAITING_SUPPLIERS: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]',
+    APPROVED_READY: 'bg-accent-soft text-accent border-accent/20',
+    CANCELLED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    WAITING_SELLER_CHECK: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    DISPUTED_NOT_RECEIVED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    REFUND_REQUESTED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    REFUNDED: 'bg-surface-muted text-ink border-border',
+    ACTIVE: 'bg-accent-soft text-accent border-accent/20',
+    PENDING_SELLER: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    PENDING_BUYER: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]',
+    WAITING_APPROVAL: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    COMPLETED: 'bg-accent-soft text-accent border-accent/20',
+    DONE: 'bg-accent-soft text-accent border-accent/20',
+    FAILED: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]',
+    UNPAID: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    ESCROW_FUNDED: 'bg-accent-soft text-accent border-accent/20',
+    RELEASED: 'bg-surface-muted text-ink border-border',
+    PREPARING: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]',
+    CUSTOMS_CLEARANCE: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]',
+    IN_TRANSIT: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]',
+    DELIVERED: 'bg-accent-soft text-accent border-accent/20',
+  };
   return (
-    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${info.cls}`}>
-      {info.label}
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${clsMap[status] || 'bg-surface-muted text-ink-secondary border-border'}`}>
+      {label}
     </span>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, CreditCard, Download, MapPin, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
 import OrderTimeline from './OrderTimeline';
@@ -47,15 +47,12 @@ export default function ExporterWorkspace({
   const [selectedSupplierIds, setSelectedSupplierIds] = useState<string[]>(() =>
     approvedSuppliers.map((s) => s.id)
   );
-  // Keep selection synced when a new Petani/Koperasi partner is approved
-  useEffect(() => {
-    setSelectedSupplierIds((prev) => {
-      const valid = new Set(approvedSuppliers.map((s) => s.id));
-      const kept = prev.filter((id) => valid.has(id));
-      const missing = approvedSuppliers.map((s) => s.id).filter((id) => !kept.includes(id));
-      return missing.length > 0 && kept.length === 0 ? approvedSuppliers.map((s) => s.id) : kept;
-    });
-  }, [approvedSuppliers]);
+  // Derive effective selection so newly approved partners remain synced without effect setState
+  const effectiveSelectedSupplierIds = useMemo(() => {
+    const valid = new Set(approvedSuppliers.map((s) => s.id));
+    const kept = selectedSupplierIds.filter((id) => valid.has(id));
+    return kept.length > 0 ? kept : approvedSuppliers.map((s) => s.id);
+  }, [selectedSupplierIds, approvedSuppliers]);
   const [goal, setGoal] = useState(QUICK_GOALS[0]);
 
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
@@ -63,13 +60,16 @@ export default function ExporterWorkspace({
   const latestRun = myRuns[0] || null;
 
   function toggleSupplier(id: string) {
-    setSelectedSupplierIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSelectedSupplierIds((prev) => {
+      const base = prev.length > 0 ? prev : effectiveSelectedSupplierIds;
+      return base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+    });
   }
 
   async function handleRunAgent(e: React.FormEvent) {
     e.preventDefault();
     await onAction(async () => {
-      const scope = selectedSupplierIds.length > 0 ? selectedSupplierIds : approvedSuppliers.map((s) => s.id);
+      const scope = effectiveSelectedSupplierIds;
       const res = await fetch('/api/agent/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -313,7 +313,7 @@ export default function ExporterWorkspace({
             ) : (
               <div className="flex flex-wrap gap-2">
                 {approvedSuppliers.map((sup) => {
-                  const active = selectedSupplierIds.includes(sup.id);
+                  const active = effectiveSelectedSupplierIds.includes(sup.id);
                   const readyKg = state.processedBatches
                     .filter((b) => b.supplierId === sup.id && b.status === 'READY')
                     .reduce((s, b) => s + b.availableKg, 0);

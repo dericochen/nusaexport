@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Coffee, MailCheck, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, MailCheck, XCircle } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import { SpotlightTiltCard } from '@/components/MotionPrimitives';
 

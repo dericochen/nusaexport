@@ -16,8 +16,10 @@ import {
   resolveCountryName,
   validateAddressMatchesCountry,
 } from '@/lib/shipping';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getDatabase, getStorageMode, redeemVoucherInDb, saveDatabase } from '@/lib/store';
+import { mergeCartItems } from '@/lib/validation';
 import {
+  computeDiscountForSeller,
   evaluateVoucher,
   findActiveContract,
   redeemVoucherAtomic,
@@ -104,11 +106,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: check.error }, { status: 400 });
     }
 
-    const validBatches = items.map((item) => {
+    const mergedItems = mergeCartItems(items);
+    const validBatches = mergedItems.map((item) => {
       const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
       if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
       const isSample = item.orderType === 'SAMPLE';
-      const activeContract = !isSample ? findActiveContract(db.contracts, user.id, batch.id) : undefined;
+      if (isSample && (item.qtyKg < 0.5 || item.qtyKg > 5)) {
+        throw new Error(`Sampel ${batch.code} harus antara 0.5–5 kg`);
+      }
+      if (!isSample && (item.qtyKg < batch.minOrderKg || item.qtyKg > batch.availableKg)) {
+        throw new Error(`Jumlah untuk ${batch.code} harus antara ${batch.minOrderKg}–${batch.availableKg} kg`);
+      }
+      const activeContract = !isSample ? findActiveContract(db.contracts, user.id, batch.id, item.qtyKg) : undefined;
       const price = activeContract
         ? activeContract.fixedUnitPriceUsd
         : isSample
@@ -235,38 +244,67 @@ export async function POST(req: Request) {
       };
     }
 
-    // Execute checkout inside atomic voucher lock if a voucher code is supplied
+    // Execute checkout with cross-instance Postgres atomic voucher RPC (or local mutex fallback)
     const sellerIds = validBatches.map((x) => x.batch.supplierId);
+    const voucherLines = validBatches.map((x) => ({
+      sellerId: x.batch.supplierId,
+      subtotalUsd: Number((x.price * x.qtyKg).toFixed(2)),
+      qtyKg: x.qtyKg,
+    }));
     const finalizeOrder = async () => {
       let voucherDiscountUsd = 0;
       let appliedCode: string | undefined;
       if (voucherCode) {
-        const freshDb = await getDatabase();
-        const checkV = evaluateVoucher(
-          freshDb.vouchers || [],
-          voucherCode,
-          user.id,
-          subtotalUsd,
-          totalKg,
-          sellerIds
-        );
-        if (!checkV.ok) {
-          throw new Error(checkV.error);
+        if (getStorageMode() === 'supabase') {
+          const freshDb = await getDatabase();
+          const checkV = evaluateVoucher(
+            freshDb.vouchers || [],
+            voucherCode,
+            user.id,
+            subtotalUsd,
+            totalKg,
+            sellerIds,
+            voucherLines
+          );
+          if (!checkV.ok) throw new Error(checkV.error);
+          const rpcRes = await redeemVoucherInDb(voucherCode, user.id);
+          if (!rpcRes || !rpcRes.ok || !rpcRes.voucher) {
+            throw new Error(rpcRes?.error || `Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
+          }
+          const matchedSub = voucherLines
+            .filter((l) => l.sellerId === rpcRes.voucher!.sellerId)
+            .reduce((s, l) => s + l.subtotalUsd, 0);
+          voucherDiscountUsd = computeDiscountForSeller(rpcRes.voucher, matchedSub);
+          appliedCode = rpcRes.voucher.code;
+          // Sync latest voucher state so saveDatabase never regresses used_count
+          const latestDb = await getDatabase();
+          db.vouchers = latestDb.vouchers;
+        } else {
+          const freshDb = await getDatabase();
+          const checkV = evaluateVoucher(
+            freshDb.vouchers || [],
+            voucherCode,
+            user.id,
+            subtotalUsd,
+            totalKg,
+            sellerIds,
+            voucherLines
+          );
+          if (!checkV.ok) throw new Error(checkV.error);
+          const okRedeem = redeemVoucherAtomic(freshDb, voucherCode, user.id);
+          if (!okRedeem) {
+            throw new Error(`Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
+          }
+          db.vouchers = freshDb.vouchers;
+          voucherDiscountUsd = checkV.discountUsd;
+          appliedCode = checkV.voucher.code;
         }
-        const okRedeem = redeemVoucherAtomic(freshDb, voucherCode, user.id);
-        if (!okRedeem) {
-          throw new Error(`Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
-        }
-        // Sync updated voucher counters into our db object before saveDatabase
-        db.vouchers = freshDb.vouchers;
-        voucherDiscountUsd = checkV.discountUsd;
-        appliedCode = checkV.voucher.code;
       }
 
       const result = await runMarketplaceCheckoutAgent(
         db,
         user,
-        items,
+        mergedItems,
         destinationCountry,
         incoterms,
         priority,
@@ -274,14 +312,16 @@ export async function POST(req: Request) {
         liveEstimate
       );
 
-      // Apply locked contract pricing override if any batch has an ACTIVE annual contract
+      // Apply locked contract pricing tracking & increment fulfilledKg on active contracts
       const contractItems = validBatches.filter((x) => x.contractId);
       if (contractItems.length > 0) {
         result.stagedOrder.contractId = contractItems[0].contractId;
-        const contractSubtotal = validBatches.reduce((s, x) => s + x.price * x.qtyKg, 0);
-        const diff = subtotalUsd - contractSubtotal;
-        if (Math.abs(diff) > 0.001) {
-          result.stagedOrder.totalUsd = Number(Math.max(1, result.stagedOrder.totalUsd - diff).toFixed(2));
+        for (const ci of contractItems) {
+          const ctr = (db.contracts || []).find((c) => c.id === ci.contractId);
+          if (ctr) {
+            ctr.fulfilledKg = (ctr.fulfilledKg ?? 0) + ci.qtyKg;
+            ctr.updatedAt = new Date().toISOString();
+          }
         }
         result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
         result.stagedOrder.auditEvents.push({
@@ -289,7 +329,7 @@ export async function POST(req: Request) {
           actor: 'Sistem Kontrak',
           role: 'system',
           event: 'CONTRACT_PRICE_LOCKED',
-          detail: `Harga kontrak tahunan aktif (${contractItems[0].contractId}) diterapkan otomatis.`,
+          detail: `Harga kontrak tahunan aktif (${contractItems[0].contractId}) diterapkan & kuota kontrak tercatat.`,
         });
       }
 

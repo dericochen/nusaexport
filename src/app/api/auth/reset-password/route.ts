@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, parsePasswordResetUserId, verifyPasswordResetToken } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
+import { checkRateLimit, getClientIp } from '@/lib/validation';
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit('auth_reset', getClientIp(req), 8, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak percobaan reset password. Coba lagi sebentar.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
+    );
+  }
   const body = (await req.json().catch(() => ({}))) as {
     token?: string;
     newPassword?: string;

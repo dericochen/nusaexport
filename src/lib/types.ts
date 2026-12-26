@@ -184,6 +184,7 @@ export interface ProcessedBatch {
   featured: boolean;
   verifiedListing: boolean;
   imageUrl: string;
+  isDemoCatalog?: boolean;
   status: 'READY' | 'RESERVED' | 'EXPORTED';
   links: BatchLink[];
   createdAt: string;
@@ -245,6 +246,14 @@ export interface PaymentProof {
   proofImage: string;
   senderName?: string;
   paidAt: string;
+  sellerBankAccounts?: Array<{
+    sellerId: string;
+    sellerName: string;
+    bankName: string;
+    bankAccountNo: string;
+    bankAccountName: string;
+    amountUsd: number;
+  }>;
   note?: string;
 }
 
@@ -344,6 +353,7 @@ export interface PurchaseOrder {
 export interface AgentStep {
   step: number;
   tool: string;
+  source?: 'gemini-tool-call' | 'deterministic-tool' | 'hitl-gate';
   status: 'DONE' | 'WAITING_APPROVAL' | 'FAILED';
   summary: string;
   durationMs: number;
@@ -442,6 +452,7 @@ export interface SupplyContract {
   initiatedBy: 'buyer' | 'seller';
   fixedUnitPriceUsd: number;
   committedKgPerYear: number;
+  fulfilledKg?: number;
   startDate: string;
   endDate: string;
   terms: string;

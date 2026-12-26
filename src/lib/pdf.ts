@@ -45,14 +45,15 @@ export function buildExportPackPdfBase64(
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
+  const lb = po.logisticsBreakdown;
   const summaryLines = [
     `Pengekspor / Pembeli: ${po.exporterName} -> ${po.buyerName}`,
-    `Tujuan: ${rule.countryName} (${rule.destPort})`,
+    `Tujuan: ${rule.countryName} (${lb?.destinationPort || rule.destPort})`,
     `Komoditas: ${po.variety} — ${po.allocatedKg.toLocaleString('id-ID')} kg (${po.allocations.length} petani/koperasi)`,
     `Ketentuan: ${po.incoterms}  |  Harga Rata-rata: USD ${po.unitPriceUsd.toFixed(2)}/kg  |  Kurs: IDR ${po.fxRateIdr.toLocaleString('id-ID')}`,
     `Total Nilai: USD ${po.totalUsd.toLocaleString('en-US')}  (IDR ${po.totalIdr.toLocaleString('id-ID')})`,
-    `Skema Tarif: ${rule.tariffScheme}`,
-    `Kepatuhan: ${po.complianceStatus}  |  Escrow: ${po.escrowStatus || 'UNPAID'}  |  Pengiriman: ${po.shipmentStage || 'PENDING'}`,
+    `Skema Tarif: ${lb?.tariffScheme || rule.tariffScheme}`,
+    `Kepatuhan: ${po.complianceStatus}  |  Proteksi Bayar: ${po.paymentStatus || po.escrowStatus || 'UNPAID'}  |  Pengiriman: ${po.shipmentStage || 'PENDING'}`,
   ];
   for (const line of summaryLines) {
     ensureSpace(16);

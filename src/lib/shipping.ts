@@ -7,6 +7,26 @@ import type {
   ShippingPriority,
 } from './types';
 
+export const AUTHORITATIVE_TARIFFS: Record<
+  string,
+  { importDutyPct: number; vatPct: number; tariffScheme: string; hsCode: string }
+> = {
+  DE: { importDutyPct: 0, vatPct: 7, tariffScheme: 'EU MFN 0% Green Coffee + 7% Reduced Import VAT (UStG Anlage 2)', hsCode: '0901.11.20' },
+  NL: { importDutyPct: 0, vatPct: 9, tariffScheme: 'EU MFN 0% Green Coffee + 9% Reduced Import VAT (NL)', hsCode: '0901.11.00' },
+  FR: { importDutyPct: 0, vatPct: 5.5, tariffScheme: 'EU MFN 0% Green Coffee + 5.5% Reduced VAT (FR)', hsCode: '0901.11.00' },
+  IT: { importDutyPct: 0, vatPct: 22, tariffScheme: 'EU MFN 0% Green Coffee + 22% Standard Import VAT (IT)', hsCode: '0901.11.00' },
+  GB: { importDutyPct: 0, vatPct: 0, tariffScheme: 'UK Global Tariff 0% Duty + 0% Zero-Rated Food VAT', hsCode: '0901.11.00' },
+  JP: { importDutyPct: 0, vatPct: 8, tariffScheme: 'IJEPA Preferential 0% Duty + 8% Reduced Consumption Tax', hsCode: '0901.11.10' },
+  KR: { importDutyPct: 2, vatPct: 10, tariffScheme: 'AKFTA Preferential Duty + 10% VAT (KR)', hsCode: '0901.11.10' },
+  US: { importDutyPct: 0, vatPct: 0, tariffScheme: 'US HTS 0901.11.00 Duty-Free (0%)', hsCode: '0901.11.00' },
+  SG: { importDutyPct: 0, vatPct: 9, tariffScheme: 'ASEAN ATIGA 0% Duty + 9% GST', hsCode: '0901.11.10' },
+  MY: { importDutyPct: 0, vatPct: 0, tariffScheme: 'ASEAN ATIGA 0% Duty (Green Coffee Exempt)', hsCode: '0901.11.10' },
+  AU: { importDutyPct: 0, vatPct: 10, tariffScheme: 'IA-CEPA 0% Duty + 10% GST', hsCode: '0901.11.00' },
+  AE: { importDutyPct: 5, vatPct: 5, tariffScheme: 'GCC 5% Customs Duty + 5% VAT', hsCode: '0901.11.00' },
+  SA: { importDutyPct: 5, vatPct: 15, tariffScheme: 'GCC 5% Customs Duty + 15% VAT', hsCode: '0901.11.00' },
+  ID: { importDutyPct: 0, vatPct: 11, tariffScheme: 'Domestik Indonesia 0% Bea Masuk + 11% PPN', hsCode: '0901.11.10' },
+};
+
 export interface GeoCoords {
   lat: number;
   lng: number;
@@ -239,7 +259,7 @@ export async function validateAddressMatchesCountry(
       {
         signal: AbortSignal.timeout(3500),
         headers: {
-          'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+          'User-Agent': 'NusaExport/1.0 (https://nusaexport.vercel.app)',
           'Accept-Language': 'id,en',
         },
       }
@@ -278,7 +298,7 @@ export async function validateAddressMatchesCountry(
       {
         signal: AbortSignal.timeout(3500),
         headers: {
-          'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+          'User-Agent': 'NusaExport/1.0 (https://nusaexport.vercel.app)',
           'Accept-Language': 'id,en',
         },
       }
@@ -339,7 +359,7 @@ export async function geocodeAddress(
       const res = await fetch(url, {
         signal: controller.signal,
         headers: {
-          'User-Agent': 'NusaExport/1.0 (https://ekspor-atlas.vercel.app)',
+          'User-Agent': 'NusaExport/1.0 (https://nusaexport.vercel.app)',
           'Accept-Language': 'id,en',
         },
       });
@@ -578,12 +598,10 @@ function sanitizePortOption(
     lastMileUsd = Number(((defaults.domestic ? 3 : 16) + (lmKm / 100) * (defaults.totalKg * 0.08 + 6)).toFixed(2));
   }
   const exportHandlingUsd = Math.max(0, Number.isFinite(Number(raw.exportHandlingUsd)) ? Number(raw.exportHandlingUsd) : 0);
-  const rawIns = Number(raw.insuranceUsd);
+  // Always compute CIF insurance deterministically on full CIF base (coffee + freight + lastMile)
   const insuranceUsd =
     defaults.incoterms === 'CIF'
-      ? Number.isFinite(rawIns) && rawIns > 0
-        ? Number(rawIns.toFixed(2))
-        : Number(((defaults.subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
+      ? Number(((defaults.subtotalUsd + freightUsd + lastMileUsd) * 0.0065).toFixed(2))
       : 0;
   const etaDays = Math.min(90, Math.max(1, Math.round(Number(raw.etaDays) || (shippingMode === 'Air Freight' ? 5 : 28))));
 
@@ -732,8 +750,15 @@ export async function estimateShippingWithGemini(params: {
 
       const rawJson = extractJsonObject(response.text || '');
       if (rawJson) {
-        const importDutyPct = Math.max(0, Math.min(100, Number(rawJson.importDutyPct) || 0));
-        const vatPct = Math.max(0, Math.min(40, Number(rawJson.vatPct) || (domestic ? 11 : 0)));
+        const isoUpper = (resolveCountryIso2(params.destinationCountry) || '').toUpperCase();
+        const authTariff = AUTHORITATIVE_TARIFFS[isoUpper];
+        // Prefer verified deterministic tariff table over LLM tax guesses to avoid VAT/duty hallucinations
+        const importDutyPct = authTariff
+          ? authTariff.importDutyPct
+          : Math.max(0, Math.min(100, Number(rawJson.importDutyPct) || 0));
+        const vatPct = authTariff
+          ? authTariff.vatPct
+          : Math.max(0, Math.min(40, Number(rawJson.vatPct) || (domestic ? 11 : 0)));
         const rawPorts = Array.isArray(rawJson.portOptions) ? rawJson.portOptions : [];
         const portOptions = rawPorts
           .map((p, idx) =>
@@ -779,10 +804,10 @@ export async function estimateShippingWithGemini(params: {
             insuranceUsd: primary.insuranceUsd,
             importDutyPct: Number(importDutyPct.toFixed(2)),
             vatPct: Number(vatPct.toFixed(2)),
-            tariffScheme: String(
-              rawJson.tariffScheme || (domestic ? 'Tarif Domestik Indonesia & PPN 11%' : `Skema tarif impor ${countryName}`)
-            ).trim(),
-            hsCode: String(rawJson.hsCode || '0901.11.00').trim(),
+            tariffScheme: authTariff
+              ? authTariff.tariffScheme
+              : String(rawJson.tariffScheme || (domestic ? 'Tarif Domestik Indonesia & PPN 11%' : `Skema tarif impor ${countryName}`)).trim(),
+            hsCode: authTariff ? authTariff.hsCode : String(rawJson.hsCode || '0901.11.00').trim(),
             requiredDocs:
               docs.length > 0
                 ? docs
