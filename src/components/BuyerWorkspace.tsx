@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, CreditCard, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { ArrowRight, CreditCard, Download, MessageSquare, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
@@ -263,6 +263,14 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                       HS {po.hsCode} · {po.complianceStatus}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
+                      {po.allocations[0]?.supplierId && (
+                        <Link
+                          href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(po.allocations[0].supplierId)}&draft=${encodeURIComponent(`Halo, saya ingin menanyakan status pesanan ${po.poNumber}.`)}`}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-caramel/50 bg-[#fdf6e7] px-3 py-1.5 text-xs font-medium text-[#5c3318] hover:bg-[#f2e4d0]"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" /> {t('Hubungi Penjual', 'Chat Seller')}
+                        </Link>
+                      )}
                       {po.status === 'AWAITING_EXPORTER' && (
                         <>
                           <button

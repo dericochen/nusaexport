@@ -861,9 +861,15 @@ export function VoucherManagerPanel({
 /** Buyer <-> Seller Chat with automatic AI language detection & translation */
 export function ChatTranslatePanel({
   state,
+  initialPartnerId,
+  initialBatchId,
+  initialDraft,
   onFeedback,
 }: {
   state: AppState;
+  initialPartnerId?: string;
+  initialBatchId?: string;
+  initialDraft?: string;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
   const me = state.currentUser;
@@ -871,11 +877,37 @@ export function ChatTranslatePanel({
   const partners = state.users.filter((u) =>
     isSeller ? u.role === 'buyer' || u.role === 'exporter' : u.role === 'supplier' || u.role === 'farmer'
   );
-  const [partnerId, setPartnerId] = useState(partners[0]?.id || '');
+  const [partnerId, setPartnerId] = useState(
+    initialPartnerId && partners.some((p) => p.id === initialPartnerId)
+      ? initialPartnerId
+      : partners[0]?.id || ''
+  );
+  const [attachedBatchId, setAttachedBatchId] = useState<string | undefined>(initialBatchId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialDraft || '');
   const [busy, setBusy] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+
+  const attachedBatch = attachedBatchId
+    ? state.processedBatches.find((b) => b.id === attachedBatchId) || null
+    : null;
+  const quickQuestions = isSeller
+    ? ['Stok siap kirim minggu ini.', 'Untuk order grosir tersedia diskon tambahan.', 'Silakan ajukan kontrak harga tetap jika rutin.']
+    : ['Halo, apakah stok ini masih tersedia?', 'Bisa nego harga untuk pembelian grosir?', 'Estimasi kirim ke alamat saya berapa hari?'];
+
+  useEffect(() => {
+    if (!initialPartnerId || !partners.some((p) => p.id === initialPartnerId)) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setPartnerId(initialPartnerId);
+      if (initialBatchId) setAttachedBatchId(initialBatchId);
+      if (initialDraft) setText(initialDraft);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPartnerId, initialBatchId, initialDraft, partners]);
 
   const loadMsgs = useCallback(async () => {
     if (!partnerId) return;
@@ -908,7 +940,7 @@ export function ChatTranslatePanel({
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipientId: partnerId, text }),
+        body: JSON.stringify({ recipientId: partnerId, text, batchId: attachedBatchId }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Gagal mengirim pesan');
@@ -961,8 +993,48 @@ export function ChatTranslatePanel({
 
         <div className="flex flex-col rounded-xl border border-border bg-canvas lg:col-span-8">
           <div className="h-64 space-y-2.5 overflow-y-auto p-4">
+            {attachedBatch && (
+              <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-2.5 text-xs">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img
+                    src={attachedBatch.imageUrl || '/images/slide-mill.jpg'}
+                    alt={attachedBatch.region}
+                    className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-[#1c1009]">
+                      {attachedBatch.variety} {attachedBatch.region}
+                    </p>
+                    <p className="text-[11px] text-[#5c3318]">
+                      {formatUsd(attachedBatch.unitPriceUsd)}/kg · Stok {attachedBatch.availableKg.toLocaleString('id-ID')} kg
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAttachedBatchId(undefined)}
+                  className="shrink-0 text-[11px] font-semibold text-ink-muted hover:text-ink"
+                >
+                  Tutup
+                </button>
+              </div>
+            )}
             {messages.length === 0 ? (
-              <p className="text-center text-xs text-ink-muted">Belum ada pesan. Mulai negosiasi (bisa pakai bahasa apa saja!).</p>
+              <div className="space-y-2 py-4 text-center text-xs text-ink-muted">
+                <p>
+                  {isSeller
+                    ? 'Belum ada pesan dari pembeli ini.'
+                    : 'Mulai tanya stok, nego harga, atau minta voucher seperti di Shopee / TikTok Shop.'}
+                </p>
+                {!isSeller && !attachedBatch && (
+                  <a
+                    href="/marketplace"
+                    className="inline-block rounded-lg border border-caramel/50 bg-[#fdf6e7] px-3 py-1.5 text-[11px] font-semibold text-[#5c3318] hover:bg-[#f2e4d0]"
+                  >
+                    Pilih Produk di Katalog untuk Ditanyakan →
+                  </a>
+                )}
+              </div>
             ) : (
               messages.map((m) => {
                 const mine = m.senderId === me?.id;
@@ -987,6 +1059,18 @@ export function ChatTranslatePanel({
                 );
               })
             )}
+          </div>
+          <div className="flex flex-wrap gap-1.5 border-t border-border/70 bg-surface/60 px-3 py-2">
+            {quickQuestions.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setText(q)}
+                className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-ink-secondary hover:border-caramel hover:text-ink"
+              >
+                {q}
+              </button>
+            ))}
           </div>
           <form onSubmit={send} className="flex gap-2 border-t border-border p-3">
             <input

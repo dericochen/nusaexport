@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Globe,
   MapPin,
+  MessageSquare,
   Minus,
   Plus,
   Search,
@@ -163,6 +164,19 @@ export default function MarketplaceView() {
   useEffect(() => {
     loadState();
   }, [loadState]);
+
+  // Honor ?search= query string when arriving from a seller storefront page
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || typeof window === 'undefined') return;
+      const q = new URLSearchParams(window.location.search).get('search');
+      if (q) setSearch(q);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Persist wholesale cart in localStorage across login redirects
   useEffect(() => {
@@ -1278,34 +1292,47 @@ export default function MarketplaceView() {
                 </div>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDetailBatch(null)}
-                  className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  href={
+                    state.currentUser
+                      ? `/dashboard?tab=chat&partnerId=${encodeURIComponent(detailBatch.supplierId)}&batchId=${encodeURIComponent(detailBatch.id)}&draft=${encodeURIComponent(`Halo, apakah ${detailBatch.variety} ${detailBatch.region} masih tersedia?`)}`
+                      : '/login'
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-caramel bg-[#fdf6e7] px-3.5 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#f2e4d0]"
                 >
-                  {t('Tutup', 'Close')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    addToCart(detailBatch, Math.min(detailBatch.availableKg, 500));
-                    setDetailBatch(null);
-                  }}
-                  className="rounded-lg border border-caramel bg-[#f2e4d0] px-4 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
-                >
-                  {t('Borong 500 kg', 'Bulk 500 kg')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    addToCart(detailBatch, detailBatch.minOrderKg);
-                    setDetailBatch(null);
-                  }}
-                  className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
-                >
-                  {t(`+ Beli (${detailBatch.minOrderKg} kg)`, `+ Buy (${detailBatch.minOrderKg} kg)`)}
-                </button>
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  {t('Chat Penjual', 'Chat Seller')}
+                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetailBatch(null)}
+                    className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
+                  >
+                    {t('Tutup', 'Close')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addToCart(detailBatch, Math.min(detailBatch.availableKg, 500));
+                      setDetailBatch(null);
+                    }}
+                    className="rounded-lg border border-caramel bg-[#f2e4d0] px-4 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
+                  >
+                    {t('Borong 500 kg', 'Bulk 500 kg')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addToCart(detailBatch, detailBatch.minOrderKg);
+                      setDetailBatch(null);
+                    }}
+                    className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
+                  >
+                    {t(`+ Beli (${detailBatch.minOrderKg} kg)`, `+ Buy (${detailBatch.minOrderKg} kg)`)}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

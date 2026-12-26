@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, MapPin, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, MapPin, MessageSquare, ShieldCheck, Star } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import { getDatabase } from '@/lib/store';
 
@@ -81,11 +81,19 @@ export default async function SellerStorefrontPage({
               </div>
             </div>
           </div>
-          {seller.bankName && (
-            <p className="mt-4 inline-block rounded-lg border border-caramel/40 bg-[#f2e4d0] px-3 py-1.5 text-xs font-medium text-[#3f210e]">
-              Mendukung Transfer Bank ({seller.bankName}). Nomor rekening lengkap ditampilkan otomatis setelah Anda checkout.
-            </p>
-          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <Link
+              href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(seller.id)}&draft=${encodeURIComponent(`Halo ${seller.organization || seller.name}, saya ingin bertanya soal stok kopi.`)}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+            >
+              <MessageSquare className="h-3.5 w-3.5" /> Chat Penjual
+            </Link>
+            {seller.bankName && (
+              <p className="inline-block rounded-lg border border-caramel/40 bg-[#f2e4d0] px-3 py-1.5 text-xs font-medium text-[#3f210e]">
+                Mendukung Transfer Bank ({seller.bankName}). Nomor rekening lengkap ditampilkan otomatis setelah pesanan &amp; stok dikonfirmasi.
+              </p>
+            )}
+          </div>
           <p className="mt-3 text-[11px] text-ink-muted">
             Catatan evaluasi: Katalog 50 origin dari 38 provinsi menggunakan data sintetis demonstrasi untuk Tech League 2026.
           </p>

@@ -45,7 +45,28 @@ export default function NusaExportApp() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<string>('main');
+  const [chatCtx, setChatCtx] = useState<{ partnerId?: string; batchId?: string; draft?: string }>({});
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Support deep links from Marketplace & Seller storefront, e.g. /dashboard?tab=chat&partnerId=...&batchId=...
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || typeof window === 'undefined') return;
+      const qs = new URLSearchParams(window.location.search);
+      const qTab = qs.get('tab');
+      const qPartner = qs.get('partnerId') || undefined;
+      const qBatch = qs.get('batchId') || undefined;
+      const qDraft = qs.get('draft') || undefined;
+      if (qTab) setTab(qTab);
+      if (qPartner || qBatch || qDraft) {
+        setChatCtx({ partnerId: qPartner, batchId: qBatch, draft: qDraft });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadState = useCallback(async () => {
     try {
@@ -295,7 +316,13 @@ export default function NusaExportApp() {
             </div>
           ) : tab === 'chat' ? (
             <div key="chat" className="animate-fade-rise">
-              <ChatTranslatePanel state={state} onFeedback={(type, text) => setFeedback({ type, text })} />
+              <ChatTranslatePanel
+                state={state}
+                initialPartnerId={chatCtx.partnerId}
+                initialBatchId={chatCtx.batchId}
+                initialDraft={chatCtx.draft}
+                onFeedback={(type, text) => setFeedback({ type, text })}
+              />
             </div>
           ) : tab === 'contracts' ? (
             <div key="contracts" className="animate-fade-rise">
