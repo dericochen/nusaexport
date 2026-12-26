@@ -26,6 +26,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
     : user.region || 'Indonesia';
   const shortCity = defaultAddr?.city || user.region?.split(',')[0]?.trim() || 'Indonesia';
   const [agentGoal, setAgentGoal] = React.useState(`Carikan 50 kg Arabika ke ${shortCity}`);
+  const [agentError, setAgentError] = React.useState<string | null>(null);
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
   const quickExamples = [
@@ -36,6 +37,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
 
   async function handleRunAgent(e: React.FormEvent) {
     e.preventDefault();
+    setAgentError(null);
     await onAction(async () => {
       const res = await fetch('/api/agent/run', {
         method: 'POST',
@@ -43,7 +45,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         body: JSON.stringify({ goal: agentGoal }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Agen gagal dijalankan');
+      if (!res.ok) {
+        const msg = data.error || 'Agen gagal dijalankan';
+        setAgentError(msg);
+        throw new Error(msg);
+      }
       onFeedback(data.run.status === 'FAILED' ? 'err' : 'ok', data.run.summary);
     });
   }
@@ -240,6 +246,12 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
           <p className="mt-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] text-ink-secondary">
             {t('Tujuan kirim otomatis:', 'Default shipping destination:')}{' '}
             <b className="text-ink">{defaultAddr ? `${defaultAddr.label} — ${destPlace}` : destPlace}</b>
+            <span className="mt-0.5 block text-[10px] text-ink-muted">
+              {t(
+                'Untuk menjaga akurasi ongkir, pesanan hanya bisa ke negara yang ada di alamat tersimpan Anda.',
+                'For accurate shipping, orders are limited to countries in your saved addresses.'
+              )}
+            </span>
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {quickExamples.map((ex) => (
@@ -261,6 +273,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
               placeholder={t(`Contoh: Carikan 50 kg Arabika ke ${shortCity}`, `Example: Find 50 kg Arabica to ${shortCity}`)}
               className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
             />
+            {agentError && (
+              <div className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-2 text-xs text-[#8a2f22]">
+                {agentError}
+              </div>
+            )}
             <button
               type="submit"
               disabled={busy}

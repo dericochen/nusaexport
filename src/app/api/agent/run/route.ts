@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { isCoffeeExportDomainGoal, runProcurementAgent } from '@/lib/agent';
+import {
+  isCoffeeExportDomainGoal,
+  runProcurementAgent,
+  validateBuyerGoalDestination,
+} from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
 import { checkRateLimit } from '@/lib/validation';
@@ -50,6 +54,11 @@ export async function POST(req: Request) {
   const guard = isCoffeeExportDomainGoal(goal);
   if (!guard.allowed) {
     return NextResponse.json({ error: guard.reason }, { status: 400 });
+  }
+
+  const addrGuard = validateBuyerGoalDestination(goal, exporter);
+  if (!addrGuard.allowed) {
+    return NextResponse.json({ error: addrGuard.error }, { status: 400 });
   }
 
   const result = await runProcurementAgent(db, exporter, goal, selectedSupplierIds);

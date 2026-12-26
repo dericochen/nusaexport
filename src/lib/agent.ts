@@ -463,6 +463,105 @@ export function getEffectiveWholesalePrice(batch: ProcessedBatch, qtyKg: number)
   return { unitPriceUsd, discountPct };
 }
 
+const COUNTRY_MENTION_PATTERNS: Array<{ code: DestinationCountry; label: string; patterns: string[] }> = [
+  { code: 'DE', label: 'Jerman', patterns: ['jerman', 'germany', 'hamburg', 'berlin', 'bremerhaven', 'frankfurt', 'munich'] },
+  { code: 'JP', label: 'Jepang', patterns: ['jepang', 'japan', 'tokyo', 'kyoto', 'osaka', 'yokohama', 'kobe'] },
+  { code: 'US', label: 'Amerika Serikat', patterns: ['amerika', 'united states', 'usa', 'new york', 'los angeles', 'seattle', 'california'] },
+  { code: 'SG', label: 'Singapura', patterns: ['singapura', 'singapore'] },
+  { code: 'AU', label: 'Australia', patterns: ['australia', 'sydney', 'melbourne', 'brisbane', 'perth'] },
+  { code: 'AE', label: 'Uni Emirat Arab', patterns: ['dubai', 'uae', 'emirat', 'abu dhabi'] },
+  { code: 'ID', label: 'Indonesia', patterns: ['indonesia', 'domestik', 'jakarta', 'bandung', 'surabaya', 'medan', 'semarang', 'makassar', 'yogyakarta', 'jogja', 'tangerang', 'bekasi', 'depok', 'bogor', 'palembang', 'denpasar'] },
+];
+
+const OTHER_FOREIGN_COUNTRIES: Array<{ label: string; patterns: string[] }> = [
+  { label: 'Belanda', patterns: ['belanda', 'netherlands', 'holland', 'rotterdam', 'amsterdam'] },
+  { label: 'Inggris', patterns: ['inggris', 'united kingdom', 'london', 'uk'] },
+  { label: 'Prancis', patterns: ['prancis', 'perancis', 'france', 'paris'] },
+  { label: 'Italia', patterns: ['italia', 'italy', 'milan', 'rome', 'genoa'] },
+  { label: 'Spanyol', patterns: ['spanyol', 'spain', 'madrid', 'barcelona'] },
+  { label: 'Korea Selatan', patterns: ['korea', 'seoul', 'busan'] },
+  { label: 'Malaysia', patterns: ['malaysia', 'kuala lumpur', 'penang'] },
+  { label: 'Thailand', patterns: ['thailand', 'bangkok'] },
+  { label: 'Vietnam', patterns: ['vietnam', 'hanoi', 'ho chi minh'] },
+  { label: 'China', patterns: ['china', 'tiongkok', 'beijing', 'shanghai', 'guangzhou'] },
+  { label: 'Taiwan', patterns: ['taiwan', 'taipei'] },
+  { label: 'Arab Saudi', patterns: ['arab saudi', 'saudi', 'riyadh', 'jeddah'] },
+  { label: 'Kanada', patterns: ['kanada', 'canada', 'toronto', 'vancouver'] },
+];
+
+function escapeRegexWord(word: string): string {
+  return word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesCountryWord(lowerText: string, word: string): boolean {
+  return new RegExp(`\\b${escapeRegexWord(word)}\\b`, 'i').test(lowerText);
+}
+
+/** Validate that a buyer account only orders to destination countries matching their saved address(es). */
+export function validateBuyerGoalDestination(
+  goal: string,
+  user: { role: string; region?: string; savedAddresses?: Array<{ country?: string; city?: string }> }
+): { allowed: true } | { allowed: false; error: string } {
+  if (user.role !== 'buyer') return { allowed: true };
+
+  const savedCountriesRaw = (user.savedAddresses || [])
+    .map((a) => (a.country || '').trim())
+    .filter(Boolean);
+  const allowedCodes = new Set<DestinationCountry>();
+  const allowedLabels = new Set<string>();
+
+  for (const raw of savedCountriesRaw) {
+    const code = inferDestinationCode(raw);
+    if (code) allowedCodes.add(code);
+    allowedLabels.add(raw);
+  }
+  if (allowedCodes.size === 0 && user.region) {
+    const code = inferDestinationCode(user.region);
+    if (code) allowedCodes.add(code);
+    allowedLabels.add(user.region);
+  }
+  if (allowedCodes.size === 0) {
+    return {
+      allowed: false,
+      error: 'Tambahkan alamat pengiriman terlebih dahulu di menu Akun & Alamat sebelum memesan.',
+    };
+  }
+
+  const lower = goal.toLowerCase();
+  const savedLabelStr = Array.from(allowedLabels).join(', ');
+
+  // Only inspect text after destination prepositions ("ke ..." / "to ...") or explicit country names
+  // so origin mentions like "Arabika Lampung" or "Gayo Aceh" are never mistaken as destinations.
+  for (const entry of OTHER_FOREIGN_COUNTRIES) {
+    if (entry.patterns.some((p) => matchesCountryWord(lower, p))) {
+      return {
+        allowed: false,
+        error: `Tidak bisa memesan ke ${entry.label} karena alamat tersimpan Anda hanya di ${savedLabelStr}. Tambahkan alamat di ${entry.label} melalui menu Akun & Alamat terlebih dahulu.`,
+      };
+    }
+  }
+  for (const entry of COUNTRY_MENTION_PATTERNS) {
+    if (entry.code === 'ID') continue;
+    if (entry.patterns.some((p) => matchesCountryWord(lower, p)) && !allowedCodes.has(entry.code)) {
+      return {
+        allowed: false,
+        error: `Tidak bisa memesan ke ${entry.label} karena alamat tersimpan Anda hanya di ${savedLabelStr}. Tambahkan alamat di ${entry.label} melalui menu Akun & Alamat terlebih dahulu.`,
+      };
+    }
+  }
+  if (
+    (matchesCountryWord(lower, 'indonesia') || matchesCountryWord(lower, 'domestik')) &&
+    !allowedCodes.has('ID')
+  ) {
+    return {
+      allowed: false,
+      error: `Tidak bisa memesan ke Indonesia karena alamat tersimpan Anda hanya di ${savedLabelStr}. Tambahkan alamat di Indonesia melalui menu Akun & Alamat terlebih dahulu.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
 function inferDestinationCode(country?: string | null): DestinationCountry | null {
   const s = (country || '').toLowerCase();
   if (!s) return null;
@@ -881,6 +980,18 @@ export async function runProcurementAgent(
     ? `${defaultAddr.city}, ${defaultAddr.country}`
     : exporter.region || (buyerDefaultDest === 'ID' ? 'Indonesia' : buyerDefaultDest);
 
+  const buyerAllowedCodes = new Set<DestinationCountry>();
+  if (exporter.role === 'buyer') {
+    for (const addr of exporter.savedAddresses || []) {
+      const code = inferDestinationCode(addr.country);
+      if (code) buyerAllowedCodes.add(code);
+    }
+    if (buyerAllowedCodes.size === 0) {
+      const fallbackCode = inferDestinationCode(exporter.region);
+      if (fallbackCode) buyerAllowedCodes.add(fallbackCode);
+    }
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (apiKey) {
     try {
@@ -1014,9 +1125,13 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
 
           if (call.name === 'search_ready_batches') {
             const fallback = parseGoalIntent(goal, buyerDefaultDest);
-            const dest = (['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'].includes(String(a.destinationCountry))
+            const rawDest = (['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'].includes(String(a.destinationCountry))
               ? String(a.destinationCountry)
               : fallback.destinationCountry) as DestinationCountry;
+            const dest: DestinationCountry =
+              exporter.role === 'buyer' && buyerAllowedCodes.size > 0 && !buyerAllowedCodes.has(rawDest)
+                ? buyerDefaultDest
+                : rawDest;
             const variety = (['Arabika', 'Robusta', 'Liberika'].includes(String(a.variety))
               ? String(a.variety)
               : fallback.variety) as CoffeeVariety;
