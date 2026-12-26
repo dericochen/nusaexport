@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   Compass,
-  Lock,
   MapPin,
   Minus,
   Search,
@@ -19,34 +18,34 @@ import {
 
 const COMPARISON_ROWS = [
   {
-    feature: 'Cari kopi dengan bahasa santai (AI)',
-    market: 'Hanya cocokkan kata kunci',
-    exportWeb: 'Tidak ada',
-    nusa: 'Paham varietas, daerah & kg; tidak memaksakan produk salah',
+    feature: 'Cari kopi pakai AI',
+    market: 'Cuma kata kunci',
+    exportWeb: 'Nggak ada',
+    nusa: 'Ketik santai, hasil jujur',
   },
   {
-    feature: 'Hitung ongkir & pajak sebelum beli',
-    market: 'Hanya kurir dalam negeri',
-    exportWeb: 'Harus tanya lewat email / PDF manual',
-    nusa: 'Langsung hitung jarak km, bea masuk & PPN/VAT sebelum checkout',
+    feature: 'Ongkir & pajak',
+    market: 'Lokal doang',
+    exportWeb: 'Tanya manual dulu',
+    nusa: 'Langsung muncul di awal',
   },
   {
-    feature: 'Pilihan pelabuhan, bandara & kurir darat',
-    market: 'Terbatas satu negara',
-    exportWeb: 'Satu rute tetap',
-    nusa: 'Bandingkan banyak pelabuhan/bandara dunia & JNE/J&T/Ninja/Pos',
+    feature: 'Opsi pengiriman',
+    market: 'Satu negara',
+    exportWeb: 'Satu rute aja',
+    nusa: 'Pilih pelabuhan, bandara & kurir darat',
   },
   {
-    feature: 'Validasi alamat global nyata',
-    market: 'Hanya alamat lokal',
-    exportWeb: 'Ketik manual rawan salah',
-    nusa: 'Pilih Provinsi → Kota → Kecamatan + tolak kota salah negara',
+    feature: 'Alamat lengkap',
+    market: 'Lokal aja',
+    exportWeb: 'Ketik bebas rawan salah',
+    nusa: 'Dropdown resmi, anti salah negara',
   },
   {
-    feature: 'Transparansi asal kebun petani',
-    market: 'Sering lewat perantara',
-    exportWeb: 'Jarang tampil terbuka',
-    nusa: 'Langsung dari kebun beserta titik lokasi panen (EUDR)',
+    feature: 'Asal kebun',
+    market: 'Lewat perantara',
+    exportWeb: 'Sering ditutup',
+    nusa: 'Langsung dari petani',
   },
 ];
 
@@ -59,7 +58,7 @@ const ADDRESS_FIELDS = [
   { label: 'Kecamatan', value: 'Coblong' },
   { label: 'Kelurahan', value: 'Dago' },
   { label: 'Kode Pos', value: '40135' },
-  { label: 'Alamat Lengkap', value: 'Jl. Xxxxxxxxx No. XX, RT XX/RW XX', censored: true },
+  { label: 'Alamat Lengkap', value: 'Jl. Ir. H. Juanda No. 112, RT 02/RW 05', full: true },
 ];
 
 const COURIER_CARDS = [
@@ -134,7 +133,7 @@ export default function LiveFeatureSandbox() {
 
   const sceneLabels = [
     { id: 0 as const, label: '1. Cari Kopi AI' },
-    { id: 1 as const, label: '2. Alamat Disensor' },
+    { id: 1 as const, label: '2. Alamat Lengkap' },
     { id: 2 as const, label: '3. Hitung Ongkir & Rute' },
   ];
 
@@ -373,10 +372,10 @@ export default function LiveFeatureSandbox() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase text-[#5c3318]">
                     <MapPin className="h-4 w-4 text-[#9b2c20]" />
-                    Tahap 2 · Alamat Lengkap (Tersensor)
+                    Tahap 2 · Alamat Lengkap
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded bg-[#23140c] px-2 py-0.5 font-mono text-[10px] text-[#f0c674]">
-                    <Lock className="h-3 w-3" /> Privasi Aman
+                  <span className="rounded bg-[#23140c] px-2 py-0.5 font-mono text-[10px] text-[#f0c674]">
+                    Terisi otomatis
                   </span>
                 </div>
 
@@ -387,12 +386,10 @@ export default function LiveFeatureSandbox() {
                       <div
                         key={f.label}
                         className={`rounded-lg border px-3 py-2 transition-all duration-300 ${
-                          f.censored ? 'col-span-2' : ''
+                          f.full ? 'col-span-2' : ''
                         } ${
                           filled
-                            ? f.censored
-                              ? 'border-[#9b2c20]/40 bg-[#f9ebe9]'
-                              : 'border-[#2e6f40]/35 bg-[#fffdf8]'
+                            ? 'border-[#2e6f40]/35 bg-[#fffdf8]'
                             : 'border-[#e2d4bf] bg-[#fffdf8]/60'
                         }`}
                       >
@@ -401,11 +398,7 @@ export default function LiveFeatureSandbox() {
                         </p>
                         <p
                           className={`mt-0.5 font-mono text-xs font-bold ${
-                            filled
-                              ? f.censored
-                                ? 'text-[#9b2c20]'
-                                : 'text-[#1c1009]'
-                              : 'text-[#cbb69b]'
+                            filled ? 'text-[#1c1009]' : 'text-[#cbb69b]'
                           }`}
                         >
                           {filled ? f.value : 'Memilih otomatis...'}
@@ -485,7 +478,7 @@ export default function LiveFeatureSandbox() {
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#c9dbc9] pt-3 text-xs">
                   <p className="font-medium text-[#3f210e]">
-                    Ilustrasi alur otomatis dengan estimasi 15 kg &amp; alamat tersensor. Untuk hitung ongkir live sesuai alamat asli Anda:
+                    Ilustrasi alur otomatis untuk pesanan 15 kg. Mau cek ongkir live sesuai alamat Anda?
                   </p>
                   <Link
                     href="/marketplace"

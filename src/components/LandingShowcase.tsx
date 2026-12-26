@@ -104,10 +104,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
       {/* Sticky Header — Clean, no redundant Akun dropdown */}
       <header className="sticky top-0 z-30 border-b-2 border-[#1c1009] bg-[#23140c] text-[#fffdf8]">
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-5 py-3">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="mom-pill flex h-9 w-9 items-center justify-center rounded-lg bg-[#f0c674] p-1">
-              <CoffeeBeanLogo className="h-7 w-7" />
-            </div>
+          <Link href="/" className="flex items-center gap-2">
+            <CoffeeBeanLogo className="h-9 w-9 shrink-0" />
             <span className="font-display text-lg uppercase tracking-tight text-[#fffdf8]">
               NusaExport
             </span>

@@ -87,9 +87,7 @@ export default function VerifyEmailPage() {
       <header className="border-b border-[#1c1009] bg-roast text-[#ffffff]">
         <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="mom-pill flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c674] p-0.5">
-              <CoffeeBeanLogo className="h-6 w-6" />
-            </div>
+            <CoffeeBeanLogo className="h-8 w-8 shrink-0" />
             <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
           </Link>
           <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#f0c674] hover:text-white">

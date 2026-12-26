@@ -150,9 +150,7 @@ export default function NusaExportApp() {
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="mom-pill flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c674] p-0.5">
-                <CoffeeBeanLogo className="h-6 w-6" />
-              </div>
+              <CoffeeBeanLogo className="h-8 w-8 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
             </Link>
             <span className="rounded bg-[#3a2214] px-2 py-0.5 text-xs font-medium text-crema">
