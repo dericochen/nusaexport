@@ -463,7 +463,20 @@ export function getEffectiveWholesalePrice(batch: ProcessedBatch, qtyKg: number)
   return { unitPriceUsd, discountPct };
 }
 
-export function parseGoalIntent(goal: string): ParsedIntent {
+function inferDestinationCode(country?: string | null): DestinationCountry | null {
+  const s = (country || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('indonesia') || s.includes('jakarta') || s.includes('bandung') || s.includes('surabaya') || s.includes('medan') || s.includes('bali') || s.includes('yogyakarta')) return 'ID';
+  if (s.includes('singapore') || s.includes('singapura')) return 'SG';
+  if (s.includes('germany') || s.includes('jerman') || s.includes('berlin') || s.includes('hamburg')) return 'DE';
+  if (s.includes('japan') || s.includes('jepang') || s.includes('tokyo') || s.includes('kyoto')) return 'JP';
+  if (s.includes('united states') || s.includes('usa') || s.includes('amerika')) return 'US';
+  if (s.includes('australia') || s.includes('sydney') || s.includes('melbourne')) return 'AU';
+  if (s.includes('uae') || s.includes('dubai') || s.includes('emirat')) return 'AE';
+  return null;
+}
+
+export function parseGoalIntent(goal: string, defaultDestination: DestinationCountry = 'DE'): ParsedIntent {
   const lower = goal.toLowerCase();
 
   let variety: CoffeeVariety = 'Arabika';
@@ -480,13 +493,23 @@ export function parseGoalIntent(goal: string): ParsedIntent {
   const cupMatch = lower.match(/(?:cupping|skor|score)\s*(?:>=|≥|min\.?|>)?\s*(\d{2}(?:[.,]\d+)?)/);
   const minCupping = cupMatch ? Math.min(96, Math.max(70, Number(cupMatch[1].replace(',', '.')))) : variety === 'Robusta' ? 80 : 84;
 
-  let destinationCountry: DestinationCountry = 'DE';
-  if (lower.includes('jepang') || lower.includes('japan') || lower.includes('kyoto')) destinationCountry = 'JP';
+  let destinationCountry: DestinationCountry = defaultDestination;
+  if (lower.includes('jerman') || lower.includes('germany') || lower.includes('hamburg') || lower.includes('berlin')) destinationCountry = 'DE';
+  else if (lower.includes('jepang') || lower.includes('japan') || lower.includes('kyoto') || lower.includes('tokyo')) destinationCountry = 'JP';
   else if (lower.includes('amerika') || lower.includes('usa') || lower.includes(' us')) destinationCountry = 'US';
   else if (lower.includes('singapura') || lower.includes('singapore')) destinationCountry = 'SG';
   else if (lower.includes('australia') || lower.includes('sydney') || lower.includes('melbourne')) destinationCountry = 'AU';
   else if (lower.includes('dubai') || lower.includes('uae') || lower.includes('emirat')) destinationCountry = 'AE';
-  else if (lower.includes('domestik') || lower.includes('jakarta') || lower.includes('indonesia')) destinationCountry = 'ID';
+  else if (
+    lower.includes('domestik') ||
+    lower.includes('jakarta') ||
+    lower.includes('bandung') ||
+    lower.includes('surabaya') ||
+    lower.includes('medan') ||
+    lower.includes('indonesia')
+  ) {
+    destinationCountry = 'ID';
+  }
 
   const incoterms: Incoterms = lower.includes('fob') ? 'FOB' : 'CIF';
 
@@ -526,11 +549,12 @@ export function parseGoalIntent(goal: string): ParsedIntent {
 }
 
 async function decomposeWithGeminiOrFallback(
-  goal: string
+  goal: string,
+  defaultDestination: DestinationCountry = 'DE'
 ): Promise<{ intent: ParsedIntent; aiEngine: 'gemini-3.5-flash-lite' | 'deterministic-fallback' }> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return { intent: parseGoalIntent(goal), aiEngine: 'deterministic-fallback' };
+    return { intent: parseGoalIntent(goal, defaultDestination), aiEngine: 'deterministic-fallback' };
   }
   try {
     const { GoogleGenAI, Type } = await import('@google/genai');
@@ -570,7 +594,7 @@ async function decomposeWithGeminiOrFallback(
     const call = response.functionCalls?.[0];
     if (call && call.name === 'extract_procurement_intent' && call.args) {
       const a = call.args as Record<string, unknown>;
-      const fallback = parseGoalIntent(goal);
+      const fallback = parseGoalIntent(goal, defaultDestination);
       const dest = (['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'].includes(String(a.destinationCountry))
         ? String(a.destinationCountry)
         : fallback.destinationCountry) as DestinationCountry;
@@ -847,6 +871,16 @@ export async function runProcurementAgent(
   }
 
   // Real multi-turn Gemini function-calling loop (up to 5 turns) before deterministic safety guardrails
+  const defaultAddr =
+    exporter.savedAddresses?.find((a) => a.isDefault) || exporter.savedAddresses?.[0] || null;
+  const buyerDefaultDest: DestinationCountry =
+    inferDestinationCode(defaultAddr?.country) ||
+    inferDestinationCode(exporter.region) ||
+    (exporter.role === 'buyer' ? 'ID' : 'DE');
+  const buyerAddrSummary = defaultAddr
+    ? `${defaultAddr.city}, ${defaultAddr.country}`
+    : exporter.region || (buyerDefaultDest === 'ID' ? 'Indonesia' : buyerDefaultDest);
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (apiKey) {
     try {
@@ -855,7 +889,7 @@ export async function runProcurementAgent(
       const loopSteps: AgentStep[] = [];
       let loopAllocations: SupplierAllocation[] = [];
       let loopSelectedBatches: Array<{ batch: ProcessedBatch; takeKg: number }> = [];
-      let loopIntent: ParsedIntent = parseGoalIntent(goal);
+      let loopIntent: ParsedIntent = parseGoalIntent(goal, buyerDefaultDest);
       let loopFx: FxRate | null = null;
       let loopEudrOk = false;
       let loopLinkedLots: typeof db.harvestLots = [];
@@ -883,6 +917,7 @@ export async function runProcurementAgent(
           parts: [
             {
               text: `You are executing an autonomous coffee export procurement workflow for ${exporter.organization} (${exporter.role}).
+Buyer default saved address: ${buyerAddrSummary} (country code: ${buyerDefaultDest}). Unless the buyer explicitly requests a different destination country in their instruction, ALWAYS use destinationCountry="${buyerDefaultDest}".
 Instruction: "${goal}"
 Execute these tools step-by-step using REAL tool outputs before staging a Purchase Order:
 1. Call search_ready_batches with parsed variety, requestedKg, minCupping, regionHint.
@@ -978,7 +1013,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
           let status: AgentStep['status'] = 'DONE';
 
           if (call.name === 'search_ready_batches') {
-            const fallback = parseGoalIntent(goal);
+            const fallback = parseGoalIntent(goal, buyerDefaultDest);
             const dest = (['DE', 'JP', 'US', 'SG', 'AU', 'AE', 'ID'].includes(String(a.destinationCountry))
               ? String(a.destinationCountry)
               : fallback.destinationCountry) as DestinationCountry;
@@ -1110,16 +1145,30 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
               const poId = `po-${crypto.randomUUID().slice(0, 8)}`;
               const complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED' =
                 loopIntent.destinationCountry === 'DE' && !loopEudrOk ? 'ACTION_REQUIRED' : 'COMPLIANT';
+              const addrMatch =
+                defaultAddr && inferDestinationCode(defaultAddr.country) === loopIntent.destinationCountry
+                  ? {
+                      recipientName: defaultAddr.recipientName,
+                      phone: defaultAddr.phone,
+                      streetAddress: defaultAddr.streetAddress,
+                      district: defaultAddr.district,
+                      city: defaultAddr.city,
+                      province: defaultAddr.province,
+                      postalCode: defaultAddr.postalCode,
+                      country: defaultAddr.country,
+                    }
+                  : undefined;
               loopStagedPo = {
                 id: poId,
                 poNumber,
                 exporterId: exporter.id,
                 exporterName: exporter.organization,
-                buyerName: loopIntent.buyerName,
+                buyerName: exporter.role === 'buyer' ? exporter.name || exporter.organization : loopIntent.buyerName,
                 orderChannel: 'AGENT_B2B',
                 orderType: 'BULK',
                 destinationCountry: loopIntent.destinationCountry,
                 incoterms: loopIntent.incoterms,
+                shippingAddress: addrMatch,
                 variety: loopIntent.variety,
                 requestedKg: loopIntent.requestedKg,
                 allocatedKg: effKg,
@@ -1215,7 +1264,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
     }
   }
 
-  const { intent, aiEngine } = await decomposeWithGeminiOrFallback(goal);
+  const { intent, aiEngine } = await decomposeWithGeminiOrFallback(goal, buyerDefaultDest);
   steps.push({
     step: 1,
     tool: 'decompose_goal',
@@ -1422,16 +1471,30 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
 
   const poNumber = `PO-NUSA-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
   const poId = `po-${crypto.randomUUID().slice(0, 8)}`;
+  const fallbackAddrMatch =
+    defaultAddr && inferDestinationCode(defaultAddr.country) === intent.destinationCountry
+      ? {
+          recipientName: defaultAddr.recipientName,
+          phone: defaultAddr.phone,
+          streetAddress: defaultAddr.streetAddress,
+          district: defaultAddr.district,
+          city: defaultAddr.city,
+          province: defaultAddr.province,
+          postalCode: defaultAddr.postalCode,
+          country: defaultAddr.country,
+        }
+      : undefined;
   const stagedOrder: PurchaseOrder = {
     id: poId,
     poNumber,
     exporterId: exporter.id,
     exporterName: exporter.organization,
-    buyerName: intent.buyerName,
+    buyerName: exporter.role === 'buyer' ? exporter.name || exporter.organization : intent.buyerName,
     orderChannel: 'AGENT_B2B',
     orderType: 'BULK',
     destinationCountry: intent.destinationCountry,
     incoterms: intent.incoterms,
+    shippingAddress: fallbackAddrMatch,
     variety: intent.variety,
     requestedKg: intent.requestedKg,
     allocatedKg: effectiveKg,

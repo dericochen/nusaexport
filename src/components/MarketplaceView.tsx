@@ -93,7 +93,7 @@ export default function MarketplaceView() {
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
-  const [destination, setDestination] = useState<DestinationCountry>('Germany');
+  const [destination, setDestination] = useState<DestinationCountry>('Indonesia');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
   const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
   const [address, setAddress] = useState({
@@ -152,6 +152,7 @@ export default function MarketplaceView() {
           setShowNewAddrForm(false);
           const def = list.find((a) => a.isDefault) || list[0];
           setSelectedAddrId((prev) => prev || def.id);
+          if (def.country) setDestination(def.country);
         }
       }
     } finally {

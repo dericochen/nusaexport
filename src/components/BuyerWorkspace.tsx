@@ -19,13 +19,19 @@ interface Props {
 
 export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
   const { t } = useLang();
-  const [agentGoal, setAgentGoal] = React.useState('Carikan 100 kg Arabika ke Jerman');
+  const defaultAddr =
+    user.savedAddresses?.find((a) => a.isDefault) || user.savedAddresses?.[0] || null;
+  const destPlace = defaultAddr
+    ? `${defaultAddr.city}, ${defaultAddr.country}`
+    : user.region || 'Indonesia';
+  const shortCity = defaultAddr?.city || user.region?.split(',')[0]?.trim() || 'Indonesia';
+  const [agentGoal, setAgentGoal] = React.useState(`Carikan 50 kg Arabika ke ${shortCity}`);
   const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
   const quickExamples = [
-    t('Carikan 100 kg Arabika ke Jerman', 'Find 100 kg Arabica to Germany'),
-    t('Kopi paling murah 50 kg ke Singapura', 'Cheapest 50 kg coffee to Singapore'),
-    t('25 kg Robusta ke Jepang', '25 kg Robusta to Japan'),
+    t(`Carikan 50 kg Arabika ke ${shortCity}`, `Find 50 kg Arabica to ${shortCity}`),
+    t(`Kopi paling murah 25 kg ke ${shortCity}`, `Cheapest 25 kg coffee to ${shortCity}`),
+    t(`100 kg Robusta dari Lampung ke ${shortCity}`, `100 kg Robusta from Lampung to ${shortCity}`),
   ];
 
   async function handleRunAgent(e: React.FormEvent) {
@@ -227,9 +233,13 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
           <h2 className="text-base font-semibold text-ink">{t('Asisten Carikan Kopi (AI)', 'AI Coffee Finder')}</h2>
           <p className="mt-1 text-xs text-ink-secondary">
             {t(
-              'Ketik kebutuhan Anda pakai bahasa biasa — AI akan cari stok, hitung ongkir, lalu tunggu persetujuan Anda.',
-              'Write what you need in plain words — AI finds stock, estimates shipping, and waits for your approval.'
+              'Ketik kebutuhan Anda pakai bahasa biasa — AI akan cari stok, hitung ongkir ke alamat Anda, lalu tunggu persetujuan.',
+              'Write what you need in plain words — AI finds stock, estimates shipping to your address, and waits for your approval.'
             )}
+          </p>
+          <p className="mt-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] text-ink-secondary">
+            {t('Tujuan kirim otomatis:', 'Default shipping destination:')}{' '}
+            <b className="text-ink">{defaultAddr ? `${defaultAddr.label} — ${destPlace}` : destPlace}</b>
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {quickExamples.map((ex) => (
@@ -248,7 +258,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
               rows={2}
               value={agentGoal}
               onChange={(e) => setAgentGoal(e.target.value)}
-              placeholder={t('Contoh: Carikan 100 kg Arabika ke Jerman', 'Example: Find 100 kg Arabica to Germany')}
+              placeholder={t(`Contoh: Carikan 50 kg Arabika ke ${shortCity}`, `Example: Find 50 kg Arabica to ${shortCity}`)}
               className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
             />
             <button
