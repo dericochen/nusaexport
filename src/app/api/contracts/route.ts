@@ -1,0 +1,98 @@
+import crypto from 'crypto';
+import { NextResponse } from 'next/server';
+import { getSessionUserId } from '@/lib/auth';
+import { getDatabase, saveDatabase } from '@/lib/store';
+import type { SupplyContract } from '@/lib/types';
+
+export async function GET() {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const db = await getDatabase();
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const all = db.contracts || [];
+  if (user.role === 'admin') return NextResponse.json({ contracts: all });
+  return NextResponse.json({
+    contracts: all.filter((c) => c.buyerId === user.id || c.sellerId === user.id),
+  });
+}
+
+export async function POST(req: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const body = (await req.json().catch(() => ({}))) as {
+    batchId?: string;
+    counterpartyId?: string;
+    fixedUnitPriceUsd?: number;
+    committedKgPerYear?: number;
+    durationMonths?: number;
+    terms?: string;
+  };
+
+  const db = await getDatabase();
+  const actor = db.users.find((u) => u.id === userId);
+  if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const batch = db.processedBatches.find((b) => b.id === body.batchId);
+  if (!batch) return NextResponse.json({ error: 'Produk kopi tidak ditemukan.' }, { status: 404 });
+
+  const price = Number(body.fixedUnitPriceUsd);
+  const volume = Number(body.committedKgPerYear);
+  const months = Math.max(1, Math.min(36, Math.round(Number(body.durationMonths) || 12)));
+  if (!Number.isFinite(price) || price <= 0.5 || price > 200) {
+    return NextResponse.json({ error: 'Harga kontrak USD/kg tidak valid.' }, { status: 400 });
+  }
+  if (!Number.isFinite(volume) || volume < 50) {
+    return NextResponse.json({ error: 'Minimal komitmen volume kontrak adalah 50 kg/tahun.' }, { status: 400 });
+  }
+
+  const actorIsSeller = actor.role === 'supplier' || actor.role === 'farmer';
+  const seller = db.users.find((u) => u.id === batch.supplierId);
+  const buyer = actorIsSeller
+    ? db.users.find((u) => u.id === body.counterpartyId)
+    : actor;
+
+  if (!seller || !buyer) {
+    return NextResponse.json({ error: 'Pilih pihak Buyer/Seller yang valid untuk kontrak.' }, { status: 400 });
+  }
+
+  const now = new Date();
+  const end = new Date(now.getTime() + months * 30 * 86_400_000);
+  const nowIso = now.toISOString();
+
+  const contract: SupplyContract = {
+    id: `ctr-${crypto.randomBytes(4).toString('hex')}`,
+    contractNumber: `CTR-${now.getFullYear()}-${String((db.contracts?.length || 0) + 1).padStart(4, '0')}`,
+    batchId: batch.id,
+    batchCode: batch.code,
+    batchTitle: `${batch.variety} ${batch.region}`,
+    buyerId: buyer.id,
+    buyerName: buyer.organization || buyer.name,
+    sellerId: seller.id,
+    sellerName: seller.organization || seller.name,
+    initiatedBy: actorIsSeller ? 'seller' : 'buyer',
+    fixedUnitPriceUsd: Number(price.toFixed(2)),
+    committedKgPerYear: Math.round(volume),
+    startDate: nowIso,
+    endDate: end.toISOString(),
+    terms: String(
+      body.terms ||
+        `Harga tetap $${price.toFixed(2)}/kg berlaku selama ${months} bulan penuh untuk kedua belah pihak. Perubahan harga katalog tidak mempengaruhi kontrak ini.`
+    )
+      .trim()
+      .slice(0, 500),
+    status: actorIsSeller ? 'PENDING_BUYER' : 'PENDING_SELLER',
+    buyerApprovedAt: actorIsSeller ? null : nowIso,
+    sellerApprovedAt: actorIsSeller ? nowIso : null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  db.contracts = db.contracts || [];
+  db.contracts.unshift(contract);
+  await saveDatabase(db);
+  return NextResponse.json({ contract }, { status: 201 });
+}

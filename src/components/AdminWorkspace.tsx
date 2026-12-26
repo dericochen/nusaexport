@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Ban, CheckCircle2, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import type { Role, VerificationStatus } from '@/lib/types';
 import OrderTimeline from './OrderTimeline';
+import { AdminDisputePanel } from './TradeExtrasPanels';
 import { AppState, StatusBadge, formatKg, formatUsd, roleLabel } from './ui';
 
 interface Props {
@@ -307,6 +308,12 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
 
       {/* TAB 3: Monitoring Transaksi Global */}
       {tab === 'orders' && (
+        <div className="space-y-6">
+        <AdminDisputePanel
+          state={state}
+          onChanged={() => onAction(async () => {})}
+          onFeedback={onFeedback}
+        />
         <section className="rounded-xl border border-border bg-surface p-6">
           <h1 className="text-base font-semibold text-ink">Monitoring Pesanan Borongan & Ekspor B2B</h1>
           {state.purchaseOrders.length === 0 ? (
@@ -356,6 +363,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
             </div>
           )}
         </section>
+        </div>
       )}
     </div>
   );

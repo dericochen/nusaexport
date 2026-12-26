@@ -17,6 +17,12 @@ import {
   validateAddressMatchesCountry,
 } from '@/lib/shipping';
 import { getDatabase, saveDatabase } from '@/lib/store';
+import {
+  evaluateVoucher,
+  findActiveContract,
+  redeemVoucherAtomic,
+  withVoucherLock,
+} from '@/lib/vouchers';
 import type {
   CartItemInput,
   DestinationCountry,
@@ -47,10 +53,12 @@ export async function POST(req: Request) {
     incoterms?: Incoterms;
     priority?: ShippingPriority;
     selectedPortId?: string;
+    voucherCode?: string;
     shippingAddress?: Partial<ShippingAddress>;
   };
 
   const items = Array.isArray(body.items) ? body.items : [];
+  const voucherCode = body.voucherCode ? String(body.voucherCode).trim().toUpperCase() : undefined;
   const rawAddr = body.shippingAddress || {};
   const destinationCountry = String(body.destinationCountry || rawAddr.country || 'SG').trim();
   const incoterms: Incoterms = body.incoterms === 'FOB' ? 'FOB' : 'CIF';
@@ -63,6 +71,7 @@ export async function POST(req: Request) {
     recipientName: String(rawAddr.recipientName || '').trim(),
     phone: String(rawAddr.phone || '').trim(),
     streetAddress: String(rawAddr.streetAddress || '').trim(),
+    village: String(rawAddr.village || '').trim() || undefined,
     district: String(rawAddr.district || '').trim() || undefined,
     city: String(rawAddr.city || '').trim(),
     province: String(rawAddr.province || '').trim() || undefined,
@@ -99,10 +108,13 @@ export async function POST(req: Request) {
       const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
       if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
       const isSample = item.orderType === 'SAMPLE';
-      const price = isSample
+      const activeContract = !isSample ? findActiveContract(db.contracts, user.id, batch.id) : undefined;
+      const price = activeContract
+        ? activeContract.fixedUnitPriceUsd
+        : isSample
         ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
         : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
-      return { batch, qtyKg: item.qtyKg, price, isSample };
+      return { batch, qtyKg: item.qtyKg, price, isSample, contractId: activeContract?.id };
     });
 
     const totalKg = validBatches.reduce((s, x) => s + x.qtyKg, 0);
@@ -223,17 +235,88 @@ export async function POST(req: Request) {
       };
     }
 
-    const result = await runMarketplaceCheckoutAgent(
-      db,
-      user,
-      items,
-      destinationCountry,
-      incoterms,
-      priority,
-      shippingAddress,
-      liveEstimate
-    );
-    await saveDatabase(db);
+    // Execute checkout inside atomic voucher lock if a voucher code is supplied
+    const sellerIds = validBatches.map((x) => x.batch.supplierId);
+    const finalizeOrder = async () => {
+      let voucherDiscountUsd = 0;
+      let appliedCode: string | undefined;
+      if (voucherCode) {
+        const freshDb = await getDatabase();
+        const checkV = evaluateVoucher(
+          freshDb.vouchers || [],
+          voucherCode,
+          user.id,
+          subtotalUsd,
+          totalKg,
+          sellerIds
+        );
+        if (!checkV.ok) {
+          throw new Error(checkV.error);
+        }
+        const okRedeem = redeemVoucherAtomic(freshDb, voucherCode, user.id);
+        if (!okRedeem) {
+          throw new Error(`Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
+        }
+        // Sync updated voucher counters into our db object before saveDatabase
+        db.vouchers = freshDb.vouchers;
+        voucherDiscountUsd = checkV.discountUsd;
+        appliedCode = checkV.voucher.code;
+      }
+
+      const result = await runMarketplaceCheckoutAgent(
+        db,
+        user,
+        items,
+        destinationCountry,
+        incoterms,
+        priority,
+        shippingAddress,
+        liveEstimate
+      );
+
+      // Apply locked contract pricing override if any batch has an ACTIVE annual contract
+      const contractItems = validBatches.filter((x) => x.contractId);
+      if (contractItems.length > 0) {
+        result.stagedOrder.contractId = contractItems[0].contractId;
+        const contractSubtotal = validBatches.reduce((s, x) => s + x.price * x.qtyKg, 0);
+        const diff = subtotalUsd - contractSubtotal;
+        if (Math.abs(diff) > 0.001) {
+          result.stagedOrder.totalUsd = Number(Math.max(1, result.stagedOrder.totalUsd - diff).toFixed(2));
+        }
+        result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
+        result.stagedOrder.auditEvents.push({
+          at: new Date().toISOString(),
+          actor: 'Sistem Kontrak',
+          role: 'system',
+          event: 'CONTRACT_PRICE_LOCKED',
+          detail: `Harga kontrak tahunan aktif (${contractItems[0].contractId}) diterapkan otomatis.`,
+        });
+      }
+
+      if (appliedCode && voucherDiscountUsd > 0) {
+        result.stagedOrder.voucherCode = appliedCode;
+        result.stagedOrder.voucherDiscountUsd = voucherDiscountUsd;
+        result.stagedOrder.totalUsd = Number(Math.max(1, result.stagedOrder.totalUsd - voucherDiscountUsd).toFixed(2));
+        result.stagedOrder.totalIdr = Math.round(result.stagedOrder.totalUsd * result.stagedOrder.fxRateIdr);
+        result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
+        result.stagedOrder.auditEvents.push({
+          at: new Date().toISOString(),
+          actor: 'Sistem Voucher',
+          role: 'system',
+          event: 'VOUCHER_REDEEMED',
+          detail: `Voucher ${appliedCode} berhasil dipakai (hemat $${voucherDiscountUsd.toFixed(2)}).`,
+        });
+      }
+
+      result.stagedOrder.paymentStatus = 'UNPAID';
+      result.stagedOrder.totalIdr = Math.round(result.stagedOrder.totalUsd * result.stagedOrder.fxRateIdr);
+      await saveDatabase(db);
+      return result;
+    };
+
+    const result = voucherCode
+      ? await withVoucherLock(voucherCode, finalizeOrder)
+      : await finalizeOrder();
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     return NextResponse.json(

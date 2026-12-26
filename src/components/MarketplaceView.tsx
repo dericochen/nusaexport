@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
+import { LanguageToggle } from './LanguageProvider';
 import {
   BackToTopButton,
   MagneticWrap,
@@ -84,6 +85,7 @@ export default function MarketplaceView() {
   const [variety, setVariety] = useState<'ALL' | CoffeeVariety>('ALL');
   const [sortBy, setSortBy] = useState<'cupping' | 'price' | 'stock'>('cupping');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [provinceFilter, setProvinceFilter] = useState('ALL');
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [sampleKeys, setSampleKeys] = useState<Record<string, boolean>>({});
@@ -102,6 +104,8 @@ export default function MarketplaceView() {
     city: '',
     cityId: '',
     district: '',
+    districtId: '',
+    village: '',
     postalCode: '',
   });
   const [countries, setCountries] = useState<Array<{ id: string; name: string }>>(
@@ -110,6 +114,10 @@ export default function MarketplaceView() {
   const [states, setStates] = useState<Array<{ id: string; name: string }>>([]);
   const [cities, setCities] = useState<Array<{ id: string; name: string }>>([]);
   const [districts, setDistricts] = useState<Array<{ id: string; name: string }>>([]);
+  const [villages, setVillages] = useState<Array<{ id: string; name: string }>>([]);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [voucherInfo, setVoucherInfo] = useState<{ code: string; discountUsd: number; description: string } | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [selectedAddrId, setSelectedAddrId] = useState<string | null>(null);
   const [showNewAddrForm, setShowNewAddrForm] = useState(true);
@@ -188,6 +196,7 @@ export default function MarketplaceView() {
       .filter((b) => b.status === 'READY' && b.availableKg > 0)
       .filter((b) => (aiSearchResult ? aiSearchResult.exactMatchIds.includes(b.id) : true))
       .filter((b) => (variety === 'ALL' ? true : b.variety === variety))
+      .filter((b) => (provinceFilter === 'ALL' ? true : (b.province || b.region).toLowerCase().includes(provinceFilter.toLowerCase())))
       .filter((b) => (verifiedOnly ? b.verifiedListing : true))
       .filter((b) => {
         if (!q || aiSearchResult) return true;
@@ -204,7 +213,16 @@ export default function MarketplaceView() {
         if (sortBy === 'stock') return b.availableKg - a.availableKg;
         return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;
       });
-  }, [state, search, variety, verifiedOnly, sortBy, aiSearchResult]);
+  }, [state, search, variety, provinceFilter, verifiedOnly, sortBy, aiSearchResult]);
+
+  const provinceOptions = useMemo(() => {
+    if (!state) return [];
+    const set = new Set<string>();
+    for (const b of state.processedBatches) {
+      if (b.province) set.add(b.province);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [state]);
 
   async function handleAiSearch() {
     const q = search.trim();
@@ -413,6 +431,26 @@ export default function MarketplaceView() {
     };
   }, [cartOpen, destination, address.province, address.city, address.cityId]);
 
+  // Load real villages (kelurahan/desa) whenever Indonesian district changes
+  useEffect(() => {
+    if (!cartOpen || destination.toLowerCase() !== 'indonesia' || !address.districtId) {
+      setVillages([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/locations?type=villages&country=Indonesia&districtId=${encodeURIComponent(address.districtId)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d.items)) setVillages(d.items);
+      })
+      .catch(() => {
+        if (!cancelled) setVillages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartOpen, destination, address.districtId]);
+
   // Mark tariff quote stale whenever inputs change so buyer always approves fresh rate first
   useEffect(() => {
     setQuoteStale(true);
@@ -501,6 +539,8 @@ export default function MarketplaceView() {
       city: saved.city,
       cityId: '',
       district: saved.district || '',
+      districtId: '',
+      village: saved.village || '',
       postalCode: saved.postalCode,
     });
     await requestLiveQuoteFor(saved.country, saved);
@@ -610,6 +650,8 @@ export default function MarketplaceView() {
       city: chosen.city,
       cityId: '',
       district: chosen.district || '',
+      districtId: '',
+      village: chosen.village || '',
       postalCode: chosen.postalCode,
     });
     void requestLiveQuoteFor(chosen.country, chosen);
@@ -662,6 +704,7 @@ export default function MarketplaceView() {
           incoterms,
           priority,
           selectedPortId: selectedPortId || undefined,
+          voucherCode: voucherInfo?.code || (voucherCode.trim() ? voucherCode.trim().toUpperCase() : undefined),
           shippingAddress: { ...address, country: destination },
         }),
       });
@@ -669,6 +712,8 @@ export default function MarketplaceView() {
       if (!res.ok) throw new Error(data.error || 'Checkout gagal');
       setCart({});
       setSampleKeys({});
+      setVoucherCode('');
+      setVoucherInfo(null);
       setCartOpen(false);
       setNotice({
         type: 'ok',
@@ -698,6 +743,7 @@ export default function MarketplaceView() {
           </div>
 
           <div className="flex items-center gap-3">
+            <LanguageToggle compact />
             {state && (
               <span className="hidden rounded-lg border border-[#d99a4e]/40 bg-[#3a2214] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
                 USD/IDR {state.fx.rate.toLocaleString('id-ID')}
@@ -832,6 +878,20 @@ export default function MarketplaceView() {
               </label>
 
               <select
+                aria-label="Filter provinsi"
+                value={provinceFilter}
+                onChange={(e) => setProvinceFilter(e.target.value)}
+                className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+              >
+                <option value="ALL">Semua provinsi ({provinceOptions.length})</option>
+                {provinceOptions.map((prov) => (
+                  <option key={prov} value={prov}>
+                    {prov}
+                  </option>
+                ))}
+              </select>
+
+              <select
                 aria-label="Urutkan katalog"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
@@ -935,10 +995,13 @@ export default function MarketplaceView() {
                       <h2 className="mt-1.5 text-base font-semibold text-ink">
                         {batch.variety} {batch.region}
                       </h2>
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-secondary">
+                      <Link
+                        href={`/seller/${batch.supplierId}`}
+                        className="mt-0.5 flex items-center gap-1 text-xs text-ink-secondary hover:text-accent hover:underline"
+                      >
                         <MapPin className="h-3.5 w-3.5 text-caramel" />
                         {batch.processorName}
-                      </p>
+                      </Link>
 
                       {/* Price */}
                       <div className="mt-3 flex items-baseline justify-between">
@@ -1051,7 +1114,11 @@ export default function MarketplaceView() {
                 {detailBatch.variety} {detailBatch.region} ({detailBatch.processMethod})
               </h2>
               <p className="mt-1 text-xs text-ink-secondary">
-                Dikelola oleh <span className="font-medium text-ink">{detailBatch.processorName}</span> · Stok siap {formatKg(detailBatch.availableKg)}
+                Dikelola oleh{' '}
+                <Link href={`/seller/${detailBatch.supplierId}`} className="font-semibold text-accent underline">
+                  {detailBatch.processorName}
+                </Link>{' '}
+                · Stok siap {formatKg(detailBatch.availableKg)}
               </p>
 
               {(detailBatch.tastingNotes || detailBatch.screenSize || detailBatch.certificateName) && (
@@ -1076,6 +1143,31 @@ export default function MarketplaceView() {
                   )}
                 </div>
               )}
+
+              <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
+                <p className="text-xs font-semibold text-ink">
+                  Ulasan &amp; Rating Pembeli ({(state.reviews || []).filter((r) => r.batchId === detailBatch.id).length})
+                </p>
+                {(state.reviews || []).filter((r) => r.batchId === detailBatch.id).length === 0 ? (
+                  <p className="mt-2 text-[11px] text-ink-muted">Belum ada ulasan untuk produk ini.</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {(state.reviews || [])
+                      .filter((r) => r.batchId === detailBatch.id)
+                      .map((r) => (
+                        <div key={r.id} className="rounded-lg border border-border bg-surface p-2.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-ink">{r.buyerName}</span>
+                            <span className="font-mono text-[#9b2c20]">
+                              {'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-ink-secondary">{r.comment}</p>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
 
               <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
                 <p className="text-xs font-semibold text-ink">Jejak Kebun Petani Asal (Traceability & EUDR)</p>
@@ -1416,7 +1508,10 @@ export default function MarketplaceView() {
                         <select
                           aria-label="Kecamatan"
                           value={address.district}
-                          onChange={(e) => setAddress({ ...address, district: e.target.value })}
+                          onChange={(e) => {
+                            const found = districts.find((d) => d.name === e.target.value);
+                            setAddress({ ...address, district: e.target.value, districtId: found?.id || '', village: '' });
+                          }}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                         >
                           <option value="">Pilih Kecamatan</option>
@@ -1430,7 +1525,7 @@ export default function MarketplaceView() {
                             list="nusa-districts"
                             placeholder="Kecamatan / Distrik (opsional)"
                             value={address.district}
-                            onChange={(e) => setAddress({ ...address, district: e.target.value })}
+                            onChange={(e) => setAddress({ ...address, district: e.target.value, districtId: '' })}
                             className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                           />
                           <datalist id="nusa-districts">
@@ -1439,6 +1534,20 @@ export default function MarketplaceView() {
                             ))}
                           </datalist>
                         </>
+                      )}
+
+                      {villages.length > 0 && destination.toLowerCase() === 'indonesia' && (
+                        <select
+                          aria-label="Kelurahan atau Desa"
+                          value={address.village}
+                          onChange={(e) => setAddress({ ...address, village: e.target.value })}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        >
+                          <option value="">Pilih Kelurahan / Desa</option>
+                          {villages.map((v) => (
+                            <option key={v.id} value={v.name}>{v.name}</option>
+                          ))}
+                        </select>
                       )}
 
                       <input
@@ -1624,6 +1733,55 @@ export default function MarketplaceView() {
 
             {cartItems.length > 0 && (
               <div className="border-t border-border bg-surface p-5">
+                <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-canvas p-2.5">
+                  <div className="flex gap-1.5">
+                    <input
+                      value={voucherCode}
+                      onChange={(e) => {
+                        setVoucherCode(e.target.value.toUpperCase());
+                        setVoucherInfo(null);
+                        setVoucherError(null);
+                      }}
+                      placeholder="Kode voucher nego (opsional)"
+                      className="flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setVoucherError(null);
+                        try {
+                          const res = await fetch('/api/vouchers', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              action: 'validate',
+                              code: voucherCode,
+                              subtotalUsd: quote?.subtotalCoffeeUsd ?? totals.subtotalUsd,
+                              totalQtyKg: totals.totalKg,
+                              sellerIds: cartItems.map((i) => i.batch.supplierId),
+                            }),
+                          });
+                          const d = await res.json();
+                          if (!res.ok) throw new Error(d.error || 'Voucher tidak valid');
+                          setVoucherInfo(d);
+                        } catch (err) {
+                          setVoucherInfo(null);
+                          setVoucherError(err instanceof Error ? err.message : 'Voucher tidak valid');
+                        }
+                      }}
+                      className="rounded border border-accent bg-accent-soft px-3 py-1.5 text-[11px] font-bold text-accent"
+                    >
+                      Pakai
+                    </button>
+                  </div>
+                  {voucherError && <p className="text-[10px] text-[#9b2c20]">{voucherError}</p>}
+                  {voucherInfo && (
+                    <p className="text-[10px] font-semibold text-accent">
+                      Voucher {voucherInfo.code} aktif! Hemat {formatUsd(voucherInfo.discountUsd)}
+                    </p>
+                  )}
+                </div>
+
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between text-ink-secondary">
                     <span>Subtotal kopi ({formatKg(totals.totalKg)})</span>

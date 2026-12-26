@@ -7,9 +7,8 @@ import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
-import type { Role } from '@/lib/types';
 
-type RegisterRole = Exclude<Role, 'admin'>;
+type RegisterRole = 'buyer' | 'farmer';
 
 const ROLE_FIELDS: Record<
   RegisterRole,
@@ -25,44 +24,24 @@ const ROLE_FIELDS: Record<
   }
 > = {
   buyer: {
-    subtitle: 'Belanja kopi Indonesia langsung (eceran maupun borongan) dengan pengiriman & tarif diatur agen.',
+    subtitle: 'Belanja kopi asli Indonesia (satuan maupun jumlah besar) dengan ongkir & rute otomatis.',
     orgLabel: 'Nama perusahaan / roastery (opsional)',
     orgPlaceholder: 'Contoh: Nordic Bean Roastery GmbH (kosongkan jika perorangan)',
     orgRequired: false,
     regionLabel: 'Negara & kota tujuan',
-    regionPlaceholder: 'Contoh: Hamburg, Germany atau Singapore',
+    regionPlaceholder: 'Contoh: Hamburg, Germany atau Bandung, Indonesia',
     bioLabel: 'Deskripsi kebutuhan pembelian (opsional)',
     bioPlaceholder: 'Contoh: Mencari Arabika single origin rutin 500 kg/bulan',
   },
   farmer: {
-    subtitle: 'Catat lot panen GPS/EUDR, rilis batch siap ekspor (MOQ & diskon grosir), dan jual langsung ke pembeli atau pengekspor.',
-    orgLabel: 'Nama kebun / koperasi / mill',
+    subtitle: 'Jual kopi langsung ke pembeli tanpa perantara, kelola stok, voucher nego, & kontrak harga tetap.',
+    orgLabel: 'Nama usaha / kebun / koperasi',
     orgPlaceholder: 'Contoh: Koperasi Kopi Gayo Mandiri',
     orgRequired: true,
-    regionLabel: 'Wilayah kebun / koperasi',
-    regionPlaceholder: 'Contoh: Aceh Tengah, Gayo',
+    regionLabel: 'Wilayah kebun / usaha',
+    regionPlaceholder: 'Contoh: Aceh Tengah, Aceh',
     bioLabel: 'Deskripsi kebun, proses, & kapasitas',
-    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl, Washed & Wet-Hulled, kapasitas 15 ton/bulan',
-  },
-  supplier: {
-    subtitle: 'Pilih beberapa petani mitra, olah batch green bean, dan jual di katalog global maupun ke pengekspor.',
-    orgLabel: 'Nama usaha / mill / koperasi',
-    orgPlaceholder: 'Contoh: Gayo Highland Mill',
-    orgRequired: true,
-    regionLabel: 'Wilayah operasional usaha',
-    regionPlaceholder: 'Contoh: Aceh Tengah, Sumatra',
-    bioLabel: 'Deskripsi usaha & kapasitas olah',
-    bioPlaceholder: 'Contoh: Prosesor Washed & Honey kapasitas 20 ton/bulan, tersertifikasi Q-Grader',
-  },
-  exporter: {
-    subtitle: 'Pilih beberapa supplier, jalankan agen pengadaan lintas mill, dan terbitkan Export Pack PDF.',
-    orgLabel: 'Nama perusahaan ekspor / trading',
-    orgPlaceholder: 'Contoh: PT Nusantara Kopi Ekspor',
-    orgRequired: true,
-    regionLabel: 'Kota / pelabuhan basis',
-    regionPlaceholder: 'Contoh: Jakarta Pusat / Surabaya',
-    bioLabel: 'Deskripsi usaha & negara tujuan ekspor',
-    bioPlaceholder: 'Contoh: Eksportir kopi spesialti tujuan Uni Eropa, Jepang, dan Amerika Serikat',
+    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl, Washed & Wet-Hulled',
   },
 };
 
@@ -71,15 +50,13 @@ function RegisterFormInner() {
   const params = useSearchParams();
   const initialRole = params.get('role');
   const defaultRole: RegisterRole =
-    initialRole === 'farmer' ||
-    initialRole === 'supplier' ||
-    initialRole === 'exporter' ||
-    initialRole === 'buyer'
-      ? initialRole
+    initialRole === 'farmer' || initialRole === 'supplier' || initialRole === 'seller'
+      ? 'farmer'
       : 'buyer';
 
   const [form, setForm] = useState({
     role: defaultRole,
+    preferredLang: 'id' as 'id' | 'en',
     name: '',
     username: '',
     phone: '',
@@ -129,16 +106,29 @@ function RegisterFormInner() {
       )}
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-ink-secondary">Pilih peran akun</label>
-          <select
-            value={form.role === 'buyer' ? 'buyer' : 'farmer'}
-            onChange={(e) => setForm({ ...form, role: e.target.value as RegisterRole })}
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
-          >
-            <option value="buyer">Buyer — Pembeli Kopi (satuan maupun jumlah besar)</option>
-            <option value="farmer">Seller — Penjual / Petani Kopi (jual langsung ke pembeli)</option>
-          </select>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">Pilih peran akun</label>
+            <select
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value as RegisterRole })}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
+            >
+              <option value="buyer">Buyer — Pembeli Kopi</option>
+              <option value="farmer">Seller — Penjual / Petani Kopi</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">Bahasa akun &amp; terjemahan chat</label>
+            <select
+              value={form.preferredLang}
+              onChange={(e) => setForm({ ...form, preferredLang: e.target.value as 'id' | 'en' })}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
+            >
+              <option value="id">Bahasa Indonesia (ID)</option>
+              <option value="en">English (EN)</option>
+            </select>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

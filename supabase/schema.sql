@@ -27,6 +27,7 @@ create table public.nusa_users (
   bank_name text,
   bank_account_no text,
   bank_account_name text,
+  preferred_lang text not null default 'id' check (preferred_lang in ('id', 'en')),
   use_consolidator_license boolean not null default false,
   saved_addresses jsonb not null default '[]'::jsonb,
   email_verified boolean not null default false,
@@ -129,12 +130,21 @@ create table public.purchase_orders (
   hs_code text not null,
   required_docs text[] not null default '{}',
   status text not null default 'AWAITING_EXPORTER' check (
-    status in ('AWAITING_EXPORTER', 'AWAITING_SUPPLIERS', 'APPROVED_READY', 'EXPORTED', 'REJECTED')
+    status in ('AWAITING_EXPORTER', 'AWAITING_SUPPLIERS', 'APPROVED_READY', 'EXPORTED', 'CANCELLED', 'REJECTED')
   ),
   escrow_status text not null default 'UNPAID' check (escrow_status in ('UNPAID', 'ESCROW_FUNDED', 'RELEASED')),
   shipment_stage text not null default 'PENDING' check (
     shipment_stage in ('PENDING', 'PREPARING', 'CUSTOMS_CLEARANCE', 'IN_TRANSIT', 'DELIVERED')
   ),
+  payment_status text not null default 'UNPAID',
+  payment_proof jsonb,
+  dispute jsonb,
+  voucher_code text,
+  voucher_discount_usd numeric,
+  contract_id text,
+  cancelled_at timestamptz,
+  cancel_reason text,
+  reviewed_at timestamptz,
   exporter_approved_at timestamptz,
   all_suppliers_approved_at timestamptz,
   exported_at timestamptz,
@@ -165,3 +175,79 @@ alter table public.processed_batches enable row level security;
 alter table public.batch_harvest_links enable row level security;
 alter table public.purchase_orders enable row level security;
 alter table public.agent_runs enable row level security;
+
+-- Additional v4 tables (Bank Transfer Disputes, Vouchers, Chat, Reviews, Annual Fixed-Price Contracts)
+create table if not exists public.vouchers (
+  id text primary key,
+  code text not null unique,
+  seller_id text not null references public.nusa_users(id) on delete cascade,
+  seller_name text not null,
+  description text not null default '',
+  discount_type text not null check (discount_type in ('PERCENT', 'FIXED_USD')),
+  discount_value numeric not null check (discount_value > 0),
+  min_qty_kg numeric,
+  max_uses integer not null default 1 check (max_uses >= 1),
+  max_users integer not null default 1 check (max_users >= 1),
+  used_count integer not null default 0 check (used_count >= 0 and used_count <= max_uses),
+  redeemed_user_ids text[] not null default '{}',
+  expires_at timestamptz not null,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.chat_messages (
+  id text primary key,
+  thread_id text not null,
+  buyer_id text not null references public.nusa_users(id) on delete cascade,
+  seller_id text not null references public.nusa_users(id) on delete cascade,
+  sender_id text not null references public.nusa_users(id) on delete cascade,
+  sender_name text not null,
+  sender_role text not null,
+  batch_id text,
+  original_text text not null,
+  detected_lang text not null default 'id',
+  translated_text text,
+  translated_to_lang text,
+  translation_engine text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.product_reviews (
+  id text primary key,
+  order_id text not null references public.purchase_orders(id) on delete cascade,
+  batch_id text not null references public.processed_batches(id) on delete cascade,
+  seller_id text not null references public.nusa_users(id) on delete cascade,
+  buyer_id text not null references public.nusa_users(id) on delete cascade,
+  buyer_name text not null,
+  rating integer not null check (rating between 1 and 5),
+  comment text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.supply_contracts (
+  id text primary key,
+  contract_number text not null unique,
+  batch_id text not null references public.processed_batches(id) on delete cascade,
+  batch_code text not null,
+  batch_title text not null,
+  buyer_id text not null references public.nusa_users(id) on delete cascade,
+  buyer_name text not null,
+  seller_id text not null references public.nusa_users(id) on delete cascade,
+  seller_name text not null,
+  initiated_by text not null check (initiated_by in ('buyer', 'seller')),
+  fixed_unit_price_usd numeric not null check (fixed_unit_price_usd > 0),
+  committed_kg_per_year numeric not null check (committed_kg_per_year > 0),
+  start_date timestamptz not null,
+  end_date timestamptz not null,
+  terms text not null default '',
+  status text not null check (status in ('PENDING_SELLER', 'PENDING_BUYER', 'ACTIVE', 'REJECTED', 'CANCELLED')),
+  buyer_approved_at timestamptz,
+  seller_approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.vouchers enable row level security;
+alter table public.chat_messages enable row level security;
+alter table public.product_reviews enable row level security;
+alter table public.supply_contracts enable row level security;

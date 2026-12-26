@@ -17,6 +17,12 @@ import {
   resolveCountryName,
 } from '../src/lib/shipping.ts';
 import {
+  evaluateVoucher,
+  findActiveContract,
+  redeemVoucherAtomic,
+  withVoucherLock,
+} from '../src/lib/vouchers.ts';
+import {
   hashPassword,
   normalizeUsername,
   signEmailVerifyToken,
@@ -181,4 +187,72 @@ for (const expected of ['id-jne-jtr', 'id-jnt-cargo', 'id-ninja', 'id-pos']) {
 }
 assert.ok(idHubs.every((h) => h.portType === 'LAND_HUB'));
 
-console.log('PASS: auth, email verification, reset token, sample order, multi-port AI hubs, domestic couriers, Haversine distance, domain guardrail, and digest checks passed.');
+// 11. 50 Indonesian coffee listings covering ALL 38 Indonesian provinces
+assert.equal(db.processedBatches.length, 50, `Expected 50 national coffee listings, got ${db.processedBatches.length}`);
+const uniqueProvinces = new Set(db.processedBatches.map((b) => b.province).filter(Boolean));
+assert.equal(uniqueProvinces.size, 38, `Expected all 38 Indonesian provinces, got ${uniqueProvinces.size}`);
+
+// 12. Atomic voucher concurrency test (maxUses = 1, 2 buyers redeem simultaneously)
+db.vouchers = [
+  {
+    id: 'vch-test',
+    code: 'NEGO-ONE',
+    sellerId: 'usr-sup-1',
+    sellerName: 'Gayo Highland Mill',
+    description: 'Diskon 10% sekali pakai',
+    discountType: 'PERCENT',
+    discountValue: 10,
+    minQtyKg: 10,
+    maxUses: 1,
+    maxUsers: 1,
+    usedCount: 0,
+    redeemedUserIds: [],
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    active: true,
+    createdAt: new Date().toISOString(),
+  },
+];
+const raceResults = await Promise.all([
+  withVoucherLock('NEGO-ONE', async () => {
+    await new Promise((r) => setTimeout(r, 15));
+    const ok = evaluateVoucher(db.vouchers!, 'NEGO-ONE', 'buyer-A', 200, 25, ['usr-sup-1']);
+    return ok.ok ? redeemVoucherAtomic(db, 'NEGO-ONE', 'buyer-A') : false;
+  }),
+  withVoucherLock('NEGO-ONE', async () => {
+    const ok = evaluateVoucher(db.vouchers!, 'NEGO-ONE', 'buyer-B', 200, 25, ['usr-sup-1']);
+    return ok.ok ? redeemVoucherAtomic(db, 'NEGO-ONE', 'buyer-B') : false;
+  }),
+]);
+assert.equal(raceResults.filter(Boolean).length, 1, 'Strictly 1 buyer may redeem a maxUses=1 voucher under concurrency');
+assert.equal(db.vouchers[0].usedCount, 1);
+
+// 13. Active 1-year fixed-price contract lock
+db.contracts = [
+  {
+    id: 'ctr-test',
+    contractNumber: 'CTR-2026-0001',
+    batchId: 'pb-01',
+    batchCode: 'BTC-ACH-01',
+    batchTitle: 'Arabika Aceh Tengah',
+    buyerId: 'usr-buy-1',
+    buyerName: 'Nordic Bean Roastery GmbH',
+    sellerId: 'usr-sup-1',
+    sellerName: 'Gayo Highland Mill',
+    initiatedBy: 'buyer',
+    fixedUnitPriceUsd: 7.5,
+    committedKgPerYear: 1000,
+    startDate: new Date(Date.now() - 86_400_000).toISOString(),
+    endDate: new Date(Date.now() + 365 * 86_400_000).toISOString(),
+    terms: 'Harga tetap 1 tahun',
+    status: 'ACTIVE',
+    buyerApprovedAt: new Date().toISOString(),
+    sellerApprovedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+const lockedCtr = findActiveContract(db.contracts, 'usr-buy-1', 'pb-01');
+assert.equal(lockedCtr?.fixedUnitPriceUsd, 7.5);
+assert.equal(findActiveContract(db.contracts, 'usr-buy-2', 'pb-01'), undefined);
+
+console.log('PASS: 50-province catalog (38/38), voucher race-condition lock, annual contract lock, auth, multi-port hubs, domestic couriers, and guardrail checks passed.');

@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 const DB_DIR = path.join(process.cwd(), '.data');
-const DB_FILE = path.join(DB_DIR, 'nusaexport-v3-db.json');
+const DB_FILE = path.join(DB_DIR, 'nusaexport-v4-db.json');
 
 const globalForDb = globalThis as unknown as {
   __nusaMemoryDb?: NusaDatabase | null;
@@ -123,6 +123,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     bankName: r.bank_name || undefined,
     bankAccountNo: r.bank_account_no || undefined,
     bankAccountName: r.bank_account_name || undefined,
+    preferredLang: r.preferred_lang === 'en' ? 'en' : 'id',
     useConsolidatorLicense: Boolean(r.use_consolidator_license),
     savedAddresses: Array.isArray(r.saved_addresses) ? r.saved_addresses : [],
     emailVerified: Boolean(r.email_verified),
@@ -169,6 +170,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
     code: r.code,
     supplierId: r.supplier_id,
     processorName: r.processor_name,
+    province: r.province || undefined,
     region: r.region,
     variety: r.variety,
     processMethod: r.process_method,
@@ -220,6 +222,15 @@ export async function getDatabase(): Promise<NusaDatabase> {
     status: r.status,
     escrowStatus: r.escrow_status || 'UNPAID',
     shipmentStage: r.shipment_stage || 'PENDING',
+    paymentStatus: r.payment_status || 'UNPAID',
+    paymentProof: r.payment_proof || undefined,
+    dispute: r.dispute || undefined,
+    voucherCode: r.voucher_code || undefined,
+    voucherDiscountUsd: r.voucher_discount_usd ? Number(r.voucher_discount_usd) : undefined,
+    contractId: r.contract_id || undefined,
+    cancelledAt: r.cancelled_at || null,
+    cancelReason: r.cancel_reason || undefined,
+    reviewedAt: r.reviewed_at || null,
     exporterApprovedAt: r.exporter_approved_at,
     allSuppliersApprovedAt: r.all_suppliers_approved_at,
     exportedAt: r.exported_at,
@@ -243,7 +254,19 @@ export async function getDatabase(): Promise<NusaDatabase> {
     createdAt: r.created_at,
   }));
 
-  return { users, partnerships, harvestLots, processedBatches, purchaseOrders, agentRuns };
+  const extra = globalForDb.__nusaMemoryDb;
+  return {
+    users,
+    partnerships,
+    harvestLots,
+    processedBatches,
+    purchaseOrders,
+    agentRuns,
+    vouchers: extra?.vouchers || [],
+    chatMessages: extra?.chatMessages || [],
+    reviews: extra?.reviews || [],
+    contracts: extra?.contracts || [],
+  };
 }
 
 export async function saveDatabase(db: NusaDatabase): Promise<void> {

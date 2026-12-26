@@ -67,6 +67,7 @@ export async function POST(req: Request) {
     region,
     bio: bio || `Akun baru (${role}) dari ${region}.`,
     phone: phone || undefined,
+    preferredLang: body.preferredLang === 'en' ? 'en' : 'id',
     emailVerified: false,
     verified: false,
     verificationStatus: 'NEW',

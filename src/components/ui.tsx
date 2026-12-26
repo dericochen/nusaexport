@@ -7,9 +7,12 @@ import type {
   HarvestLot,
   Partnership,
   ProcessedBatch,
+  ProductReview,
   PublicUser,
   PurchaseOrder,
   Role,
+  SupplyContract,
+  Voucher,
 } from '@/lib/types';
 
 export interface AppState {
@@ -20,6 +23,9 @@ export interface AppState {
   processedBatches: ProcessedBatch[];
   purchaseOrders: PurchaseOrder[];
   agentRuns: AgentRun[];
+  reviews?: ProductReview[];
+  vouchers?: Voucher[];
+  contracts?: SupplyContract[];
   fx: FxRate;
   storageMode: 'supabase' | 'local';
 }
@@ -60,6 +66,14 @@ export function StatusBadge({ status }: { status: string }) {
     AWAITING_EXPORTER: { label: 'Konfirmasi Buyer', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     AWAITING_SUPPLIERS: { label: 'Konfirmasi Seller', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
     APPROVED_READY: { label: 'Siap ekspor', cls: 'bg-accent-soft text-accent border-accent/20' },
+    CANCELLED: { label: 'Dibatalkan', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
+    WAITING_SELLER_CHECK: { label: 'Cek Bukti Transfer', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    DISPUTED_NOT_RECEIVED: { label: 'Sengketa (Admin)', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
+    REFUND_REQUESTED: { label: 'Ajuan Refund', cls: 'bg-[#f7ebe9] text-[#8a2f22] border-[#e7cbc6]' },
+    REFUNDED: { label: 'Dana Dikembalikan', cls: 'bg-surface-muted text-ink border-border' },
+    ACTIVE: { label: 'Kontrak Aktif', cls: 'bg-accent-soft text-accent border-accent/20' },
+    PENDING_SELLER: { label: 'Menunggu Seller', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    PENDING_BUYER: { label: 'Menunggu Buyer', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
     WAITING_APPROVAL: { label: 'Menunggu persetujuan', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     COMPLETED: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },
     DONE: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },

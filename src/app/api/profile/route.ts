@@ -31,6 +31,9 @@ export async function PATCH(req: Request) {
   user.bankName = String(body.bankName ?? user.bankName ?? '').trim() || undefined;
   user.bankAccountNo = String(body.bankAccountNo ?? user.bankAccountNo ?? '').trim() || undefined;
   user.bankAccountName = String(body.bankAccountName ?? user.bankAccountName ?? '').trim() || undefined;
+  if (body.preferredLang === 'id' || body.preferredLang === 'en') {
+    user.preferredLang = body.preferredLang;
+  }
   user.useConsolidatorLicense =
     typeof body.useConsolidatorLicense === 'boolean'
       ? body.useConsolidatorLicense

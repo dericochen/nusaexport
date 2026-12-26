@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, CreditCard, Download, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
 import OrderTimeline from './OrderTimeline';
+import { BuyerOrderExtras, PdfGuideButton } from './TradeExtrasPanels';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
 interface Props {
@@ -44,14 +45,17 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
             Gabungkan beberapa mill dalam satu keranjang, verifikasi GPS/EUDR kebun petani, dan pantau status escrow hingga kargo tiba.
           </p>
         </div>
-        <Link
-          href="/marketplace"
-          className="inline-flex items-center gap-2 rounded-lg bg-caramel px-4 py-2.5 text-sm font-semibold text-roast hover:bg-crema"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          Buka Katalog Marketplace
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <PdfGuideButton role="buyer" />
+          <Link
+            href="/marketplace"
+            className="inline-flex items-center gap-2 rounded-lg bg-caramel px-4 py-2.5 text-sm font-semibold text-roast hover:bg-crema"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            Buka Katalog Marketplace
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -120,6 +124,13 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   </div>
 
                   <OrderTimeline order={po} />
+
+                  <BuyerOrderExtras
+                    order={po}
+                    state={state}
+                    onChanged={() => onAction(async () => {})}
+                    onFeedback={onFeedback}
+                  />
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs text-ink-muted">

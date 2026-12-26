@@ -25,6 +25,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
     bankName: user.bankName || '',
     bankAccountNo: user.bankAccountNo || '',
     bankAccountName: user.bankAccountName || '',
+    preferredLang: (user.preferredLang || 'id') as 'id' | 'en',
     useConsolidatorLicense: Boolean(user.useConsolidatorLicense),
   });
 
@@ -141,6 +142,17 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
               placeholder="+62 812..."
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm focus:border-caramel focus:outline-none"
             />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-ink-secondary">Bahasa akun &amp; terjemahan chat AI</label>
+            <select
+              value={form.preferredLang}
+              onChange={(e) => setForm({ ...form, preferredLang: e.target.value as 'id' | 'en' })}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
+            >
+              <option value="id">Bahasa Indonesia (ID)</option>
+              <option value="en">English (EN)</option>
+            </select>
           </div>
         </div>
 

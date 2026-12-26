@@ -56,6 +56,7 @@ export async function GET(req: Request) {
   const stateId = (searchParams.get('stateId') || '').trim();
   const city = (searchParams.get('city') || '').trim();
   const cityId = (searchParams.get('cityId') || '').trim();
+  const districtId = (searchParams.get('districtId') || '').trim();
 
   const isIndonesia = country.toLowerCase() === 'indonesia' || country.toLowerCase() === 'id';
 
@@ -147,6 +148,25 @@ export async function GET(req: Request) {
         const items = (json.data || []).map((name) => ({ id: name, name }));
         setCached(key, items);
         return NextResponse.json({ items, source: 'countriesnow' });
+      }
+      return NextResponse.json({ items: [] });
+    }
+
+    if (type === 'villages') {
+      if (isIndonesia && /^\d+$/.test(districtId)) {
+        const key = `villages:id:${districtId}`;
+        const cached = getCached(key);
+        if (cached) return NextResponse.json({ items: cached, source: 'cache' });
+        const res = await fetch(
+          `https://www.emsifa.com/api-wilayah-indonesia/api/villages/${encodeURIComponent(districtId)}.json`,
+          { signal: AbortSignal.timeout(5000) }
+        );
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{ id: string; name: string }>;
+          const items = rows.map((r) => ({ id: String(r.id), name: r.name }));
+          setCached(key, items);
+          return NextResponse.json({ items, source: 'emsifa' });
+        }
       }
       return NextResponse.json({ items: [] });
     }

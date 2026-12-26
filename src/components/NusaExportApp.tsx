@@ -8,13 +8,16 @@ import {
   Coffee,
   Factory,
   GitBranch,
+  Handshake,
   LogOut,
+  MessageSquare,
   Send,
   Settings2,
   ShieldCheck,
   ShoppingBag,
   Sprout,
   Store,
+  TicketPercent,
   Truck,
   Users,
   X,
@@ -24,9 +27,16 @@ import BuyerWorkspace from './BuyerWorkspace';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
+import { LanguageToggle } from './LanguageProvider';
 import { BackToTopButton, HeaderDropdown } from './MotionPrimitives';
 import ProfileSettingsPanel from './ProfileSettingsPanel';
 import SupplierWorkspace from './SupplierWorkspace';
+import {
+  ChatTranslatePanel,
+  PdfGuideButton,
+  SupplyContractsPanel,
+  VoucherManagerPanel,
+} from './TradeExtrasPanels';
 import { AppState, StatusBadge, roleLabel } from './ui';
 
 export default function NusaExportApp() {
@@ -97,7 +107,7 @@ export default function NusaExportApp() {
             badge: state.users.filter((u) => u.role !== 'admin' && u.verificationStatus === 'NEW').length,
           },
           { id: 'listings', label: 'Kurasi Katalog', icon: Store },
-          { id: 'orders', label: 'Monitoring Pesanan', icon: ClipboardList },
+          { id: 'orders', label: 'Monitoring & Sengketa', icon: ClipboardList },
           { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
       : user.role === 'exporter'
@@ -136,10 +146,15 @@ export default function NusaExportApp() {
             ).length,
           },
           { id: 'exporters', label: 'Jual ke Pengekspor', icon: Send },
+          { id: 'vouchers', label: 'Voucher Nego', icon: TicketPercent },
+          { id: 'chat', label: 'Chat & Terjemahan AI', icon: MessageSquare },
+          { id: 'contracts', label: 'Kontrak Harga Tetap', icon: Handshake },
           { id: 'profile', label: 'Profil & Rekening', icon: Settings2 },
         ]
       : [
-          { id: 'main', label: 'Pesanan Borongan', icon: ShoppingBag },
+          { id: 'main', label: 'Pesanan & Pembayaran', icon: ShoppingBag },
+          { id: 'chat', label: 'Chat & Terjemahan AI', icon: MessageSquare },
+          { id: 'contracts', label: 'Kontrak Harga Tetap', icon: Handshake },
           { id: 'profile', label: 'Profil & Alamat', icon: Settings2 },
         ];
 
@@ -177,6 +192,8 @@ export default function NusaExportApp() {
               Katalog Marketplace
             </Link>
 
+            <LanguageToggle compact />
+
             <div className="hidden items-center gap-2 rounded-lg border border-[#d99a4e]/35 bg-[#2f1b0f] px-2.5 py-1.5 text-xs text-[#f0c674] md:flex">
               <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>
             </div>
@@ -204,8 +221,13 @@ export default function NusaExportApp() {
             </div>
             <p className="mt-0.5 text-xs text-ink-secondary">{user.organization}</p>
             <p className="mt-1 font-mono text-[11px] text-ink-muted">@{user.username}</p>
-            <div className="mt-2.5">
+            <div className="mt-2.5 flex flex-col gap-2">
               <StatusBadge status={user.verificationStatus} />
+              {user.role !== 'admin' && (
+                <PdfGuideButton
+                  role={user.role === 'supplier' || user.role === 'farmer' ? 'seller' : 'buyer'}
+                />
+              )}
             </div>
           </div>
 
@@ -267,6 +289,22 @@ export default function NusaExportApp() {
               onAction={runAction}
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
+            </div>
+          ) : tab === 'vouchers' ? (
+            <div key="vouchers" className="animate-fade-rise">
+              <VoucherManagerPanel onFeedback={(type, text) => setFeedback({ type, text })} />
+            </div>
+          ) : tab === 'chat' ? (
+            <div key="chat" className="animate-fade-rise">
+              <ChatTranslatePanel state={state} onFeedback={(type, text) => setFeedback({ type, text })} />
+            </div>
+          ) : tab === 'contracts' ? (
+            <div key="contracts" className="animate-fade-rise">
+              <SupplyContractsPanel
+                state={state}
+                onChanged={loadState}
+                onFeedback={(type, text) => setFeedback({ type, text })}
+              />
             </div>
           ) : (
             <div key={tab} className="animate-fade-rise">

@@ -13,6 +13,7 @@ import {
   Sprout,
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
+import { LanguageToggle, useLang } from './LanguageProvider';
 import LiveFeatureSandbox from './LiveFeatureSandbox';
 import {
   BackToTopButton,
@@ -90,6 +91,7 @@ const STEPS = [
 
 export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [photoIndex, setPhotoIndex] = useState(0);
+  const { t } = useLang();
 
   // Automatic-only background slideshow behind the hero headline (no manual controls)
   useEffect(() => {
@@ -131,6 +133,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <LanguageToggle compact />
             {isLoggedIn ? (
               <MagneticWrap strength={0.16}>
                 <Link
@@ -213,10 +216,12 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             </span>
 
             <h1 className="font-display mx-auto mt-6 max-w-5xl text-4xl uppercase leading-[1.08] text-[#fffdf8] drop-shadow-sm sm:text-5xl lg:text-6xl">
-              <span className="hero-welcome-1 block">Dari Petani ke Tangan Anda,</span>
+              <span className="hero-welcome-1 block">
+                {t('Dari Petani ke Tangan Anda,', 'From Indonesian Farms to Your Door,')}
+              </span>
               <span className="hero-welcome-2 relative mt-2 inline-block pb-2">
                 <span className="hero-gold-shimmer">
-                  Tanpa Tengkulak &amp; Tanpa Biaya Tersembunyi.
+                  {t('Tanpa Tengkulak & Tanpa Biaya Tersembunyi.', 'Zero Middlemen & Zero Hidden Fees.')}
                 </span>
                 <span
                   aria-hidden="true"

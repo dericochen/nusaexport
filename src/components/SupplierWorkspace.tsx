@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Check, CheckCircle2, ImagePlus, Pencil, Send, Ship, Trash2, UserPlus, X } from 'lucide-react';
 import type { ProcessMethod, ProcessedBatch, PublicUser } from '@/lib/types';
 import OrderTimeline from './OrderTimeline';
+import { SellerPaymentActionPanel } from './TradeExtrasPanels';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
 const PRESET_IMAGES = [
@@ -627,6 +628,12 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       className="rounded border border-border bg-canvas px-2.5 py-1.5 font-mono text-[11px] focus:border-caramel focus:outline-none"
                     />
                   </div>
+
+                  <SellerPaymentActionPanel
+                    order={po}
+                    onChanged={() => onAction(async () => {})}
+                    onFeedback={onFeedback}
+                  />
 
                   <OrderTimeline order={po} />
 

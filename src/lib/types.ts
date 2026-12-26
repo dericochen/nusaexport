@@ -77,10 +77,13 @@ export interface SavedAddress {
   province?: string;
   city: string;
   district?: string;
+  village?: string;
   postalCode: string;
   streetAddress: string;
   isDefault?: boolean;
 }
+
+export type AppLanguage = 'id' | 'en';
 
 export interface UserAccount {
   id: string;
@@ -99,6 +102,7 @@ export interface UserAccount {
   bankName?: string;
   bankAccountNo?: string;
   bankAccountName?: string;
+  preferredLang?: AppLanguage;
   useConsolidatorLicense?: boolean;
   savedAddresses?: SavedAddress[];
   emailVerified?: boolean;
@@ -161,6 +165,7 @@ export interface ProcessedBatch {
   code: string;
   supplierId: string;
   processorName: string;
+  province?: string;
   region: string;
   variety: CoffeeVariety;
   processMethod: ProcessMethod;
@@ -200,10 +205,48 @@ export type OrderStatus =
   | 'AWAITING_SUPPLIERS'
   | 'APPROVED_READY'
   | 'EXPORTED'
+  | 'CANCELLED'
   | 'REJECTED';
 
 export type EscrowStatus = 'UNPAID' | 'ESCROW_FUNDED' | 'RELEASED';
 export type ShipmentStage = 'PENDING' | 'PREPARING' | 'CUSTOMS_CLEARANCE' | 'IN_TRANSIT' | 'DELIVERED';
+
+export type PaymentStatus =
+  | 'UNPAID'
+  | 'WAITING_SELLER_CHECK'
+  | 'VERIFIED'
+  | 'DISPUTED_NOT_RECEIVED'
+  | 'REFUND_REQUESTED'
+  | 'REFUNDED';
+
+export interface PaymentDispute {
+  type: 'NOT_RECEIVED' | 'REFUND';
+  raisedById: string;
+  raisedByRole: 'buyer' | 'seller';
+  raisedByName: string;
+  reason: string;
+  mutationProofImage: string;
+  transactionDate: string;
+  transactionTime: string;
+  status: 'OPEN' | 'RESOLVED_PAYMENT_VALID' | 'RESOLVED_REFUNDED';
+  adminNote?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+export interface PaymentProof {
+  method: 'BANK_TRANSFER';
+  bankName: string;
+  bankAccountNo: string;
+  bankAccountName: string;
+  amountUsd: number;
+  amountIdr: number;
+  proofImage: string;
+  senderName?: string;
+  paidAt: string;
+  note?: string;
+}
 
 export interface LogisticsBreakdown {
   originPort: string;
@@ -228,6 +271,7 @@ export interface ShippingAddress {
   recipientName: string;
   phone: string;
   streetAddress: string;
+  village?: string;
   district?: string;
   city: string;
   province?: string;
@@ -279,6 +323,15 @@ export interface PurchaseOrder {
   status: OrderStatus;
   escrowStatus: EscrowStatus;
   shipmentStage: ShipmentStage;
+  paymentStatus?: PaymentStatus;
+  paymentProof?: PaymentProof;
+  dispute?: PaymentDispute;
+  voucherCode?: string;
+  voucherDiscountUsd?: number;
+  contractId?: string;
+  cancelledAt?: string | null;
+  cancelReason?: string;
+  reviewedAt?: string | null;
   exporterApprovedAt: string | null;
   allSuppliersApprovedAt: string | null;
   exportedAt: string | null;
@@ -322,6 +375,83 @@ export interface AgentRun {
   createdAt: string;
 }
 
+export interface Voucher {
+  id: string;
+  code: string;
+  sellerId: string;
+  sellerName: string;
+  description: string;
+  discountType: 'PERCENT' | 'FIXED_USD';
+  discountValue: number;
+  minQtyKg?: number;
+  maxUses: number;
+  maxUsers: number;
+  usedCount: number;
+  redeemedUserIds: string[];
+  expiresAt: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  threadId: string;
+  buyerId: string;
+  sellerId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: Role;
+  batchId?: string;
+  originalText: string;
+  detectedLang: string;
+  translatedText?: string;
+  translatedToLang?: AppLanguage;
+  translationEngine?: 'gemini-3.5-flash-lite' | 'passthrough';
+  createdAt: string;
+}
+
+export interface ProductReview {
+  id: string;
+  orderId: string;
+  batchId: string;
+  sellerId: string;
+  buyerId: string;
+  buyerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export type ContractStatus =
+  | 'PENDING_SELLER'
+  | 'PENDING_BUYER'
+  | 'ACTIVE'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface SupplyContract {
+  id: string;
+  contractNumber: string;
+  batchId: string;
+  batchCode: string;
+  batchTitle: string;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  initiatedBy: 'buyer' | 'seller';
+  fixedUnitPriceUsd: number;
+  committedKgPerYear: number;
+  startDate: string;
+  endDate: string;
+  terms: string;
+  status: ContractStatus;
+  buyerApprovedAt: string | null;
+  sellerApprovedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface NusaDatabase {
   users: UserAccount[];
   partnerships: Partnership[];
@@ -329,6 +459,10 @@ export interface NusaDatabase {
   processedBatches: ProcessedBatch[];
   purchaseOrders: PurchaseOrder[];
   agentRuns: AgentRun[];
+  vouchers?: Voucher[];
+  chatMessages?: ChatMessage[];
+  reviews?: ProductReview[];
+  contracts?: SupplyContract[];
 }
 
 export interface FxRate {

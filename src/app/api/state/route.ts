@@ -6,9 +6,14 @@ import type { HarvestLot, PublicUser } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-function sanitizeDirectoryUser(u: PublicUser, viewerId: string | null, isAdmin: boolean): PublicUser {
+function sanitizeDirectoryUser(u: PublicUser, viewerId: string | null, isAdmin: boolean, allowedBankSellerIds?: Set<string>): PublicUser {
   if (isAdmin || u.id === viewerId) return u;
-  return { ...u, email: '' };
+  const canSeeBank = Boolean(allowedBankSellerIds?.has(u.id));
+  return {
+    ...u,
+    email: '',
+    bankAccountNo: canSeeBank ? u.bankAccountNo : undefined,
+  };
 }
 
 function redactFarmGatePrice(lot: HarvestLot): HarvestLot {
@@ -28,9 +33,16 @@ export async function GET() {
   const currentUser = currentUserAcc ? toPublicUser(currentUserAcc) : null;
   const isAdmin = currentUser?.role === 'admin';
 
+  const mySellerIdsWithOrders = new Set(
+    currentUser
+      ? db.purchaseOrders
+          .filter((po) => po.exporterId === currentUser.id)
+          .flatMap((po) => po.allocations.map((a) => a.supplierId))
+      : []
+  );
   const users = db.users
     .map(toPublicUser)
-    .map((u) => sanitizeDirectoryUser(u, currentUser?.id || null, isAdmin));
+    .map((u) => sanitizeDirectoryUser(u, currentUser?.id || null, isAdmin, mySellerIdsWithOrders));
 
   if (!currentUser) {
     const publicBatchLotIds = new Set(
@@ -48,6 +60,9 @@ export async function GET() {
       processedBatches: db.processedBatches.filter((b) => b.status === 'READY'),
       purchaseOrders: [],
       agentRuns: [],
+      reviews: db.reviews || [],
+      vouchers: [],
+      contracts: [],
       fx,
       storageMode: getStorageMode(),
     });
@@ -62,6 +77,9 @@ export async function GET() {
       processedBatches: db.processedBatches,
       purchaseOrders: db.purchaseOrders,
       agentRuns: db.agentRuns,
+      reviews: db.reviews || [],
+      vouchers: db.vouchers || [],
+      contracts: db.contracts || [],
       fx,
       storageMode: getStorageMode(),
     });
@@ -115,6 +133,14 @@ export async function GET() {
     processedBatches: db.processedBatches,
     purchaseOrders,
     agentRuns,
+    reviews: db.reviews || [],
+    vouchers:
+      currentUser.role === 'supplier' || currentUser.role === 'farmer'
+        ? (db.vouchers || []).filter((v) => v.sellerId === currentUser.id)
+        : [],
+    contracts: (db.contracts || []).filter(
+      (c) => c.buyerId === currentUser.id || c.sellerId === currentUser.id
+    ),
     fx,
     storageMode: getStorageMode(),
   });
