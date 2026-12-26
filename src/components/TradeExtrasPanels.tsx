@@ -874,14 +874,11 @@ export function ChatTranslatePanel({
 }) {
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
-  const partners = state.users.filter((u) =>
-    isSeller ? u.role === 'buyer' || u.role === 'exporter' : u.role === 'supplier' || u.role === 'farmer'
-  );
-  const [partnerId, setPartnerId] = useState(
-    initialPartnerId && partners.some((p) => p.id === initialPartnerId)
-      ? initialPartnerId
-      : partners[0]?.id || ''
-  );
+  const [threads, setThreads] = useState<
+    Array<{ partnerId: string; partnerName: string; partnerOrg: string; lastMessage: string; lastAt: string; count: number }>
+  >([]);
+  const [threadsLoaded, setThreadsLoaded] = useState(false);
+  const [partnerId, setPartnerId] = useState(initialPartnerId || '');
   const [attachedBatchId, setAttachedBatchId] = useState<string | undefined>(initialBatchId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState(initialDraft || '');
@@ -895,8 +892,42 @@ export function ChatTranslatePanel({
     ? ['Stok siap kirim minggu ini.', 'Untuk order grosir tersedia diskon tambahan.', 'Silakan ajukan kontrak harga tetap jika rutin.']
     : ['Halo, apakah stok ini masih tersedia?', 'Bisa nego harga untuk pembelian grosir?', 'Estimasi kirim ke alamat saya berapa hari?'];
 
+  // Only show users who already have real chat messages, plus an active deep-link target if opened from Marketplace/Store/Order.
+  const visibleThreads = React.useMemo(() => {
+    const list = [...threads];
+    if (initialPartnerId && !list.some((th) => th.partnerId === initialPartnerId)) {
+      const targetUser = state.users.find((u) => u.id === initialPartnerId);
+      if (targetUser) {
+        list.unshift({
+          partnerId: targetUser.id,
+          partnerName: targetUser.name,
+          partnerOrg: targetUser.organization || targetUser.name,
+          lastMessage: 'Percakapan baru',
+          lastAt: '',
+          count: 0,
+        });
+      }
+    }
+    return list;
+  }, [threads, initialPartnerId, state.users]);
+
+  const loadThreadsAndMsgs = useCallback(async (activeId?: string) => {
+    const qs = activeId ? `?partnerId=${encodeURIComponent(activeId)}` : '';
+    const res = await fetch(`/api/chat${qs}`, { cache: 'no-store' });
+    if (res.ok) {
+      const d = await res.json();
+      setThreads(d.threads || []);
+      if (activeId) {
+        setMessages(d.messages || []);
+      } else {
+        setMessages([]);
+      }
+    }
+    setThreadsLoaded(true);
+  }, []);
+
   useEffect(() => {
-    if (!initialPartnerId || !partners.some((p) => p.id === initialPartnerId)) return;
+    if (!initialPartnerId) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
@@ -907,26 +938,29 @@ export function ChatTranslatePanel({
     return () => {
       cancelled = true;
     };
-  }, [initialPartnerId, initialBatchId, initialDraft, partners]);
-
-  const loadMsgs = useCallback(async () => {
-    if (!partnerId) return;
-    const res = await fetch(`/api/chat?partnerId=${encodeURIComponent(partnerId)}`, { cache: 'no-store' });
-    if (res.ok) {
-      const d = await res.json();
-      setMessages(d.messages || []);
-    }
-  }, [partnerId]);
+  }, [initialPartnerId, initialBatchId, initialDraft]);
 
   useEffect(() => {
-    if (!partnerId) return;
     let cancelled = false;
-    fetch(`/api/chat?partnerId=${encodeURIComponent(partnerId)}`, { cache: 'no-store' })
+    const qs = partnerId ? `?partnerId=${encodeURIComponent(partnerId)}` : '';
+    fetch(`/api/chat${qs}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((d) => {
-        if (!cancelled && d) setMessages(d.messages || []);
+        if (cancelled || !d) return;
+        const serverThreads = (d.threads || []) as typeof threads;
+        setThreads(serverThreads);
+        if (partnerId) {
+          setMessages(d.messages || []);
+        } else if (serverThreads.length > 0) {
+          setPartnerId(serverThreads[0].partnerId);
+        } else {
+          setMessages([]);
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setThreadsLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -945,7 +979,7 @@ export function ChatTranslatePanel({
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Gagal mengirim pesan');
       setText('');
-      await loadMsgs();
+      await loadThreadsAndMsgs(partnerId);
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : 'Gagal');
     } finally {
@@ -964,131 +998,152 @@ export function ChatTranslatePanel({
             AI otomatis mendeteksi bahasa (Jerman, Jepang, Inggris, dll.) lalu menerjemahkan ke bahasa akun penerima ({me?.preferredLang === 'en' ? 'English' : 'Indonesia'}).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowOriginal((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] font-semibold"
-        >
-          <Languages className="h-3.5 w-3.5 text-caramel" />
-          {showOriginal ? 'Tampilkan Terjemahan' : 'Tampilkan Asli'}
-        </button>
+        {visibleThreads.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowOriginal((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] font-semibold"
+          >
+            <Languages className="h-3.5 w-3.5 text-caramel" />
+            {showOriginal ? 'Tampilkan Terjemahan' : 'Tampilkan Asli'}
+          </button>
+        )}
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="space-y-1.5 lg:col-span-4">
-          {partners.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPartnerId(p.id)}
-              className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
-                partnerId === p.id ? 'border-accent bg-accent-soft font-bold' : 'border-border bg-canvas'
-              }`}
-            >
-              <p className="truncate">{p.organization || p.name}</p>
-              <p className="text-[10px] text-ink-muted">{p.name} · {p.region}</p>
-            </button>
-          ))}
+      {!threadsLoaded ? (
+        <div className="mt-4 rounded-xl border border-border bg-canvas p-8 text-center text-xs text-ink-muted">
+          Memuat percakapan...
         </div>
-
-        <div className="flex flex-col rounded-xl border border-border bg-canvas lg:col-span-8">
-          <div className="h-64 space-y-2.5 overflow-y-auto p-4">
-            {attachedBatch && (
-              <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-2.5 text-xs">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <img
-                    src={attachedBatch.imageUrl || '/images/slide-mill.jpg'}
-                    alt={attachedBatch.region}
-                    className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-[#1c1009]">
-                      {attachedBatch.variety} {attachedBatch.region}
-                    </p>
-                    <p className="text-[11px] text-[#5c3318]">
-                      {formatUsd(attachedBatch.unitPriceUsd)}/kg · Stok {attachedBatch.availableKg.toLocaleString('id-ID')} kg
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAttachedBatchId(undefined)}
-                  className="shrink-0 text-[11px] font-semibold text-ink-muted hover:text-ink"
-                >
-                  Tutup
-                </button>
-              </div>
-            )}
-            {messages.length === 0 ? (
-              <div className="space-y-2 py-4 text-center text-xs text-ink-muted">
-                <p>
-                  {isSeller
-                    ? 'Belum ada pesan dari pembeli ini.'
-                    : 'Mulai tanya stok, nego harga, atau minta voucher seperti di Shopee / TikTok Shop.'}
-                </p>
-                {!isSeller && !attachedBatch && (
-                  <a
-                    href="/marketplace"
-                    className="inline-block rounded-lg border border-caramel/50 bg-[#fdf6e7] px-3 py-1.5 text-[11px] font-semibold text-[#5c3318] hover:bg-[#f2e4d0]"
-                  >
-                    Pilih Produk di Katalog untuk Ditanyakan →
-                  </a>
-                )}
-              </div>
-            ) : (
-              messages.map((m) => {
-                const mine = m.senderId === me?.id;
-                const display =
-                  !showOriginal && !mine && m.translatedText ? m.translatedText : m.originalText;
-                return (
-                  <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                    <div
-                      className={`max-w-[82%] rounded-xl px-3.5 py-2 text-xs ${
-                        mine ? 'bg-accent text-white' : 'border border-border bg-surface text-ink'
-                      }`}
-                    >
-                      <p className="font-medium">{display}</p>
-                      <p className={`mt-1 font-mono text-[10px] ${mine ? 'text-white/75' : 'text-ink-muted'}`}>
-                        {m.senderName} · {m.detectedLang.toUpperCase()}
-                        {!mine && m.translatedText && m.translatedText !== m.originalText
-                          ? ` → ${(m.translatedToLang || 'id').toUpperCase()} (${m.translationEngine})`
-                          : ''}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5 border-t border-border/70 bg-surface/60 px-3 py-2">
-            {quickQuestions.map((q) => (
+      ) : visibleThreads.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-border bg-canvas p-10 text-center">
+          <MessageSquare className="mx-auto h-7 w-7 text-ink-muted" />
+          <p className="mt-2 text-sm font-semibold text-ink">Belum ada percakapan</p>
+          <p className="mx-auto mt-1 max-w-md text-xs text-ink-secondary">
+            {isSeller
+              ? 'Daftar chat akan muncul otomatis saat ada pembeli yang mengirim pesan dari produk atau toko Anda.'
+              : 'Seperti di Shopee & TikTok Shop, mulai chat langsung dari halaman produk atau toko penjual di Katalog.'}
+          </p>
+          {!isSeller && (
+            <a
+              href="/marketplace"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+            >
+              Buka Katalog Kopi →
+            </a>
+          )}
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="space-y-1.5 lg:col-span-4">
+            {visibleThreads.map((th) => (
               <button
-                key={q}
+                key={th.partnerId}
                 type="button"
-                onClick={() => setText(q)}
-                className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-ink-secondary hover:border-caramel hover:text-ink"
+                onClick={() => setPartnerId(th.partnerId)}
+                className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
+                  partnerId === th.partnerId ? 'border-accent bg-accent-soft font-bold' : 'border-border bg-canvas'
+                }`}
               >
-                {q}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate">{th.partnerOrg || th.partnerName}</p>
+                  {th.count > 0 && (
+                    <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] font-normal text-ink-muted">
+                      {th.count}
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-[10px] font-normal text-ink-muted">{th.lastMessage}</p>
               </button>
             ))}
           </div>
-          <form onSubmit={send} className="flex gap-2 border-t border-border p-3">
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Tulis pesan (contoh: Hallo, können wir 500 kg Arabika kaufen?)"
-              className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs focus:border-accent focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busy || !text.trim()}
-              className="inline-flex items-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5" /> Kirim
-            </button>
-          </form>
+
+          <div className="flex flex-col rounded-xl border border-border bg-canvas lg:col-span-8">
+            <div className="h-64 space-y-2.5 overflow-y-auto p-4">
+              {attachedBatch && (
+                <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-2.5 text-xs">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <img
+                      src={attachedBatch.imageUrl || '/images/slide-mill.jpg'}
+                      alt={attachedBatch.region}
+                      className="h-11 w-11 shrink-0 rounded-lg object-cover"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#1c1009]">
+                        {attachedBatch.variety} {attachedBatch.region}
+                      </p>
+                      <p className="text-[11px] text-[#5c3318]">
+                        {formatUsd(attachedBatch.unitPriceUsd)}/kg · Stok {attachedBatch.availableKg.toLocaleString('id-ID')} kg
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAttachedBatchId(undefined)}
+                    className="shrink-0 text-[11px] font-semibold text-ink-muted hover:text-ink"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              )}
+              {messages.length === 0 ? (
+                <p className="py-6 text-center text-xs text-ink-muted">
+                  Tulis pesan pertama Anda untuk memulai percakapan.
+                </p>
+              ) : (
+                messages.map((m) => {
+                  const mine = m.senderId === me?.id;
+                  const display =
+                    !showOriginal && !mine && m.translatedText ? m.translatedText : m.originalText;
+                  return (
+                    <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                      <div
+                        className={`max-w-[82%] rounded-xl px-3.5 py-2 text-xs ${
+                          mine ? 'bg-accent text-white' : 'border border-border bg-surface text-ink'
+                        }`}
+                      >
+                        <p className="font-medium">{display}</p>
+                        <p className={`mt-1 font-mono text-[10px] ${mine ? 'text-white/75' : 'text-ink-muted'}`}>
+                          {m.senderName} · {m.detectedLang.toUpperCase()}
+                          {!mine && m.translatedText && m.translatedText !== m.originalText
+                            ? ` → ${(m.translatedToLang || 'id').toUpperCase()} (${m.translationEngine})`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5 border-t border-border/70 bg-surface/60 px-3 py-2">
+              {quickQuestions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setText(q)}
+                  className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-ink-secondary hover:border-caramel hover:text-ink"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={send} className="flex gap-2 border-t border-border p-3">
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Tulis pesan (bahasa apa saja, otomatis diterjemahkan)..."
+                className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs focus:border-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={busy || !text.trim()}
+                className="inline-flex items-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" /> Kirim
+              </button>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
