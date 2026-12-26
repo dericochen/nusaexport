@@ -195,8 +195,9 @@ export default function NusaExportApp() {
           </div>
         </div>
       </header>
+      <div className="batik-band" aria-hidden="true" />
 
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
+      <div className="motif-batik-kawung mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
         {/* Sidebar */}
         <aside className="space-y-4 lg:col-span-3 xl:col-span-2">
           <div className="rounded-xl border border-border bg-surface p-4">

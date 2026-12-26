@@ -99,9 +99,10 @@ const KNOWN_HUBS_BY_COUNTRY: Record<string, KnownHub[]> = {
     { id: 'ae-dxb', portName: 'Dubai Airport (DXB)', portType: 'AIRPORT', lat: 25.2532, lng: 55.3657, defaultCarrierSea: 'Maersk', defaultCarrierAir: 'Emirates SkyCargo / DHL' },
   ],
   indonesia: [
-    { id: 'id-jkt', portName: 'Tanjung Priok / Hub Jakarta', portType: 'SEAPORT', lat: -6.1045, lng: 106.8805, defaultCarrierSea: 'Meratus / SPIL Kargo', defaultCarrierAir: 'JNE / Lion Parcel' },
-    { id: 'id-sub', portName: 'Tanjung Perak / Hub Surabaya', portType: 'SEAPORT', lat: -7.2041, lng: 112.7294, defaultCarrierSea: 'Temas / Meratus Kargo', defaultCarrierAir: 'JNE / Pos Indonesia' },
-    { id: 'id-cgk', portName: 'Bandara Soekarno-Hatta (CGK)', portType: 'AIRPORT', lat: -6.1256, lng: 106.6559, defaultCarrierSea: 'JNE Trucking', defaultCarrierAir: 'Garuda Cargo / Lion Air' },
+    { id: 'id-jne-jtr', portName: 'JNE Trucking (JTR Hemat)', portType: 'LAND_HUB', lat: -6.1754, lng: 106.8272, defaultCarrierSea: 'JNE Trucking / JTR Darat', defaultCarrierAir: 'JNE Reguler / YES' },
+    { id: 'id-jnt-cargo', portName: 'J&T Cargo (Hemat Darat)', portType: 'LAND_HUB', lat: -6.2088, lng: 106.8456, defaultCarrierSea: 'J&T Cargo / J&T Hemat', defaultCarrierAir: 'J&T Express' },
+    { id: 'id-ninja', portName: 'Ninja Xpress (Standard / Cargo)', portType: 'LAND_HUB', lat: -6.2297, lng: 106.8295, defaultCarrierSea: 'Ninja Xpress / Ninja Cargo', defaultCarrierAir: 'Ninja Xpress Next Day' },
+    { id: 'id-pos', portName: 'Pos Indonesia (Kargo Ekonomi)', portType: 'LAND_HUB', lat: -6.1714, lng: 106.8351, defaultCarrierSea: 'Pos Kargo / Paket Jumbo', defaultCarrierAir: 'Pos Express' },
   ],
 };
 
@@ -153,10 +154,17 @@ export function getCandidateHubs(
 ): Array<KnownHub & { distanceKm?: number; lastMileKm?: number }> {
   const key = resolveCountryName(country).trim().toLowerCase();
   const list = KNOWN_HUBS_BY_COUNTRY[key] || [];
+  const isDom = isDomesticIndonesia(country);
   return list.map((h) => ({
     ...h,
-    distanceKm: haversineDistanceKm(originCoords.lat, originCoords.lng, h.lat, h.lng),
-    lastMileKm: destCoords ? haversineDistanceKm(h.lat, h.lng, destCoords.lat, destCoords.lng) : undefined,
+    distanceKm: isDom && destCoords
+      ? haversineDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
+      : haversineDistanceKm(originCoords.lat, originCoords.lng, h.lat, h.lng),
+    lastMileKm: isDom
+      ? 5
+      : destCoords
+      ? haversineDistanceKm(h.lat, h.lng, destCoords.lat, destCoords.lng)
+      : undefined,
   }));
 }
 
@@ -654,7 +662,11 @@ export async function estimateShippingWithGemini(params: {
 
   let estimate = quoteCache.get(cacheKey);
   if (!estimate || Date.now() - estimate.ts >= QUOTE_TTL_MS) {
-    const hubHint = candidateHubs.length
+    const hubHint = domestic
+      ? `This is a DOMESTIC INDONESIA shipment. Compare these REAL Indonesian land/economy couriers (each MUST have distinct realistic Indonesian market prices converted to USD at 1 USD = ${params.fxRateIdr} IDR, distinct ETA days, and clear plain-Indonesian reason):\n${candidateHubs
+          .map((h) => `- id="${h.id}", portName="${h.portName}", portType="LAND_HUB", distanceKm=${h.distanceKm ?? params.distanceKm ?? 500}`)
+          .join('\n')}`
+      : candidateHubs.length
       ? `Evaluate these REAL candidate hubs for ${countryName} (each MUST have different realistic freightUsd, lastMileUsd, etaDays, and carrierLabel reflecting its exact port & inland distance to the buyer address):\n${candidateHubs
           .map(
             (h) =>

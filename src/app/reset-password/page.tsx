@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee, KeyRound } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
+import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 function ResetPasswordInner() {
@@ -79,26 +80,22 @@ function ResetPasswordInner() {
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div>
           <label className="mb-1 block text-xs text-ink-secondary">Password baru</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={6}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={setPassword}
             placeholder="Minimal 6 karakter"
-            className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
         <div>
           <label className="mb-1 block text-xs text-ink-secondary">Ulangi password baru</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={6}
             value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
+            onChange={setConfirm}
             placeholder="Ketik ulang password baru"
-            className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
         <MagneticWrap className="w-full" strength={0.14}>

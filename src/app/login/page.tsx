@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
+import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 export default function LoginPage() {
@@ -62,7 +63,7 @@ export default function LoginPage() {
           <p className="font-mono text-xs text-caramel">Akses ruang kerja</p>
           <h1 className="mt-1 text-xl font-semibold text-ink">Masuk ke NusaExport</h1>
           <p className="mt-1.5 text-xs text-ink-secondary">
-            Gunakan akun Pembeli Global, Petani / Koperasi, Pengekspor, atau Admin.
+            Gunakan akun Buyer (Pembeli), Seller (Penjual / Petani), atau Admin.
           </p>
 
           {error && (
@@ -90,13 +91,11 @@ export default function LoginPage() {
                   Lupa password?
                 </Link>
               </div>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={setPassword}
                 placeholder="Masukkan password"
-                className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
               />
             </div>
             <MagneticWrap className="w-full" strength={0.14}>

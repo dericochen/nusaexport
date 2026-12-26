@@ -169,4 +169,16 @@ assert.equal(evParsed?.uid, admin.id);
 assert.equal(evParsed?.email, admin.email.toLowerCase());
 assert.equal(verifyEmailVerifyToken(signEmailVerifyToken(admin.id, admin.email, -1000)), null);
 
-console.log('PASS: auth, email verification, reset token, sample order, multi-port AI hubs, Haversine distance, domain guardrail, and digest checks passed.');
+// 10. Domestic Indonesian land couriers
+const idHubs = getCandidateHubs(
+  'Indonesia',
+  { lat: -5.4744, lng: 105.3175, displayName: 'Panjang, Lampung' },
+  { lat: -6.9175, lng: 107.6191, displayName: 'Bandung' }
+);
+const idHubIds = idHubs.map((h) => h.id);
+for (const expected of ['id-jne-jtr', 'id-jnt-cargo', 'id-ninja', 'id-pos']) {
+  assert.ok(idHubIds.includes(expected), `Missing domestic courier ${expected}`);
+}
+assert.ok(idHubs.every((h) => h.portType === 'LAND_HUB'));
+
+console.log('PASS: auth, email verification, reset token, sample order, multi-port AI hubs, domestic couriers, Haversine distance, domain guardrail, and digest checks passed.');

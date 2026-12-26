@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
+import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 import type { Role } from '@/lib/types';
 
@@ -204,14 +205,13 @@ function RegisterFormInner() {
 
         <div>
           <label className="mb-1 block text-xs text-ink-secondary">Password</label>
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={6}
             value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            onChange={(val) => setForm({ ...form, password: val })}
             placeholder="Minimal 6 karakter"
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
+            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 pr-10 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
 

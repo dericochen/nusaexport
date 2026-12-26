@@ -37,9 +37,9 @@ export function formatIdr(val: number) {
 }
 
 export function roleLabel(role: Role): string {
-  if (role === 'farmer' || role === 'supplier') return 'Petani / Koperasi';
-  if (role === 'exporter') return 'Pengekspor';
-  if (role === 'buyer') return 'Pembeli Global';
+  if (role === 'farmer' || role === 'supplier') return 'Seller (Penjual)';
+  if (role === 'exporter') return 'Seller (Eksportir)';
+  if (role === 'buyer') return 'Buyer (Pembeli)';
   return 'Admin';
 }
 
@@ -57,8 +57,8 @@ export function StatusBadge({ status }: { status: string }) {
     READY: { label: 'Siap jual', cls: 'bg-accent-soft text-accent border-accent/20' },
     RESERVED: { label: 'Direservasi', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     EXPORTED: { label: 'Terekspor', cls: 'bg-surface-muted text-ink border-border' },
-    AWAITING_EXPORTER: { label: 'Gate 1 · Pengekspor', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
-    AWAITING_SUPPLIERS: { label: 'Gate 2 · Petani/Koperasi', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
+    AWAITING_EXPORTER: { label: 'Konfirmasi Buyer', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
+    AWAITING_SUPPLIERS: { label: 'Konfirmasi Seller', cls: 'bg-[#e8eff5] text-[#224b6b] border-[#c8d8e6]' },
     APPROVED_READY: { label: 'Siap ekspor', cls: 'bg-accent-soft text-accent border-accent/20' },
     WAITING_APPROVAL: { label: 'Menunggu persetujuan', cls: 'bg-[#f5efe4] text-[#7a5216] border-[#e6d5b8]' },
     COMPLETED: { label: 'Selesai', cls: 'bg-accent-soft text-accent border-accent/20' },

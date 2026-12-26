@@ -76,6 +76,29 @@ export async function POST(req: Request) {
   return NextResponse.json({ address: addr, addresses: user.savedAddresses }, { status: 201 });
 }
 
+export async function PATCH(req: Request) {
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
+
+  const body = (await req.json().catch(() => ({}))) as { id?: string; setDefault?: boolean };
+  const id = String(body.id || '').trim();
+  if (!id) return NextResponse.json({ error: 'ID alamat tidak valid' }, { status: 400 });
+
+  const db = await getDatabase();
+  const user = db.users.find((u) => u.id === userId);
+  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
+
+  const list = user.savedAddresses || [];
+  if (!list.some((a) => a.id === id)) {
+    return NextResponse.json({ error: 'Alamat tidak ditemukan' }, { status: 404 });
+  }
+  if (body.setDefault) {
+    for (const a of list) a.isDefault = a.id === id;
+  }
+  await saveDatabase(db);
+  return NextResponse.json({ ok: true, addresses: list });
+}
+
 export async function DELETE(req: Request) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });

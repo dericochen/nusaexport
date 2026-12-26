@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -121,6 +121,14 @@ export default function MarketplaceView() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [aiSearchLoading, setAiSearchLoading] = useState(false);
+  const [aiSearchError, setAiSearchError] = useState<string | null>(null);
+  const [aiSearchResult, setAiSearchResult] = useState<{
+    message: string;
+    engine: string;
+    exactMatchIds: string[];
+    alternatives: Array<{ batchId: string; code: string; title: string; processorName: string; mismatches: string[] }>;
+  } | null>(null);
 
   const loadState = useCallback(async () => {
     try {
@@ -178,10 +186,11 @@ export default function MarketplaceView() {
     const q = search.trim().toLowerCase();
     return state.processedBatches
       .filter((b) => b.status === 'READY' && b.availableKg > 0)
+      .filter((b) => (aiSearchResult ? aiSearchResult.exactMatchIds.includes(b.id) : true))
       .filter((b) => (variety === 'ALL' ? true : b.variety === variety))
       .filter((b) => (verifiedOnly ? b.verifiedListing : true))
       .filter((b) => {
-        if (!q) return true;
+        if (!q || aiSearchResult) return true;
         return (
           b.processorName.toLowerCase().includes(q) ||
           b.region.toLowerCase().includes(q) ||
@@ -195,7 +204,34 @@ export default function MarketplaceView() {
         if (sortBy === 'stock') return b.availableKg - a.availableKg;
         return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;
       });
-  }, [state, search, variety, verifiedOnly, sortBy]);
+  }, [state, search, variety, verifiedOnly, sortBy, aiSearchResult]);
+
+  async function handleAiSearch() {
+    const q = search.trim();
+    if (q.length < 3) {
+      setAiSearchError('Tulis kebutuhan kopi minimal 3 karakter (contoh: kopi arabica 15kg lampung).');
+      return;
+    }
+    setAiSearchLoading(true);
+    setAiSearchError(null);
+    try {
+      const res = await fetch('/api/marketplace/ai-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAiSearchResult(null);
+        throw new Error(data.error || 'Pencarian AI gagal.');
+      }
+      setAiSearchResult(data);
+    } catch (err) {
+      setAiSearchError(err instanceof Error ? err.message : 'Pencarian AI gagal.');
+    } finally {
+      setAiSearchLoading(false);
+    }
+  }
 
   const cartItems = useMemo(() => {
     if (!state) return [];
@@ -541,6 +577,44 @@ export default function MarketplaceView() {
     });
   }
 
+  const autoQuotedRef = useRef(false);
+
+  // Auto-select saved default address & trigger quote once when Cart Drawer opens
+  useEffect(() => {
+    if (!cartOpen) {
+      autoQuotedRef.current = false;
+      return;
+    }
+    if (
+      autoQuotedRef.current ||
+      cartItems.length === 0 ||
+      quote ||
+      quoteLoading ||
+      !state?.currentUser ||
+      savedAddresses.length === 0
+    ) {
+      return;
+    }
+    const chosen = savedAddresses.find((a) => a.id === selectedAddrId) || savedAddresses.find((a) => a.isDefault) || savedAddresses[0];
+    if (!chosen) return;
+    autoQuotedRef.current = true;
+    setSelectedAddrId(chosen.id);
+    setShowNewAddrForm(false);
+    setDestination(chosen.country);
+    setAddress({
+      recipientName: chosen.recipientName,
+      phone: chosen.phone,
+      streetAddress: chosen.streetAddress,
+      province: chosen.province || '',
+      provinceId: '',
+      city: chosen.city,
+      cityId: '',
+      district: chosen.district || '',
+      postalCode: chosen.postalCode,
+    });
+    void requestLiveQuoteFor(chosen.country, chosen);
+  }, [cartOpen, cartItems.length, quote, quoteLoading, state?.currentUser, savedAddresses, selectedAddrId, requestLiveQuoteFor]);
+
   // Clear stale quote when cart empties
   useEffect(() => {
     if (cartItems.length === 0) setQuote(null);
@@ -598,7 +672,7 @@ export default function MarketplaceView() {
       setCartOpen(false);
       setNotice({
         type: 'ok',
-        text: `Pesanan ${data.stagedOrder.poNumber} dibuat & agen kepatuhan selesai. Pantau konfirmasi Gate 2 supplier di Dashboard Anda.`,
+        text: `Pesanan ${data.stagedOrder.poNumber} dibuat & agen selesai. Pantau konfirmasi Seller di Dashboard Anda.`,
       });
       await loadState();
     } catch (err) {
@@ -666,8 +740,9 @@ export default function MarketplaceView() {
           </div>
         </div>
       </header>
+      <div className="batik-band" aria-hidden="true" />
 
-      <main className="mx-auto max-w-[1360px] px-6 py-8">
+      <main className="motif-batik-kawung mx-auto max-w-[1360px] px-6 py-8">
         {notice && (
           <div
             className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
@@ -693,14 +768,43 @@ export default function MarketplaceView() {
         {/* Search & Filter Bar */}
         <section className="rounded-2xl border border-border bg-surface p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari kopi Gayo, Toraja, Robusta Lampung, metode Washed, atau nama mill..."
-                className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-              />
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                <input
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    if (aiSearchResult && !e.target.value.trim()) setAiSearchResult(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAiSearch();
+                  }}
+                  placeholder='Coba ketik: "kopi arabica 15kg lampung" atau cari nama daerah...'
+                  className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={aiSearchLoading}
+                onClick={handleAiSearch}
+                className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-[#fffdf8] transition-colors hover:bg-accent-hover disabled:opacity-50"
+              >
+                {aiSearchLoading ? 'Mencari AI...' : 'Cari dengan AI'}
+              </button>
+              {aiSearchResult && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiSearchResult(null);
+                    setAiSearchError(null);
+                    setSearch('');
+                  }}
+                  className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                >
+                  Reset
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -741,6 +845,34 @@ export default function MarketplaceView() {
               </select>
             </div>
           </div>
+          {aiSearchError && (
+            <div className="mt-3 rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3.5 py-2 text-xs text-[#8a2f22]">
+              {aiSearchError}
+            </div>
+          )}
+          {aiSearchResult && (
+            <div className="mt-3 rounded-xl border border-caramel/50 bg-[#f2e4d0] p-3.5 text-xs text-[#1c1009]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold">{aiSearchResult.message}</p>
+                <span className="rounded bg-[#23140c] px-2 py-0.5 font-mono text-[10px] text-[#f0c674]">
+                  {aiSearchResult.engine}
+                </span>
+              </div>
+              {aiSearchResult.exactMatchIds.length === 0 && aiSearchResult.alternatives.length > 0 && (
+                <div className="mt-2.5 space-y-1.5 border-t border-border pt-2">
+                  <p className="font-semibold text-[#5c3318]">
+                    Alternatif terdekat (tidak memenuhi semua syarat):
+                  </p>
+                  {aiSearchResult.alternatives.map((alt) => (
+                    <div key={alt.batchId} className="rounded-lg bg-surface px-3 py-2 text-[11px]">
+                      <span className="font-bold text-ink">{alt.title}</span> — {alt.processorName}
+                      <p className="text-[#9b2c20]">Beda di: {alt.mismatches.join(' · ')}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Product Grid */}
@@ -1331,7 +1463,9 @@ export default function MarketplaceView() {
                       {quote.portOptions && quote.portOptions.length > 1 && (
                         <div className="space-y-1.5">
                           <p className="text-[11px] font-semibold text-ink">
-                            Pilih Pelabuhan / Bandara Tujuan ({quote.portOptions.length} opsi):
+                            {destination.trim().toLowerCase() === 'indonesia'
+                              ? `Pilih Kurir Darat Domestik (${quote.portOptions.length} opsi):`
+                              : `Pilih Pelabuhan / Bandara Tujuan (${quote.portOptions.length} opsi):`}
                           </p>
                           <div className="space-y-1.5">
                             {quote.portOptions.map((opt) => {
@@ -1366,8 +1500,21 @@ export default function MarketplaceView() {
                                       </p>
                                     </div>
                                     <div className="shrink-0 text-right font-mono tabular-nums">
-                                      <p className="text-[11px] font-semibold text-ink">{formatUsd(opt.totalPayableUsd)}</p>
-                                      <p className="text-[9px] text-ink-muted">Ongkir {formatUsd(opt.freightUsd + opt.lastMileUsd)}</p>
+                                      {destination.trim().toLowerCase() === 'indonesia' ? (
+                                        <>
+                                          <p className="text-[11px] font-semibold text-ink">
+                                            {formatIdr(opt.totalPayableUsd * (quote.fxRateIdr || state?.fx.rate || 16250))}
+                                          </p>
+                                          <p className="text-[9px] text-ink-muted">
+                                            Ongkir {formatIdr((opt.freightUsd + opt.lastMileUsd) * (quote.fxRateIdr || state?.fx.rate || 16250))} · {formatUsd(opt.totalPayableUsd)}
+                                          </p>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <p className="text-[11px] font-semibold text-ink">{formatUsd(opt.totalPayableUsd)}</p>
+                                          <p className="text-[9px] text-ink-muted">Ongkir {formatUsd(opt.freightUsd + opt.lastMileUsd)}</p>
+                                        </>
+                                      )}
                                     </div>
                                   </div>
                                   <p className="mt-1 text-[10px] text-ink-muted">{opt.reason}</p>
