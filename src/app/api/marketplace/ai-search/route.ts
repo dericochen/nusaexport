@@ -137,8 +137,15 @@ function evaluateBatch(b: ProcessedBatch, c: AiSearchCriteria): { exact: boolean
   if (c.variety && b.variety !== c.variety) {
     mismatches.push(`Varietas ${b.variety} (bukan ${c.variety})`);
   }
-  if (c.regionHint && !`${b.region} ${b.processorName}`.toLowerCase().includes(c.regionHint)) {
-    mismatches.push(`Asal ${b.region} (bukan ${c.regionHint})`);
+  if (c.regionHint) {
+    const hay = `${b.province || ''} ${b.region} ${b.processorName}`.toLowerCase();
+    const tokens = c.regionHint
+      .toLowerCase()
+      .split(/[\s,/-]+/)
+      .filter((t) => t.length >= 2);
+    if (!tokens.every((t) => hay.includes(t))) {
+      mismatches.push(`Asal ${b.region} (bukan ${c.regionHint})`);
+    }
   }
   if (c.qtyKg !== null && c.qtyKg !== undefined) {
     if (c.qtyKg > b.availableKg) {
