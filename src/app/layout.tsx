@@ -1,23 +1,29 @@
 import type { Metadata } from 'next';
-import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { Archivo_Black, JetBrains_Mono, Manrope } from 'next/font/google';
 import './globals.css';
 
-const plusJakarta = Plus_Jakarta_Sans({
+const archivoBlack = Archivo_Black({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-plus-jakarta',
+  weight: ['400'],
+  variable: '--font-archivo-black',
+});
+
+const manrope = Manrope({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-manrope',
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  weight: ['400', '500'],
+  weight: ['400', '500', '600'],
   variable: '--font-jetbrains-mono',
 });
 
 export const metadata: Metadata = {
-  title: 'NusaExport — B2B Coffee Supply & Export Ledger',
+  title: 'NusaExport — Belanja & Kirim Kopi Asli Indonesia',
   description:
-    'Koordinasi B2B ekspor kopi dari petani ke pengelola hingga pengekspor dengan agen AI dan persetujuan manusia.',
+    'Beli kopi asli Indonesia langsung dari petani dengan perhitungan ongkos kirim, pelabuhan, dan pajak otomatis.',
 };
 
 export default function RootLayout({
@@ -26,8 +32,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-canvas text-ink">{children}</body>
+    <html
+      lang="id"
+      className={`${archivoBlack.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="min-h-screen bg-canvas font-sans text-ink">{children}</body>
     </html>
   );
 }

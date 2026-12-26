@@ -34,13 +34,13 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-roast p-6 text-[#f7efe4]">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-roast p-6 text-[#ffffff]">
         <div>
           <p className="font-mono text-xs text-caramel">Target Utama · Roastery & Importir Kopi Global</p>
-          <h1 className="mt-1 text-xl font-semibold text-[#fffaf2]">
+          <h1 className="mt-1 text-xl font-semibold text-[#ffffff]">
             Belanja kopi langsung & borongan dengan pengiriman diatur Agen AI
           </h1>
-          <p className="mt-1 text-xs text-[#cbb8a4]">
+          <p className="mt-1 text-xs text-[#c2f5d8]">
             Gabungkan beberapa mill dalam satu keranjang, verifikasi GPS/EUDR kebun petani, dan pantau status escrow hingga kargo tiba.
           </p>
         </div>
@@ -79,7 +79,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                       {po.orderType === 'SAMPLE' && (
-                        <span className="rounded border border-caramel/40 bg-[#f7ebdc] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7a4b14]">
+                        <span className="rounded border border-caramel/40 bg-[#d6f9e5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#004a24]">
                           SAMPEL
                         </span>
                       )}
@@ -133,7 +133,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             type="button"
                             disabled={busy}
                             onClick={() => handleFundEscrow(po.id)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f7ebdc] px-3 py-1.5 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#d6f9e5] px-3 py-1.5 text-xs font-semibold text-[#004a24] hover:bg-[#b9f3d2]"
                           >
                             <CreditCard className="h-3.5 w-3.5" /> Danai Escrow (L/C / DP)
                           </button>

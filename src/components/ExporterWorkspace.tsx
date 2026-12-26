@@ -461,7 +461,7 @@ export default function ExporterWorkspace({
                             type="button"
                             disabled={busy}
                             onClick={() => handleFundEscrow(po.id)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f7ebdc] px-3 py-1.5 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#d6f9e5] px-3 py-1.5 text-xs font-semibold text-[#004a24] hover:bg-[#b9f3d2]"
                           >
                             <CreditCard className="h-3.5 w-3.5" /> Danai Escrow
                           </button>

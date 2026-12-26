@@ -118,17 +118,17 @@ function ResetPasswordInner() {
 export default function ResetPasswordPage() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <header className="border-b border-[#332218] bg-roast text-[#f7efe4]">
+      <header className="border-b border-[#0a140f] bg-roast text-[#ffffff]">
         <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
               <Coffee className="h-4 w-4" strokeWidth={2} />
             </div>
-            <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
+            <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
           </Link>
           <Link
             href="/login"
-            className="inline-flex items-center gap-1.5 text-xs text-[#cbb8a4] hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs text-[#c2f5d8] hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Masuk
           </Link>

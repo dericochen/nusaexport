@@ -512,14 +512,14 @@ export default function MarketplaceView() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/* Deep Roast Marketplace Header */}
-      <header className="sticky top-0 z-30 border-b border-[#332218] bg-roast/95 text-[#f7efe4] backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#0a140f] bg-roast/95 text-[#ffffff] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
           <div className="flex items-center gap-6">
             <Link href="/" className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
                 <Coffee className="h-4 w-4" strokeWidth={2} />
               </div>
-              <span className="text-base font-semibold tracking-tight text-[#fff9f0]">NusaExport</span>
+              <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
             </Link>
             <span className="hidden text-xs text-crema md:inline">
               Global Coffee Marketplace · Eceran & Borongan Ekspor
@@ -528,7 +528,7 @@ export default function MarketplaceView() {
 
           <div className="flex items-center gap-3">
             {state && (
-              <span className="hidden rounded-lg border border-[#3e2b1e] bg-[#24160e] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
+              <span className="hidden rounded-lg border border-[#1ce585/30] bg-[#004923] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
                 USD/IDR {state.fx.rate.toLocaleString('id-ID')}
               </span>
             )}
@@ -536,7 +536,7 @@ export default function MarketplaceView() {
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="relative inline-flex items-center gap-2 rounded-lg border border-[#4c3525] bg-[#261810] px-3.5 py-2 text-xs font-medium text-[#fff9f0] hover:border-caramel"
+              className="relative inline-flex items-center gap-2 rounded-lg border border-[#1ce585/40] bg-[#00592b] px-3.5 py-2 text-xs font-medium text-[#ffffff] hover:border-caramel"
             >
               <ShoppingCart className="h-4 w-4 text-caramel" />
               <span>Keranjang Borongan</span>
@@ -724,7 +724,7 @@ export default function MarketplaceView() {
                             {batch.wholesaleTiers.map((t) => (
                               <span
                                 key={t.minKg}
-                                className="rounded border border-caramel/35 bg-[#f6e8d5] px-2 py-0.5 font-mono text-[11px] text-[#7a4b14]"
+                                className="rounded border border-caramel/35 bg-[#d6f9e5] px-2 py-0.5 font-mono text-[11px] text-[#004a24]"
                               >
                                 ≥{t.minKg} kg (-{t.discountPct}%)
                               </span>
@@ -746,7 +746,7 @@ export default function MarketplaceView() {
                         <button
                           type="button"
                           onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
-                          className="rounded-lg border border-caramel bg-[#f7ebdc] px-3 py-2 text-xs font-semibold text-[#7a4b14] hover:bg-[#f0dec6]"
+                          className="rounded-lg border border-caramel bg-[#d6f9e5] px-3 py-2 text-xs font-semibold text-[#004a24] hover:bg-[#b9f3d2]"
                         >
                           Borong 500 kg
                         </button>
@@ -754,7 +754,7 @@ export default function MarketplaceView() {
                       <button
                         type="button"
                         onClick={() => addToCart(batch, 1, true)}
-                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#7a4b14] transition-colors hover:bg-[#f7ebdc]"
+                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#004a24] transition-colors hover:bg-[#d6f9e5]"
                       >
                         Pesan Sampel Uji Sangrai (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                       </button>
@@ -901,7 +901,7 @@ export default function MarketplaceView() {
                         <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
                           <span>{batch.variety} {batch.region}</span>
                           {orderType === 'SAMPLE' && (
-                            <span className="rounded border border-caramel/40 bg-[#f7ebdc] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#7a4b14]">
+                            <span className="rounded border border-caramel/40 bg-[#d6f9e5] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#004a24]">
                               SAMPEL
                             </span>
                           )}

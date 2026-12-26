@@ -1,21 +1,28 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-canvas: #f7f1e8;
-  --color-surface: #fffdf9;
-  --color-surface-muted: #efe6d8;
-  --color-border: #e3d5c3;
-  --color-ink: #1f1610;
-  --color-ink-secondary: #5c493b;
-  --color-ink-muted: #8a7462;
-  --color-accent: #1d5b3e;
-  --color-accent-hover: #15462f;
-  --color-accent-soft: #e4f0e9;
-  --color-roast: #1b110b;
-  --color-roast-soft: #2a1b12;
-  --color-caramel: #c87d32;
-  --color-crema: #e8c79b;
-  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Museum of Money inspired tokens: Banknote Green × Electric Mint × Crisp Paper × Stark Ink */
+  --color-canvas: #f2f7f3;
+  --color-surface: #ffffff;
+  --color-surface-muted: #e2efe7;
+  --color-border: #bfd5c6;
+  --color-ink: #0a140f;
+  --color-ink-secondary: #2d4739;
+  --color-ink-muted: #526e5e;
+
+  --color-accent: #00592b;
+  --color-accent-hover: #00401e;
+  --color-accent-soft: #d6f9e5;
+
+  /* Mapped dark/highlight brand tokens so all pages sync globally */
+  --color-roast: #003d1d;
+  --color-roast-soft: #00592b;
+  --color-caramel: #1ce585;
+  --color-crema: #9ef7c8;
+  --color-gold: #f5c518;
+
+  --font-display: var(--font-archivo-black), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
@@ -32,6 +39,27 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.mom-card {
+  border: 2px solid #0a140f;
+  box-shadow: 4px 4px 0px #0a140f;
+}
+
+.mom-card-sm {
+  border: 1.5px solid #0a140f;
+  box-shadow: 3px 3px 0px #0a140f;
+}
+
+.mom-pill {
+  border: 1.5px solid #0a140f;
 }
 
 .tabular-nums {
@@ -52,7 +80,7 @@ body {
     transform: scale(1);
   }
   100% {
-    transform: scale(1.07);
+    transform: scale(1.06);
   }
 }
 
@@ -78,7 +106,7 @@ body {
 @keyframes fadeRise {
   0% {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(16px);
   }
   100% {
     opacity: 1;
@@ -118,7 +146,7 @@ body {
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marqueeScroll 32s linear infinite;
+  animation: marqueeScroll 28s linear infinite;
 }
 
 .animate-marquee:hover {
@@ -164,16 +192,4 @@ body {
   .animate-ken-burns {
     animation: none !important;
   }
-}
-
-.reveal-hidden {
-  opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.reveal-visible {
-  opacity: 1;
-  transform: translateY(0);
 }

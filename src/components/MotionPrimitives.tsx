@@ -53,7 +53,7 @@ export function SpotlightTiltCard({
   children,
   className = '',
   tilt = true,
-  spotlightColor = 'rgba(200, 125, 50, 0.12)',
+  spotlightColor = 'rgba(28, 229, 133, 0.14)',
 }: {
   children: React.ReactNode;
   className?: string;
@@ -147,7 +147,7 @@ export function HeaderDropdown({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm text-[#d8c7b4] transition-colors hover:bg-[#2a1b12] hover:text-white"
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-white/90 transition-colors hover:bg-[#00592b] hover:text-[#1ce585]"
       >
         <span>{label}</span>
         <ChevronDown
@@ -156,16 +156,16 @@ export function HeaderDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-2 w-64 rounded-xl border border-[#3d2a1e] bg-[#23160f] p-2 shadow-2xl">
+        <div className="mom-card absolute left-0 top-full z-40 mt-2 w-64 rounded-xl bg-white p-2 text-ink">
           {items.map((item) => (
             <Link
               key={item.href + item.title}
               href={item.href}
               onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2.5 transition-colors hover:bg-[#322015]"
+              className="block rounded-lg px-3 py-2.5 transition-colors hover:bg-[#d6f9e5]"
             >
-              <p className="text-sm font-medium text-[#fff9f0]">{item.title}</p>
-              {item.desc && <p className="mt-0.5 text-xs text-[#cbb8a4]">{item.desc}</p>}
+              <p className="text-sm font-bold text-ink">{item.title}</p>
+              {item.desc && <p className="mt-0.5 text-xs text-ink-secondary">{item.desc}</p>}
             </Link>
           ))}
         </div>
@@ -192,9 +192,9 @@ export function BackToTopButton() {
       type="button"
       aria-label="Kembali ke atas"
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      className="fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#4f3624] bg-roast text-crema shadow-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-caramel hover:bg-caramel hover:text-roast"
+      className="mom-card-sm fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#1ce585] text-[#0a140f] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#00592b] hover:text-[#1ce585]"
     >
-      <ArrowUp className="h-4 w-4" />
+      <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
     </button>
   );
 }

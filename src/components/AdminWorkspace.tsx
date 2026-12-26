@@ -274,7 +274,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                       onClick={() => updateListing(b.id, { featured: !b.featured })}
                       className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                         b.featured
-                          ? 'border-caramel bg-[#f5e7d5] text-[#7a4b14]'
+                          ? 'border-caramel bg-[#f5e7d5] text-[#004a24]'
                           : 'border-border bg-surface text-ink-secondary'
                       }`}
                     >
