@@ -23,15 +23,15 @@ let supabaseClient: SupabaseClient | null | undefined;
 
 export function getStorageMode(): 'supabase' | 'local' {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return url && key ? 'supabase' : 'local';
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return url && serviceKey ? 'supabase' : 'local';
 }
 
 function getSupabase(): SupabaseClient | null {
   if (supabaseClient !== undefined) return supabaseClient;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  supabaseClient = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  supabaseClient = url && serviceKey ? createClient(url, serviceKey, { auth: { persistSession: false } }) : null;
   return supabaseClient;
 }
 
@@ -433,6 +433,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         code: b.code,
         supplier_id: b.supplierId,
         processor_name: b.processorName,
+        province: b.province || null,
         region: b.region,
         variety: b.variety,
         process_method: b.processMethod,

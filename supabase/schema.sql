@@ -74,6 +74,7 @@ create table public.processed_batches (
   code text not null unique,
   supplier_id text not null references public.nusa_users(id) on delete cascade,
   processor_name text not null,
+  province text,
   region text not null,
   variety text not null check (variety in ('Arabika', 'Robusta', 'Liberika')),
   process_method text not null check (process_method in ('Washed', 'Wet-Hulled', 'Natural', 'Honey')),
