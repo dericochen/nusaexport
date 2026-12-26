@@ -51,6 +51,17 @@ export async function POST(
     if (order.status === 'CANCELLED' || order.status === 'REJECTED') {
       return NextResponse.json({ error: 'Pesanan sudah dibatalkan/ditolak.' }, { status: 409 });
     }
+    if (!['APPROVED_READY', 'EXPORTED'].includes(order.status)) {
+      return NextResponse.json(
+        {
+          error:
+            order.status === 'AWAITING_EXPORTER'
+              ? 'Pembayaran belum dibuka. Periksa alamat, rute pelabuhan/kurir, dan estimasi biaya lalu setujui pesanan terlebih dahulu.'
+              : 'Menunggu penjual mengonfirmasi stok. Pembayaran dibuka otomatis setelah stok disetujui.',
+        },
+        { status: 409 }
+      );
+    }
     if (order.paymentProof && order.paymentStatus !== 'UNPAID') {
       return NextResponse.json({ error: 'Bukti transfer sudah diunggah untuk pesanan ini.' }, { status: 409 });
     }

@@ -190,8 +190,21 @@ export function BuyerOrderExtras({
         )}
       </div>
 
-      {/* Bank Transfer Instructions & Upload Proof (supports single & multi-seller carts) */}
-      {order.status !== 'CANCELLED' && order.status !== 'REJECTED' && !order.paymentProof && (
+      {/* Gate payment behind buyer review (Gate 1) AND seller stock confirmation (Gate 2) */}
+      {order.status === 'AWAITING_EXPORTER' && (
+        <div className="rounded-xl border border-caramel/35 bg-[#fdf6e7] px-3 py-2 text-[11px] text-[#5c3318]">
+          <strong>Langkah selanjutnya:</strong> periksa alamat lengkap, pelabuhan/kurir tujuan, dan estimasi biaya di atas.
+          Formulir pembayaran baru dibuka setelah pesanan dan stok penjual dikonfirmasi.
+        </div>
+      )}
+      {order.status === 'AWAITING_SUPPLIERS' && (
+        <div className="rounded-xl border border-border bg-surface px-3 py-2 text-[11px] text-ink-secondary">
+          Menunggu penjual mengonfirmasi ketersediaan stok. Formulir transfer bank akan muncul otomatis setelah stok disetujui.
+        </div>
+      )}
+
+      {/* Bank Transfer Instructions & Upload Proof (only after order & seller stock are confirmed) */}
+      {['APPROVED_READY', 'EXPORTED'].includes(order.status) && !order.paymentProof && (
         <form onSubmit={submitTransferProof} className="space-y-2 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-3">
           <p className="font-bold text-[#3f210e]">
             Pembayaran Transfer Bank · Total {formatIdr(order.totalIdr)} ({formatUsd(order.totalUsd)})

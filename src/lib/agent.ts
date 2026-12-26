@@ -301,7 +301,9 @@ export async function runShippingLogisticsAgent(
     else if (r.includes('bali') || r.includes('kintamani')) originPort = 'Port of Benoa, Bali';
   }
   const isAir = shippingMode === 'Air Freight';
-  const destinationPort = liveEstimate?.destinationPort || rule.destPort;
+  const destinationPort =
+    liveEstimate?.destinationPort ||
+    (isDom && shippingAddress?.city ? `${shippingAddress.city} (Kurir Darat)` : rule.destPort);
   const etaDays =
     liveEstimate?.etaDays ??
     (isAir
@@ -1252,10 +1254,6 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
               loopFx = fxUse;
               const rule = getComplianceRule(loopIntent.destinationCountry);
               const effKg = loopAllocations.reduce((s, x) => s + x.allocatedKg, 0);
-              const weightedBase = loopAllocations.reduce((s, x) => s + x.unitPriceUsd * x.allocatedKg, 0) / effKg;
-              const unitPriceUsd = Number((weightedBase + (loopIntent.incoterms === 'CIF' ? rule.freightUsdPerKg : 0)).toFixed(2));
-              const totalUsd = Number((unitPriceUsd * effKg).toFixed(2));
-              const totalIdr = Math.round(totalUsd * fxUse.rate);
               const poNumber = `PO-NUSA-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
               const poId = `po-${crypto.randomUUID().slice(0, 8)}`;
               const complianceStatus: 'COMPLIANT' | 'ACTION_REQUIRED' =
@@ -1266,6 +1264,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
                       recipientName: defaultAddr.recipientName,
                       phone: defaultAddr.phone,
                       streetAddress: defaultAddr.streetAddress,
+                      village: defaultAddr.village,
                       district: defaultAddr.district,
                       city: defaultAddr.city,
                       province: defaultAddr.province,
@@ -1273,6 +1272,32 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
                       country: defaultAddr.country,
                     }
                   : undefined;
+              const quoteLoop = await runShippingLogisticsAgent(
+                db,
+                loopAllocations.map((x) => ({ batchId: x.batchId, qtyKg: x.allocatedKg, orderType: 'BULK' })),
+                loopIntent.destinationCountry,
+                loopIntent.incoterms,
+                'BALANCED',
+                addrMatch
+              );
+              const lbLoop = {
+                originPort: quoteLoop.originPort,
+                destinationPort: quoteLoop.destinationPort,
+                shippingMode: quoteLoop.shippingMode,
+                carrierLabel: quoteLoop.carrierLabel,
+                etaDays: quoteLoop.etaDays,
+                subtotalCoffeeUsd: quoteLoop.subtotalCoffeeUsd,
+                freightUsd: quoteLoop.freightUsd,
+                lastMileUsd: quoteLoop.lastMileUsd,
+                distanceKm: quoteLoop.distanceKm,
+                exportHandlingUsd: quoteLoop.exportHandlingUsd,
+                insuranceUsd: quoteLoop.insuranceUsd,
+                importDutyUsd: quoteLoop.importDutyUsd,
+                vatUsd: quoteLoop.vatUsd,
+                tariffScheme: quoteLoop.tariffScheme,
+                estimatedLandedUsd: quoteLoop.estimatedLandedUsd,
+                estimationSource: quoteLoop.estimationSource,
+              };
               loopStagedPo = {
                 id: poId,
                 poNumber,
@@ -1284,14 +1309,15 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
                 destinationCountry: loopIntent.destinationCountry,
                 incoterms: loopIntent.incoterms,
                 shippingAddress: addrMatch,
+                logisticsBreakdown: lbLoop,
                 variety: loopIntent.variety,
                 requestedKg: loopIntent.requestedKg,
                 allocatedKg: effKg,
                 allocations: loopAllocations,
-                unitPriceUsd,
+                unitPriceUsd: quoteLoop.totalPayableUsd / Math.max(1, effKg) ? Number((quoteLoop.totalPayableUsd / Math.max(1, effKg)).toFixed(2)) : 0,
                 fxRateIdr: fxUse.rate,
-                totalUsd,
-                totalIdr,
+                totalUsd: quoteLoop.totalPayableUsd,
+                totalIdr: Math.round(quoteLoop.totalPayableUsd * fxUse.rate),
                 complianceStatus,
                 hsCode: rule.hsCode,
                 requiredDocs: rule.docs,
@@ -1317,8 +1343,8 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
                 createdAt: new Date().toISOString(),
               };
               status = 'WAITING_APPROVAL';
-              summary = `Staged ${poNumber} (${effKg} kg, $${totalUsd}) — berhenti di Gate 1 untuk persetujuan manusia.`;
-              toolResult = { staged: true, poId, poNumber, totalUsd, allocatedKg: effKg };
+              summary = `Staged ${poNumber} (${effKg} kg, $${quoteLoop.totalPayableUsd}) — berhenti di Gate 1 untuk persetujuan manusia.`;
+              toolResult = { staged: true, poId, poNumber, totalUsd: quoteLoop.totalPayableUsd, allocatedKg: effKg };
             }
           }
 
@@ -1592,6 +1618,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
           recipientName: defaultAddr.recipientName,
           phone: defaultAddr.phone,
           streetAddress: defaultAddr.streetAddress,
+          village: defaultAddr.village,
           district: defaultAddr.district,
           city: defaultAddr.city,
           province: defaultAddr.province,
@@ -1599,6 +1626,57 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
           country: defaultAddr.country,
         }
       : undefined;
+  let quoteFb = await runShippingLogisticsAgent(
+    db,
+    allocations.map((x) => ({ batchId: x.batchId, qtyKg: x.allocatedKg, orderType: 'BULK' })),
+    intent.destinationCountry,
+    intent.incoterms,
+    'BALANCED',
+    fallbackAddrMatch
+  );
+  // Enforce maxBudgetUsd against the REAL payable total (including handling, last-mile & marine insurance)
+  if (intent.maxBudgetUsd && quoteFb.totalPayableUsd > intent.maxBudgetUsd) {
+    const fixedOverhead = quoteFb.exportHandlingUsd + (quoteFb.lastMileUsd ?? 0) + quoteFb.insuranceUsd;
+    const variableBudget = Math.max(0, intent.maxBudgetUsd - fixedOverhead);
+    let budgetLeft = variableBudget;
+    for (const a of allocations) {
+      const perKg = a.unitPriceUsd + (intent.incoterms === 'CIF' ? rule.freightUsdPerKg : 0) + 0.08;
+      const maxAff = Math.max(0, Math.floor(budgetLeft / perKg));
+      a.allocatedKg = Math.min(a.allocatedKg, maxAff);
+      budgetLeft = Math.max(0, budgetLeft - a.allocatedKg * perKg);
+    }
+    const trimmedAfterQuote = allocations.filter((a) => a.allocatedKg > 0);
+    allocations.splice(0, allocations.length, ...trimmedAfterQuote);
+    if (allocations.length > 0) {
+      quoteFb = await runShippingLogisticsAgent(
+        db,
+        allocations.map((x) => ({ batchId: x.batchId, qtyKg: x.allocatedKg, orderType: 'BULK' })),
+        intent.destinationCountry,
+        intent.incoterms,
+        'BALANCED',
+        fallbackAddrMatch
+      );
+    }
+  }
+  const finalEffectiveKg = allocations.reduce((s, a) => s + a.allocatedKg, 0) || effectiveKg;
+  const lbFb = {
+    originPort: quoteFb.originPort,
+    destinationPort: quoteFb.destinationPort,
+    shippingMode: quoteFb.shippingMode,
+    carrierLabel: quoteFb.carrierLabel,
+    etaDays: quoteFb.etaDays,
+    subtotalCoffeeUsd: quoteFb.subtotalCoffeeUsd,
+    freightUsd: quoteFb.freightUsd,
+    lastMileUsd: quoteFb.lastMileUsd,
+    distanceKm: quoteFb.distanceKm,
+    exportHandlingUsd: quoteFb.exportHandlingUsd,
+    insuranceUsd: quoteFb.insuranceUsd,
+    importDutyUsd: quoteFb.importDutyUsd,
+    vatUsd: quoteFb.vatUsd,
+    tariffScheme: quoteFb.tariffScheme,
+    estimatedLandedUsd: quoteFb.estimatedLandedUsd,
+    estimationSource: quoteFb.estimationSource,
+  };
   const stagedOrder: PurchaseOrder = {
     id: poId,
     poNumber,
@@ -1610,14 +1688,15 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
     destinationCountry: intent.destinationCountry,
     incoterms: intent.incoterms,
     shippingAddress: fallbackAddrMatch,
+    logisticsBreakdown: lbFb,
     variety: intent.variety,
     requestedKg: intent.requestedKg,
-    allocatedKg: effectiveKg,
+    allocatedKg: finalEffectiveKg,
     allocations,
-    unitPriceUsd,
+    unitPriceUsd: Number((quoteFb.totalPayableUsd / Math.max(1, finalEffectiveKg)).toFixed(2)),
     fxRateIdr: fx.rate,
-    totalUsd,
-    totalIdr,
+    totalUsd: quoteFb.totalPayableUsd,
+    totalIdr: Math.round(quoteFb.totalPayableUsd * fx.rate),
     complianceStatus,
     hsCode: rule.hsCode,
     requiredDocs: rule.docs,

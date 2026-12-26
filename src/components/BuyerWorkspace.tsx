@@ -152,12 +152,94 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <p className="mt-1.5 text-xs text-ink-secondary">
                     {formatKg(po.allocatedKg)} · {po.incoterms} {po.destinationCountry} · {formatIdr(po.totalIdr)}
                   </p>
-                  {po.shippingAddress && (
-                    <p className="mt-1 text-[11px] text-ink-secondary">
-                      Kirim ke: <span className="font-medium text-ink">{po.shippingAddress.recipientName}</span> ({po.shippingAddress.phone}) — {po.shippingAddress.streetAddress}, {po.shippingAddress.city} {po.shippingAddress.postalCode}
-                    </p>
-                  )}
-                  <p className="mt-1 text-xs text-ink-muted">{po.note}</p>
+
+                  {/* Full Shipping Address, Port/Courier Route, ETA & Cost Breakdown */}
+                  <div className="mt-3 space-y-2 rounded-lg border border-border bg-surface p-3 text-xs">
+                    <div>
+                      <p className="text-[11px] font-semibold text-ink-muted">
+                        {t('Alamat Lengkap Pengiriman', 'Full Shipping Address')}
+                      </p>
+                      {po.shippingAddress ? (
+                        <p className="mt-0.5 leading-relaxed text-ink">
+                          <span className="font-semibold">{po.shippingAddress.recipientName}</span>{' '}
+                          <span className="text-ink-secondary">({po.shippingAddress.phone})</span>
+                          <br />
+                          {[
+                            po.shippingAddress.streetAddress,
+                            po.shippingAddress.village,
+                            po.shippingAddress.district,
+                            po.shippingAddress.city,
+                            po.shippingAddress.province,
+                            po.shippingAddress.postalCode,
+                            po.shippingAddress.country || po.destinationCountry,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 text-[11px] text-[#9b2c20]">
+                          {t(
+                            'Alamat lengkap belum terlampir — lengkapi di menu Akun & Alamat sebelum menyetujui.',
+                            'Full address missing — add one in Account & Addresses before approving.'
+                          )}
+                        </p>
+                      )}
+                    </div>
+
+                    {po.logisticsBreakdown && (
+                      <div className="border-t border-border/70 pt-2">
+                        <p className="text-[11px] font-semibold text-ink-muted">
+                          {t('Rute, Pelabuhan / Kurir & Estimasi', 'Route, Port / Courier & ETA')}
+                        </p>
+                        <p className="mt-0.5 font-medium text-ink">
+                          {po.logisticsBreakdown.originPort} → {po.logisticsBreakdown.destinationPort}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-ink-secondary">
+                          {po.logisticsBreakdown.shippingMode} · {po.logisticsBreakdown.carrierLabel} ·{' '}
+                          <strong className="text-ink">
+                            {t(`Estimasi ±${po.logisticsBreakdown.etaDays} hari`, `ETA ~${po.logisticsBreakdown.etaDays} days`)}
+                          </strong>
+                          {po.logisticsBreakdown.distanceKm
+                            ? ` · ${po.logisticsBreakdown.distanceKm.toLocaleString('id-ID')} km`
+                            : ''}
+                        </p>
+                        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-ink-secondary tabular-nums">
+                          <span>{t('Harga kopi', 'Coffee subtotal')}</span>
+                          <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.subtotalCoffeeUsd)}</span>
+                          <span>{t('Ongkir utama', 'Main freight')}</span>
+                          <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.freightUsd)}</span>
+                          {(po.logisticsBreakdown.lastMileUsd || 0) > 0 && (
+                            <>
+                              <span>{t('Antar ke alamat', 'Last-mile delivery')}</span>
+                              <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.lastMileUsd || 0)}</span>
+                            </>
+                          )}
+                          {(po.logisticsBreakdown.exportHandlingUsd || 0) > 0 && (
+                            <>
+                              <span>{t('Handling & dokumen', 'Handling & docs')}</span>
+                              <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.exportHandlingUsd)}</span>
+                            </>
+                          )}
+                          {(po.logisticsBreakdown.insuranceUsd || 0) > 0 && (
+                            <>
+                              <span>{t('Asuransi kargo', 'Cargo insurance')}</span>
+                              <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.insuranceUsd)}</span>
+                            </>
+                          )}
+                          {(po.logisticsBreakdown.importDutyUsd || 0) + (po.logisticsBreakdown.vatUsd || 0) > 0 && (
+                            <>
+                              <span>{t('Est. Bea & Pajak', 'Est. Duty & Tax')}</span>
+                              <span className="text-right font-mono text-ink">
+                                {formatUsd((po.logisticsBreakdown.importDutyUsd || 0) + (po.logisticsBreakdown.vatUsd || 0))}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="mt-2 text-xs text-ink-muted">{po.note}</p>
 
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
                     <p className="text-[11px] font-medium text-ink-muted">{t('Konfirmasi stok penjual:', 'Seller stock confirmation:')}</p>
@@ -174,13 +256,6 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   </div>
 
                   <OrderTimeline order={po} />
-
-                  <BuyerOrderExtras
-                    order={po}
-                    state={state}
-                    onChanged={() => onAction(async () => {})}
-                    onFeedback={onFeedback}
-                  />
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs text-ink-muted">
@@ -204,7 +279,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             onClick={() => handleGate1(po.id, 'approve')}
                             className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                           >
-                            {t('Lanjut Pesan (Gate 1)', 'Confirm Order (Gate 1)')}
+                            {t('Alamat & Rute Cocok — Lanjutkan', 'Confirm Address & Route')}
                           </button>
                         </>
                       )}
@@ -229,6 +304,13 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                       )}
                     </div>
                   </div>
+
+                  <BuyerOrderExtras
+                    order={po}
+                    state={state}
+                    onChanged={() => onAction(async () => {})}
+                    onFeedback={onFeedback}
+                  />
                 </div>
               ))}
             </div>
