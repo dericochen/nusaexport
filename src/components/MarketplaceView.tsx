@@ -18,7 +18,8 @@ import {
   X,
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
-import { LanguageToggle } from './LanguageProvider';
+import { LanguageToggle, useLang } from './LanguageProvider';
+import { ScrollProgressBar, ScrollReveal } from './ScrollEffects';
 import {
   BackToTopButton,
   MagneticWrap,
@@ -79,6 +80,7 @@ function computeTierPrice(batch: ProcessedBatch, qtyKg: number) {
 
 export default function MarketplaceView() {
   const router = useRouter();
+  const { t } = useLang();
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -731,21 +733,22 @@ export default function MarketplaceView() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-ink">
+      <ScrollProgressBar />
       {/* Deep Roast Marketplace Header */}
       <header className="sticky top-0 z-30 border-b border-[#1c1009] bg-roast/95 text-[#ffffff] backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 sm:py-3.5">
+          <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2">
               <CoffeeBeanLogo className="h-8 w-8 shrink-0" />
-              <span className="font-display text-base uppercase tracking-tight text-[#fffdf8]">NusaExport</span>
+              <span className="font-display text-sm uppercase tracking-tight text-[#fffdf8] sm:text-base">NusaExport</span>
             </Link>
             <span className="hidden text-xs text-crema md:inline">
-              Global Coffee Marketplace · Eceran & Borongan Ekspor
+              {t('Global Coffee Marketplace · Eceran & Borongan Ekspor', 'Global Coffee Marketplace · Retail & Wholesale Export')}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <LanguageToggle compact />
             {state && (
               <span className="hidden rounded-lg border border-[#d99a4e]/40 bg-[#3a2214] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
@@ -757,10 +760,10 @@ export default function MarketplaceView() {
               <button
                 type="button"
                 onClick={() => setCartOpen(true)}
-                className="relative inline-flex items-center gap-2 rounded-lg border border-[#d99a4e]/50 bg-[#3a2214] px-3.5 py-2 text-xs font-medium text-[#fffdf8] hover:border-caramel"
+                className="relative inline-flex items-center gap-1.5 rounded-lg border border-[#d99a4e]/50 bg-[#3a2214] px-2.5 py-1.5 text-xs font-medium text-[#fffdf8] hover:border-caramel sm:gap-2 sm:px-3.5 sm:py-2"
               >
                 <ShoppingCart className="h-4 w-4 text-caramel" />
-                <span>Keranjang</span>
+                <span className="hidden sm:inline">{t('Keranjang', 'Cart')}</span>
                 {cartItems.length > 0 && (
                   <span className="rounded bg-caramel px-1.5 py-0.5 font-mono text-[10px] font-semibold text-roast tabular-nums">
                     {cartItems.length}
@@ -772,16 +775,16 @@ export default function MarketplaceView() {
             {state?.currentUser ? (
               <Link
                 href="/dashboard"
-                className="rounded-lg bg-caramel px-3.5 py-2 text-xs font-semibold text-roast hover:bg-crema"
+                className="rounded-lg bg-caramel px-2.5 py-1.5 text-[11px] font-semibold text-roast hover:bg-crema sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 Dashboard ({state.currentUser.name.split(' ')[0]})
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="rounded-lg bg-caramel px-3.5 py-2 text-xs font-semibold text-roast hover:bg-crema"
+                className="rounded-lg bg-caramel px-2.5 py-1.5 text-[11px] font-semibold text-roast hover:bg-crema sm:px-3.5 sm:py-2 sm:text-xs"
               >
-                Masuk / Daftar
+                {t('Masuk / Daftar', 'Sign In')}
               </Link>
             )}
           </div>
@@ -789,7 +792,7 @@ export default function MarketplaceView() {
       </header>
       <div className="batik-band" aria-hidden="true" />
 
-      <main className="motif-batik-kawung mx-auto max-w-[1360px] px-6 py-8">
+      <main className="motif-batik-kawung mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8">
         {notice && (
           <div
             className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
@@ -827,7 +830,7 @@ export default function MarketplaceView() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleAiSearch();
                   }}
-                  placeholder='Coba ketik: "kopi arabica 15kg lampung" atau cari nama daerah...'
+                  placeholder={t('Coba ketik: "kopi termurah di sumatera utara" atau nama daerah...', 'Try: "cheapest coffee in north sumatra" or origin...')}
                   className="w-full rounded-xl border border-border bg-canvas py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
               </div>
@@ -837,7 +840,7 @@ export default function MarketplaceView() {
                 onClick={handleAiSearch}
                 className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-[#fffdf8] transition-colors hover:bg-accent-hover disabled:opacity-50"
               >
-                {aiSearchLoading ? 'Mencari AI...' : 'Cari dengan AI'}
+                {aiSearchLoading ? t('Mencari AI...', 'Searching...') : t('Cari dengan AI', 'AI Search')}
               </button>
               {aiSearchResult && (
                 <button
@@ -866,7 +869,7 @@ export default function MarketplaceView() {
                       : 'border-border bg-canvas text-ink-secondary hover:text-ink'
                   }`}
                 >
-                  {v === 'ALL' ? 'Semua varietas' : v}
+                  {v === 'ALL' ? t('Semua varietas', 'All varieties') : v}
                 </button>
               ))}
 
@@ -877,7 +880,7 @@ export default function MarketplaceView() {
                   onChange={(e) => setVerifiedOnly(e.target.checked)}
                   className="accent-accent"
                 />
-                <span>Terverifikasi Admin saja</span>
+                <span>{t('Terverifikasi Admin saja', 'Verified only')}</span>
               </label>
 
               <select
@@ -886,7 +889,7 @@ export default function MarketplaceView() {
                 onChange={(e) => setProvinceFilter(e.target.value)}
                 className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
               >
-                <option value="ALL">Semua provinsi ({provinceOptions.length})</option>
+                <option value="ALL">{t(`Semua provinsi (${provinceOptions.length})`, `All provinces (${provinceOptions.length})`)}</option>
                 {provinceOptions.map((prov) => (
                   <option key={prov} value={prov}>
                     {prov}
@@ -900,9 +903,9 @@ export default function MarketplaceView() {
                 onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
                 className="rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
               >
-                <option value="cupping">Urutkan: Cupping tertinggi</option>
-                <option value="price">Urutkan: Harga termurah</option>
-                <option value="stock">Urutkan: Stok terbanyak</option>
+                <option value="cupping">{t('Urutkan: Cupping tertinggi', 'Sort: Highest cupping')}</option>
+                <option value="price">{t('Urutkan: Harga termurah', 'Sort: Lowest price')}</option>
+                <option value="stock">{t('Urutkan: Stok terbanyak', 'Sort: Highest stock')}</option>
               </select>
             </div>
           </div>
@@ -947,13 +950,13 @@ export default function MarketplaceView() {
           </div>
         ) : (
           <section className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {readyBatches.map((batch) => {
+            {readyBatches.map((batch, idx) => {
               const inCartQty = cart[batch.id] || 0;
               const fxRate = state?.fx.rate || 16250;
               return (
+                <ScrollReveal key={batch.id} delayMs={Math.min(idx % 3, 2) * 70}>
                 <article
-                  key={batch.id}
-                  className="group"
+                  className="group h-full"
                 >
                   <SpotlightTiltCard tilt={true} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-caramel hover:shadow-lg">
                   <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
@@ -1048,14 +1051,16 @@ export default function MarketplaceView() {
                           onClick={() => addToCart(batch, batch.minOrderKg)}
                           className="flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
                         >
-                          {inCartQty > 0 ? `+ Tambah (${inCartQty} kg)` : `+ Beli (${batch.minOrderKg} kg)`}
+                          {inCartQty > 0
+                            ? `+ ${t('Tambah', 'Add')} (${inCartQty} kg)`
+                            : `+ ${t('Beli', 'Buy')} (${batch.minOrderKg} kg)`}
                         </button>
                         <button
                           type="button"
                           onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
                           className="rounded-lg border border-caramel bg-[#f2e4d0] px-3 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                         >
-                          Borong 500 kg
+                          {t('Borong 500 kg', 'Bulk 500 kg')}
                         </button>
                       </div>
                       <button
@@ -1063,19 +1068,20 @@ export default function MarketplaceView() {
                         onClick={() => addToCart(batch, 1, true)}
                         className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
                       >
-                        Pesan Sampel Uji Sangrai (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
+                        {t('Pesan Sampel Uji Sangrai', 'Order Roast Sample')} (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                       </button>
                       <button
                         type="button"
                         onClick={() => setDetailBatch(batch)}
                         className="w-full rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                       >
-                        Lihat detail & jejak kebun petani (EUDR)
+                        {t('Lihat detail & jejak kebun petani (EUDR)', 'View details, reviews & farm origin')}
                       </button>
                     </div>
                   </div>
                   </SpotlightTiltCard>
                 </article>
+                </ScrollReveal>
               );
             })}
           </section>

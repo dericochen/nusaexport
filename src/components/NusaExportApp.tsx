@@ -27,7 +27,7 @@ import BuyerWorkspace from './BuyerWorkspace';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
-import { LanguageToggle } from './LanguageProvider';
+import { LanguageToggle, useLang } from './LanguageProvider';
 import { BackToTopButton, HeaderDropdown } from './MotionPrimitives';
 import ProfileSettingsPanel from './ProfileSettingsPanel';
 import SupplierWorkspace from './SupplierWorkspace';
@@ -41,6 +41,7 @@ import { AppState, StatusBadge, roleLabel } from './ui';
 
 export default function NusaExportApp() {
   const router = useRouter();
+  const { t } = useLang();
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -189,7 +190,7 @@ export default function NusaExportApp() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#d99a4e]/45 bg-[#3a2214] px-3 py-1.5 text-xs font-medium text-crema transition-colors hover:border-caramel"
             >
               <Store className="h-3.5 w-3.5 text-caramel" />
-              Katalog Marketplace
+              {t('Katalog Marketplace', 'Marketplace')}
             </Link>
 
             <LanguageToggle compact />
@@ -205,7 +206,7 @@ export default function NusaExportApp() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#d99a4e]/45 bg-[#3a2214] px-3 py-1.5 text-xs font-medium text-[#e3f7eb] hover:border-caramel"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Keluar
+              {t('Keluar', 'Sign Out')}
             </button>
           </div>
         </div>

@@ -21,7 +21,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem('nusaexport_lang');
-      if (saved === 'en' || saved === 'id') setLangState(saved);
+      if (saved === 'en' || saved === 'id') {
+        setLangState(saved);
+        document.documentElement.lang = saved;
+      }
     } catch {
       // Ignore storage errors
     }
@@ -29,6 +32,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   function setLang(next: AppLanguage) {
     setLangState(next);
+    if (typeof document !== 'undefined') document.documentElement.lang = next;
     try {
       window.localStorage.setItem('nusaexport_lang', next);
     } catch {

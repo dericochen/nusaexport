@@ -67,7 +67,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
   const sb = getSupabase();
   if (!sb) return readLocal();
 
-  const [uRes, pRes, hlRes, pbRes, linkRes, poRes, runRes] = await Promise.all([
+  const [uRes, pRes, hlRes, pbRes, linkRes, poRes, runRes, vchRes, chatRes, revRes, ctrRes] = await Promise.all([
     sb.from('nusa_users').select('*').order('created_at', { ascending: true }),
     sb.from('partnerships').select('*').order('created_at', { ascending: false }),
     sb.from('harvest_lots').select('*').order('harvested_at', { ascending: false }),
@@ -75,6 +75,10 @@ export async function getDatabase(): Promise<NusaDatabase> {
     sb.from('batch_harvest_links').select('*'),
     sb.from('purchase_orders').select('*').order('created_at', { ascending: false }),
     sb.from('agent_runs').select('*').order('created_at', { ascending: false }),
+    sb.from('vouchers').select('*').order('created_at', { ascending: false }),
+    sb.from('chat_messages').select('*').order('created_at', { ascending: true }),
+    sb.from('product_reviews').select('*').order('created_at', { ascending: false }),
+    sb.from('supply_contracts').select('*').order('created_at', { ascending: false }),
   ]);
 
   if (uRes.error || pRes.error || hlRes.error || pbRes.error || poRes.error || runRes.error) {
@@ -262,10 +266,80 @@ export async function getDatabase(): Promise<NusaDatabase> {
     processedBatches,
     purchaseOrders,
     agentRuns,
-    vouchers: extra?.vouchers || [],
-    chatMessages: extra?.chatMessages || [],
-    reviews: extra?.reviews || [],
-    contracts: extra?.contracts || [],
+    vouchers: vchRes.error
+      ? extra?.vouchers || []
+      : (vchRes.data || []).map((v) => ({
+          id: v.id,
+          code: v.code,
+          sellerId: v.seller_id,
+          sellerName: v.seller_name,
+          description: v.description || '',
+          discountType: v.discount_type,
+          discountValue: Number(v.discount_value),
+          minQtyKg: v.min_qty_kg ? Number(v.min_qty_kg) : undefined,
+          maxUses: Number(v.max_uses),
+          maxUsers: Number(v.max_users),
+          usedCount: Number(v.used_count),
+          redeemedUserIds: v.redeemed_user_ids || [],
+          expiresAt: v.expires_at,
+          active: Boolean(v.active),
+          createdAt: v.created_at,
+        })),
+    chatMessages: chatRes.error
+      ? extra?.chatMessages || []
+      : (chatRes.data || []).map((m) => ({
+          id: m.id,
+          threadId: m.thread_id,
+          buyerId: m.buyer_id,
+          sellerId: m.seller_id,
+          senderId: m.sender_id,
+          senderName: m.sender_name,
+          senderRole: m.sender_role,
+          batchId: m.batch_id || undefined,
+          originalText: m.original_text,
+          detectedLang: m.detected_lang || 'id',
+          translatedText: m.translated_text || undefined,
+          translatedToLang: m.translated_to_lang || undefined,
+          translationEngine: m.translation_engine || undefined,
+          createdAt: m.created_at,
+        })),
+    reviews: revRes.error
+      ? extra?.reviews || []
+      : (revRes.data || []).map((r) => ({
+          id: r.id,
+          orderId: r.order_id,
+          batchId: r.batch_id,
+          sellerId: r.seller_id,
+          buyerId: r.buyer_id,
+          buyerName: r.buyer_name,
+          rating: Number(r.rating),
+          comment: r.comment || '',
+          createdAt: r.created_at,
+        })),
+    contracts: ctrRes.error
+      ? extra?.contracts || []
+      : (ctrRes.data || []).map((c) => ({
+          id: c.id,
+          contractNumber: c.contract_number,
+          batchId: c.batch_id,
+          batchCode: c.batch_code,
+          batchTitle: c.batch_title,
+          buyerId: c.buyer_id,
+          buyerName: c.buyer_name,
+          sellerId: c.seller_id,
+          sellerName: c.seller_name,
+          initiatedBy: c.initiated_by,
+          fixedUnitPriceUsd: Number(c.fixed_unit_price_usd),
+          committedKgPerYear: Number(c.committed_kg_per_year),
+          startDate: c.start_date,
+          endDate: c.end_date,
+          terms: c.terms || '',
+          status: c.status,
+          buyerApprovedAt: c.buyer_approved_at,
+          sellerApprovedAt: c.seller_approved_at,
+          createdAt: c.created_at,
+          updatedAt: c.updated_at,
+        })),
   };
 }
 
@@ -297,6 +371,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         bank_name: u.bankName || null,
         bank_account_no: u.bankAccountNo || null,
         bank_account_name: u.bankAccountName || null,
+        preferred_lang: u.preferredLang === 'en' ? 'en' : 'id',
         use_consolidator_license: Boolean(u.useConsolidatorLicense),
         saved_addresses: u.savedAddresses || [],
         email_verified: Boolean(u.emailVerified),
@@ -426,6 +501,15 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         status: p.status,
         escrow_status: p.escrowStatus || 'UNPAID',
         shipment_stage: p.shipmentStage || 'PENDING',
+        payment_status: p.paymentStatus || 'UNPAID',
+        payment_proof: p.paymentProof || null,
+        dispute: p.dispute || null,
+        voucher_code: p.voucherCode || null,
+        voucher_discount_usd: p.voucherDiscountUsd ?? null,
+        contract_id: p.contractId || null,
+        cancelled_at: p.cancelledAt || null,
+        cancel_reason: p.cancelReason || null,
+        reviewed_at: p.reviewedAt || null,
         exporter_approved_at: p.exporterApprovedAt,
         all_suppliers_approved_at: p.allSuppliersApprovedAt,
         exported_at: p.exportedAt,
@@ -455,6 +539,96 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
       }))
     );
     logErr('agent_runs', error);
+  }
+
+  if (db.vouchers?.length) {
+    const { error } = await sb.from('vouchers').upsert(
+      db.vouchers.map((v) => ({
+        id: v.id,
+        code: v.code,
+        seller_id: v.sellerId,
+        seller_name: v.sellerName,
+        description: v.description,
+        discount_type: v.discountType,
+        discount_value: v.discountValue,
+        min_qty_kg: v.minQtyKg ?? null,
+        max_uses: v.maxUses,
+        max_users: v.maxUsers,
+        used_count: v.usedCount,
+        redeemed_user_ids: v.redeemedUserIds,
+        expires_at: v.expiresAt,
+        active: v.active,
+        created_at: v.createdAt,
+      }))
+    );
+    logErr('vouchers', error);
+  }
+
+  if (db.chatMessages?.length) {
+    const { error } = await sb.from('chat_messages').upsert(
+      db.chatMessages.map((m) => ({
+        id: m.id,
+        thread_id: m.threadId,
+        buyer_id: m.buyerId,
+        seller_id: m.sellerId,
+        sender_id: m.senderId,
+        sender_name: m.senderName,
+        sender_role: m.senderRole,
+        batch_id: m.batchId || null,
+        original_text: m.originalText,
+        detected_lang: m.detectedLang,
+        translated_text: m.translatedText || null,
+        translated_to_lang: m.translatedToLang || null,
+        translation_engine: m.translationEngine || null,
+        created_at: m.createdAt,
+      }))
+    );
+    logErr('chat_messages', error);
+  }
+
+  if (db.reviews?.length) {
+    const { error } = await sb.from('product_reviews').upsert(
+      db.reviews.map((r) => ({
+        id: r.id,
+        order_id: r.orderId,
+        batch_id: r.batchId,
+        seller_id: r.sellerId,
+        buyer_id: r.buyerId,
+        buyer_name: r.buyerName,
+        rating: r.rating,
+        comment: r.comment,
+        created_at: r.createdAt,
+      }))
+    );
+    logErr('product_reviews', error);
+  }
+
+  if (db.contracts?.length) {
+    const { error } = await sb.from('supply_contracts').upsert(
+      db.contracts.map((c) => ({
+        id: c.id,
+        contract_number: c.contractNumber,
+        batch_id: c.batchId,
+        batch_code: c.batchCode,
+        batch_title: c.batchTitle,
+        buyer_id: c.buyerId,
+        buyer_name: c.buyerName,
+        seller_id: c.sellerId,
+        seller_name: c.sellerName,
+        initiated_by: c.initiatedBy,
+        fixed_unit_price_usd: c.fixedUnitPriceUsd,
+        committed_kg_per_year: c.committedKgPerYear,
+        start_date: c.startDate,
+        end_date: c.endDate,
+        terms: c.terms,
+        status: c.status,
+        buyer_approved_at: c.buyerApprovedAt,
+        seller_approved_at: c.sellerApprovedAt,
+        created_at: c.createdAt,
+        updated_at: c.updatedAt,
+      }))
+    );
+    logErr('supply_contracts', error);
   }
 }
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
 import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
+import { LanguageToggle, useLang } from '@/components/LanguageProvider';
 import PasswordInput from '@/components/PasswordInput';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
@@ -48,6 +49,7 @@ const ROLE_FIELDS: Record<
 function RegisterFormInner() {
   const router = useRouter();
   const params = useSearchParams();
+  const { t } = useLang();
   const initialRole = params.get('role');
   const defaultRole: RegisterRole =
     initialRole === 'farmer' || initialRole === 'supplier' || initialRole === 'seller'
@@ -95,8 +97,8 @@ function RegisterFormInner() {
   return (
     <SpotlightTiltCard tilt={false} className="rounded-2xl border border-border bg-surface shadow-sm hover:border-caramel/60">
     <div className="p-7">
-      <p className="font-mono text-xs text-caramel">Pendaftaran akun baru</p>
-      <h1 className="mt-1 text-xl font-semibold text-ink">Daftar ke NusaExport</h1>
+      <p className="font-mono text-xs text-caramel">{t('Pendaftaran akun baru', 'New account registration')}</p>
+      <h1 className="mt-1 text-xl font-semibold text-ink">{t('Daftar ke NusaExport', 'Create your NusaExport account')}</h1>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{meta.subtitle}</p>
 
       {error && (
@@ -108,18 +110,18 @@ function RegisterFormInner() {
       <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink-secondary">Pilih peran akun</label>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">{t('Pilih peran akun', 'Account role')}</label>
             <select
               value={form.role}
               onChange={(e) => setForm({ ...form, role: e.target.value as RegisterRole })}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
             >
-              <option value="buyer">Buyer — Pembeli Kopi</option>
-              <option value="farmer">Seller — Penjual / Petani Kopi</option>
+              <option value="buyer">{t('Buyer — Pembeli Kopi', 'Buyer — Coffee Buyer')}</option>
+              <option value="farmer">{t('Seller — Penjual / Petani Kopi', 'Seller — Farmer / Coffee Seller')}</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink-secondary">Bahasa akun &amp; terjemahan chat</label>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">{t('Bahasa akun & terjemahan chat', 'Account & chat translation language')}</label>
             <select
               value={form.preferredLang}
               onChange={(e) => setForm({ ...form, preferredLang: e.target.value as 'id' | 'en' })}
@@ -222,16 +224,16 @@ function RegisterFormInner() {
             disabled={busy}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-accent-hover hover:shadow-md disabled:opacity-50"
           >
-            <span>{busy ? 'Mendaftarkan...' : 'Buat akun'}</span>
+            <span>{busy ? t('Mendaftarkan...', 'Creating account...') : t('Buat akun', 'Create Account')}</span>
             <ArrowRight className="h-4 w-4" />
           </button>
         </MagneticWrap>
       </form>
 
       <p className="mt-5 border-t border-border pt-4 text-center text-xs text-ink-secondary">
-        Sudah memiliki akun?{' '}
+        {t('Sudah memiliki akun?', 'Already have an account?')}{' '}
         <Link href="/login" className="font-medium text-accent hover:underline">
-          Masuk di sini
+          {t('Masuk di sini', 'Sign in here')}
         </Link>
       </p>
     </div>
@@ -240,26 +242,28 @@ function RegisterFormInner() {
 }
 
 export default function RegisterPage() {
+  const { t } = useLang();
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas">
       <header className="border-b border-[#1c1009] bg-roast text-[#ffffff]">
-        <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
-          <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-[1140px] items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+          <Link href="/" className="flex items-center gap-2">
             <CoffeeBeanLogo className="h-8 w-8 shrink-0" />
             <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
           </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/marketplace" className="text-xs text-crema hover:text-white">
-              Katalog Marketplace
+          <div className="flex items-center gap-2 sm:gap-4">
+            <LanguageToggle compact />
+            <Link href="/marketplace" className="hidden text-xs text-crema hover:text-white sm:inline">
+              {t('Katalog Marketplace', 'Marketplace')}
             </Link>
-            <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#f0c674] hover:text-white">
-              <ArrowLeft className="h-3.5 w-3.5" /> Beranda
+            <Link href="/" className="inline-flex items-center gap-1 text-xs text-[#f0c674] hover:text-white">
+              <ArrowLeft className="h-3.5 w-3.5" /> {t('Beranda', 'Home')}
             </Link>
           </div>
         </div>
       </header>
 
-      <div className="mx-auto my-auto w-full max-w-[540px] px-6 py-10 animate-fade-rise">
+      <div className="mx-auto my-auto w-full max-w-[540px] px-4 py-8 animate-fade-rise sm:px-6 sm:py-10">
         <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat formulir...</div>}>
           <RegisterFormInner />
         </Suspense>
