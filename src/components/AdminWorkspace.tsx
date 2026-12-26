@@ -243,7 +243,23 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {state.processedBatches.map((b) => (
               <div key={b.id} className="overflow-hidden rounded-xl border border-border bg-canvas">
-                <img src={b.imageUrl} alt={b.code} className="h-36 w-full object-cover" />
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
+                  <img
+                    src={b.imageUrl || '/images/slide-mill.jpg'}
+                    alt={b.code}
+                    width={960}
+                    height={540}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      const el = e.currentTarget;
+                      if (!el.src.endsWith('/images/slide-mill.jpg')) {
+                        el.src = '/images/slide-mill.jpg';
+                      }
+                    }}
+                    className="block h-full w-full object-cover object-center"
+                  />
+                </div>
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium text-ink">{b.code}</span>

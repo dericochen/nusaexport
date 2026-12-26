@@ -163,22 +163,34 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
 
       <main>
         {/* Full-Bleed Hero with Automatic-Only Coffee Photo Slideshow Behind Headline */}
-        <section className="relative overflow-hidden border-b-2 border-[#1c1009] bg-[#1c1009] text-[#fffdf8]">
+        <section className="relative flex min-h-[540px] items-center overflow-hidden border-b-2 border-[#1c1009] bg-[#2e1a10] text-[#fffdf8] sm:min-h-[600px] lg:min-h-[650px]">
           {/* Auto Background Slideshow — no arrows, no dots, no manual switching */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#2e1a10]">
             {HERO_PHOTOS.map((src, idx) => {
               const active = idx === photoIndex;
               return (
                 <div
                   key={src}
-                  className={`absolute inset-0 transition-opacity duration-1000 ${
+                  className={`absolute inset-0 overflow-hidden transition-opacity duration-1000 ${
                     active ? 'opacity-100' : 'opacity-0'
                   }`}
                 >
                   <img
                     src={src}
                     alt=""
-                    className={`h-full w-full object-cover ${active ? 'animate-ken-burns' : ''}`}
+                    width={1280}
+                    height={720}
+                    loading="eager"
+                    decoding="async"
+                    onError={(e) => {
+                      const el = e.currentTarget;
+                      if (!el.src.endsWith('/images/hero-beans.jpg')) {
+                        el.src = '/images/hero-beans.jpg';
+                      }
+                    }}
+                    className={`block h-full w-full object-cover object-center ${
+                      active ? 'animate-ken-burns' : 'scale-[1.03]'
+                    }`}
                   />
                 </div>
               );
@@ -193,7 +205,7 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             />
           </div>
 
-          <div className="relative z-10 mx-auto max-w-[1180px] px-5 py-24 text-center sm:py-30 lg:py-36">
+          <div className="relative z-10 mx-auto w-full max-w-[1180px] px-5 py-20 text-center sm:py-24 lg:py-28">
             <span className="hero-welcome-1 mom-pill inline-flex items-center gap-2 rounded-full bg-[#f0c674] px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-[#1c1009]">
               <CoffeeBeanLogo className="h-4 w-4" />
               Perdagangan Langsung Kopi Nusantara

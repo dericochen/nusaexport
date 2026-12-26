@@ -124,17 +124,53 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 380_000) {
-      onFeedback('err', 'Pilih file gambar (JPG/PNG/WebP) maksimal 380 KB.');
+    if (!file.type.startsWith('image/') || file.size > 6_000_000) {
+      onFeedback('err', 'Pilih file gambar (JPG/PNG/WebP) maksimal 6 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setBatchForm((prev) => ({ ...prev, imageUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Format gambar tidak didukung'));
+          img.onload = () => {
+            // Auto center-crop & normalize to fixed 16:9 (960x540) so product cards never clip/stretch
+            const targetW = 960;
+            const targetH = 540;
+            const targetRatio = targetW / targetH;
+            const srcRatio = img.width / img.height;
+            let sx = 0;
+            let sy = 0;
+            let sw = img.width;
+            let sh = img.height;
+            if (srcRatio > targetRatio) {
+              sw = img.height * targetRatio;
+              sx = (img.width - sw) / 2;
+            } else {
+              sh = img.width / targetRatio;
+              sy = (img.height - sh) / 2;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('Canvas tidak tersedia'));
+            ctx.fillStyle = '#2e1a10';
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+            resolve(canvas.toDataURL('image/jpeg', 0.84));
+          };
+          img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+      });
+      setBatchForm((prev) => ({ ...prev, imageUrl: dataUrl }));
+      onFeedback('ok', 'Foto berhasil dipotong otomatis ke rasio seragam 16:9 (960×540).');
+    } catch (err) {
+      onFeedback('err', err instanceof Error ? err.message : 'Gagal memproses foto.');
+    }
   }
 
   function startEditBatch(b: ProcessedBatch) {
@@ -861,9 +897,24 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   </button>
                 ))}
                 <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-dashed border-border bg-canvas px-2 py-1 text-[11px] text-ink-secondary hover:border-caramel">
-                  <ImagePlus className="h-3 w-3" /> Unggah foto
+                  <ImagePlus className="h-3 w-3" /> Unggah foto (otomatis 16:9)
                   <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
                 </label>
+              </div>
+              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border bg-[#2e1a10]">
+                <img
+                  src={batchForm.imageUrl || '/images/slide-mill.jpg'}
+                  alt="Pratinjau foto etalase"
+                  width={960}
+                  height={540}
+                  onError={(e) => {
+                    const el = e.currentTarget;
+                    if (!el.src.endsWith('/images/slide-mill.jpg')) {
+                      el.src = '/images/slide-mill.jpg';
+                    }
+                  }}
+                  className="block h-full w-full object-cover object-center"
+                />
               </div>
             </div>
 

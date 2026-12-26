@@ -895,11 +895,21 @@ export default function MarketplaceView() {
                   className="group"
                 >
                   <SpotlightTiltCard tilt={true} className="flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-caramel hover:shadow-lg">
-                  <div className="relative aspect-[16/10] overflow-hidden bg-roast">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
                     <img
-                      src={batch.imageUrl}
+                      src={batch.imageUrl || '/images/slide-mill.jpg'}
                       alt={`${batch.variety} ${batch.region}`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      width={960}
+                      height={540}
+                      loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        const el = e.currentTarget;
+                        if (!el.src.endsWith('/images/slide-mill.jpg')) {
+                          el.src = '/images/slide-mill.jpg';
+                        }
+                      }}
+                      className="block h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
                       {batch.verifiedListing && (
@@ -1012,8 +1022,20 @@ export default function MarketplaceView() {
       {detailBatch && state && (
         <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
           <div className="animate-pop-in max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
-            <div className="relative h-52 w-full bg-roast">
-              <img src={detailBatch.imageUrl} alt={detailBatch.code} className="h-full w-full object-cover" />
+            <div className="relative aspect-[16/9] max-h-[280px] w-full overflow-hidden bg-[#2e1a10]">
+              <img
+                src={detailBatch.imageUrl || '/images/slide-mill.jpg'}
+                alt={detailBatch.code}
+                width={960}
+                height={540}
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (!el.src.endsWith('/images/slide-mill.jpg')) {
+                    el.src = '/images/slide-mill.jpg';
+                  }
+                }}
+                className="block h-full w-full object-cover object-center"
+              />
               <button
                 type="button"
                 onClick={() => setDetailBatch(null)}
