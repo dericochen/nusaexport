@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Coffee } from 'lucide-react';
+import CoffeeBeanLogo from '@/components/CoffeeBeanLogo';
 import { MagneticWrap, SpotlightTiltCard } from '@/components/MotionPrimitives';
 
 export default function LoginPage() {
@@ -36,11 +37,11 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <header className="border-b border-[#0a140f] bg-roast text-[#ffffff]">
+      <header className="border-b border-[#1c1009] bg-roast text-[#ffffff]">
         <div className="mx-auto flex max-w-[1140px] items-center justify-between px-6 py-3.5">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
-              <Coffee className="h-4 w-4" strokeWidth={2} />
+            <div className="mom-pill flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c674] p-0.5">
+              <CoffeeBeanLogo className="h-6 w-6" />
             </div>
             <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
           </Link>
@@ -48,7 +49,7 @@ export default function LoginPage() {
             <Link href="/marketplace" className="text-xs text-crema hover:text-white">
               Katalog Marketplace
             </Link>
-            <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#c2f5d8] hover:text-white">
+            <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-[#f0c674] hover:text-white">
               <ArrowLeft className="h-3.5 w-3.5" /> Beranda
             </Link>
           </div>

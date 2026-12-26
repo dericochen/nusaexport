@@ -1,25 +1,24 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Museum of Money inspired tokens: Banknote Green × Electric Mint × Crisp Paper × Stark Ink */
-  --color-canvas: #f2f7f3;
-  --color-surface: #ffffff;
-  --color-surface-muted: #e2efe7;
-  --color-border: #bfd5c6;
-  --color-ink: #0a140f;
-  --color-ink-secondary: #2d4739;
-  --color-ink-muted: #526e5e;
+  /* Warm Roasted Coffee × Nusantara (Batik & Ulos Gold / Terracotta) */
+  --color-canvas: #f8f2e8;
+  --color-surface: #fffdf8;
+  --color-surface-muted: #efe3d0;
+  --color-border: #d5bfa3;
+  --color-ink: #1c1009;
+  --color-ink-secondary: #4e3424;
+  --color-ink-muted: #7e604b;
 
-  --color-accent: #00592b;
-  --color-accent-hover: #00401e;
-  --color-accent-soft: #d6f9e5;
+  --color-accent: #5c3318;
+  --color-accent-hover: #3f210e;
+  --color-accent-soft: #f2e4d0;
 
-  /* Mapped dark/highlight brand tokens so all pages sync globally */
-  --color-roast: #003d1d;
-  --color-roast-soft: #00592b;
-  --color-caramel: #1ce585;
-  --color-crema: #9ef7c8;
-  --color-gold: #f5c518;
+  --color-roast: #23140c;
+  --color-roast-soft: #3a2214;
+  --color-caramel: #d99a4e;
+  --color-crema: #f0c674;
+  --color-ulos: #9b2c20;
 
   --font-display: var(--font-archivo-black), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
@@ -48,18 +47,35 @@ h2,
   letter-spacing: -0.02em;
 }
 
+/* Bold poster cards matching the structured Museum layout in warm Coffee × Nusantara */
 .mom-card {
-  border: 2px solid #0a140f;
-  box-shadow: 4px 4px 0px #0a140f;
+  border: 2px solid #1c1009;
+  box-shadow: 4px 4px 0px #1c1009;
 }
 
 .mom-card-sm {
-  border: 1.5px solid #0a140f;
-  box-shadow: 3px 3px 0px #0a140f;
+  border: 1.5px solid #1c1009;
+  box-shadow: 3px 3px 0px #1c1009;
 }
 
 .mom-pill {
-  border: 1.5px solid #0a140f;
+  border: 1.5px solid #1c1009;
+}
+
+/* Subtle Nusantara Batik Kawung + Ulos woven diamond divider */
+.batik-band {
+  height: 14px;
+  background-color: #23140c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14' viewBox='0 0 56 14'%3E%3Cpath d='M0 7 L14 0 L28 7 L14 14 Z' fill='none' stroke='%23d99a4e' stroke-width='1.2' opacity='0.8'/%3E%3Cpath d='M28 7 L42 0 L56 7 L42 14 Z' fill='none' stroke='%239b2c20' stroke-width='1.2' opacity='0.9'/%3E%3Ccircle cx='14' cy='7' r='2' fill='%23f0c674' opacity='0.85'/%3E%3Ccircle cx='42' cy='7' r='2' fill='%23f0c674' opacity='0.85'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 56px 14px;
+}
+
+/* Subtle Ulos diamond texture for dark espresso panels */
+.ulos-surface {
+  background-color: #23140c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 L60 32 L32 60 L4 32 Z' fill='none' stroke='%23d99a4e' stroke-width='0.75' opacity='0.14'/%3E%3Cpath d='M32 16 L48 32 L32 48 L16 32 Z' fill='none' stroke='%239b2c20' stroke-width='0.75' opacity='0.16'/%3E%3Ccircle cx='32' cy='32' r='2.5' fill='%23f0c674' opacity='0.14'/%3E%3C/svg%3E");
+  background-size: 64px 64px;
 }
 
 .tabular-nums {
@@ -81,15 +97,6 @@ h2,
   }
   100% {
     transform: scale(1.06);
-  }
-}
-
-@keyframes progressFill {
-  0% {
-    transform: scaleX(0);
-  }
-  100% {
-    transform: scaleX(1);
   }
 }
 
@@ -146,7 +153,7 @@ h2,
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marqueeScroll 28s linear infinite;
+  animation: marqueeScroll 30s linear infinite;
 }
 
 .animate-marquee:hover {
@@ -154,12 +161,7 @@ h2,
 }
 
 .animate-ken-burns {
-  animation: kenBurns 7s ease-out forwards;
-}
-
-.animate-slide-progress {
-  transform-origin: left;
-  animation: progressFill 6s linear forwards;
+  animation: kenBurns 6s ease-out forwards;
 }
 
 .animate-float-slow {

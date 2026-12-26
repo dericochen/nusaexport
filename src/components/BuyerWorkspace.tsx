@@ -40,7 +40,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
           <h1 className="mt-1 text-xl font-semibold text-[#ffffff]">
             Belanja kopi langsung & borongan dengan pengiriman diatur Agen AI
           </h1>
-          <p className="mt-1 text-xs text-[#c2f5d8]">
+          <p className="mt-1 text-xs text-[#f0c674]">
             Gabungkan beberapa mill dalam satu keranjang, verifikasi GPS/EUDR kebun petani, dan pantau status escrow hingga kargo tiba.
           </p>
         </div>
@@ -79,7 +79,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                       {po.orderType === 'SAMPLE' && (
-                        <span className="rounded border border-caramel/40 bg-[#d6f9e5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#004a24]">
+                        <span className="rounded border border-caramel/40 bg-[#f2e4d0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5c3318]">
                           SAMPEL
                         </span>
                       )}
@@ -133,7 +133,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             type="button"
                             disabled={busy}
                             onClick={() => handleFundEscrow(po.id)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#d6f9e5] px-3 py-1.5 text-xs font-semibold text-[#004a24] hover:bg-[#b9f3d2]"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                           >
                             <CreditCard className="h-3.5 w-3.5" /> Danai Escrow (L/C / DP)
                           </button>

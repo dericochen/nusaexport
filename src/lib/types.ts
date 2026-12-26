@@ -68,6 +68,20 @@ export interface LogisticsQuote {
   steps: AgentStep[];
 }
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  country: string;
+  province?: string;
+  city: string;
+  district?: string;
+  postalCode: string;
+  streetAddress: string;
+  isDefault?: boolean;
+}
+
 export interface UserAccount {
   id: string;
   username: string;
@@ -86,6 +100,7 @@ export interface UserAccount {
   bankAccountNo?: string;
   bankAccountName?: string;
   useConsolidatorLicense?: boolean;
+  savedAddresses?: SavedAddress[];
   emailVerified?: boolean;
   verified: boolean;
   verificationStatus: VerificationStatus;

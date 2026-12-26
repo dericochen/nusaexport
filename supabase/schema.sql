@@ -28,6 +28,7 @@ create table public.nusa_users (
   bank_account_no text,
   bank_account_name text,
   use_consolidator_license boolean not null default false,
+  saved_addresses jsonb not null default '[]'::jsonb,
   email_verified boolean not null default false,
   verified boolean not null default false,
   verification_status text not null default 'NEW' check (verification_status in ('NEW', 'VERIFIED', 'SUSPENDED')),

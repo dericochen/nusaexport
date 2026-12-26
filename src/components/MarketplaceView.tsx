@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import CoffeeBeanLogo from './CoffeeBeanLogo';
 import {
   BackToTopButton,
   MagneticWrap,
@@ -31,6 +32,7 @@ import type {
   OrderType,
   PortRouteOption,
   ProcessedBatch,
+  SavedAddress,
   ShippingPriority,
 } from '@/lib/types';
 import { AppState, formatIdr, formatKg, formatUsd } from './ui';
@@ -108,6 +110,11 @@ export default function MarketplaceView() {
   const [states, setStates] = useState<Array<{ id: string; name: string }>>([]);
   const [cities, setCities] = useState<Array<{ id: string; name: string }>>([]);
   const [districts, setDistricts] = useState<Array<{ id: string; name: string }>>([]);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddrId, setSelectedAddrId] = useState<string | null>(null);
+  const [showNewAddrForm, setShowNewAddrForm] = useState(true);
+  const [addrLabel, setAddrLabel] = useState('Alamat Utama');
+  const [savingAddr, setSavingAddr] = useState(false);
   const [quote, setQuote] = useState<LogisticsQuote | null>(null);
   const [quoteStale, setQuoteStale] = useState(true);
   const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
@@ -119,7 +126,17 @@ export default function MarketplaceView() {
     try {
       const res = await fetch('/api/state', { cache: 'no-store' });
       const data = await res.json();
-      if (res.ok) setState(data as AppState);
+      if (res.ok) {
+        const app = data as AppState;
+        setState(app);
+        const list = app.currentUser?.savedAddresses || [];
+        setSavedAddresses(list);
+        if (list.length > 0) {
+          setShowNewAddrForm(false);
+          const def = list.find((a) => a.isDefault) || list[0];
+          setSelectedAddrId((prev) => prev || def.id);
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -223,6 +240,15 @@ export default function MarketplaceView() {
   }, [cartItems, destination, incoterms, state?.fx.rate]);
 
   function addToCart(batch: ProcessedBatch, amount: number, asSample = false) {
+    // Require login before creating or adding to cart
+    if (!state?.currentUser) {
+      setNotice({
+        type: 'err',
+        text: 'Silakan masuk atau daftar akun terlebih dahulu sebelum menambahkan kopi ke keranjang.',
+      });
+      router.push('/login');
+      return;
+    }
     if (asSample) {
       setSampleKeys((prev) => ({ ...prev, [batch.id]: true }));
       setCart((prev) => ({ ...prev, [batch.id]: 1 }));
@@ -367,12 +393,16 @@ export default function MarketplaceView() {
     address.streetAddress,
   ]);
 
-  const requestLiveQuote = useCallback(async (overridePortId?: string) => {
+  const requestLiveQuoteFor = useCallback(async (
+    destCountry: string,
+    addrObj: { streetAddress: string; district?: string; city: string; province?: string; postalCode: string },
+    overridePortId?: string
+  ) => {
     if (cartItems.length === 0) {
       setQuote(null);
       return;
     }
-    if (!destination.trim() || !address.city.trim()) {
+    if (!destCountry.trim() || !addrObj.city.trim()) {
       setQuoteError('Pilih negara dan kota tujuan terlebih dahulu untuk menghitung ongkir nyata.');
       return;
     }
@@ -388,17 +418,17 @@ export default function MarketplaceView() {
             qtyKg: i.qtyKg,
             orderType: i.orderType,
           })),
-          destinationCountry: destination,
+          destinationCountry: destCountry,
           incoterms,
           priority,
           selectedPortId: overridePortId ?? selectedPortId ?? undefined,
           shippingAddress: {
-            streetAddress: address.streetAddress,
-            district: address.district,
-            city: address.city,
-            province: address.province,
-            postalCode: address.postalCode,
-            country: destination,
+            streetAddress: addrObj.streetAddress,
+            district: addrObj.district,
+            city: addrObj.city,
+            province: addrObj.province,
+            postalCode: addrObj.postalCode,
+            country: destCountry,
           },
         }),
       });
@@ -416,7 +446,76 @@ export default function MarketplaceView() {
     } finally {
       setQuoteLoading(false);
     }
-  }, [cartItems, destination, incoterms, priority, selectedPortId, address.streetAddress, address.district, address.city, address.province, address.postalCode]);
+  }, [cartItems, incoterms, priority, selectedPortId]);
+
+  const requestLiveQuote = useCallback(async (overridePortId?: string) => {
+    await requestLiveQuoteFor(destination, address, overridePortId);
+  }, [requestLiveQuoteFor, destination, address]);
+
+  async function handleSelectSavedAddress(saved: SavedAddress) {
+    setSelectedAddrId(saved.id);
+    setShowNewAddrForm(false);
+    setDestination(saved.country);
+    setAddress({
+      recipientName: saved.recipientName,
+      phone: saved.phone,
+      streetAddress: saved.streetAddress,
+      province: saved.province || '',
+      provinceId: '',
+      city: saved.city,
+      cityId: '',
+      district: saved.district || '',
+      postalCode: saved.postalCode,
+    });
+    await requestLiveQuoteFor(saved.country, saved);
+  }
+
+  async function handleSaveNewAddress() {
+    if (!state?.currentUser) return;
+    setSavingAddr(true);
+    setQuoteError(null);
+    try {
+      const res = await fetch('/api/addresses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: addrLabel || 'Alamat Utama',
+          recipientName: address.recipientName,
+          phone: address.phone,
+          country: destination,
+          province: address.province,
+          city: address.city,
+          district: address.district,
+          postalCode: address.postalCode,
+          streetAddress: address.streetAddress,
+          isDefault: savedAddresses.length === 0,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan alamat');
+      setSavedAddresses(data.addresses || []);
+      setSelectedAddrId(data.address.id);
+      setShowNewAddrForm(false);
+      await requestLiveQuoteFor(destination, data.address);
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'Gagal menyimpan alamat');
+    } finally {
+      setSavingAddr(false);
+    }
+  }
+
+  async function handleDeleteSavedAddress(id: string) {
+    const res = await fetch(`/api/addresses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+      const list = (data.addresses || []) as SavedAddress[];
+      setSavedAddresses(list);
+      if (selectedAddrId === id) {
+        setSelectedAddrId(list[0]?.id || null);
+        if (list.length === 0) setShowNewAddrForm(true);
+      }
+    }
+  }
 
   function handleSelectPort(opt: PortRouteOption) {
     setSelectedPortId(opt.id);
@@ -512,14 +611,14 @@ export default function MarketplaceView() {
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/* Deep Roast Marketplace Header */}
-      <header className="sticky top-0 z-30 border-b border-[#0a140f] bg-roast/95 text-[#ffffff] backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#1c1009] bg-roast/95 text-[#ffffff] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-4 px-6 py-3.5">
           <div className="flex items-center gap-6">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
-                <Coffee className="h-4 w-4" strokeWidth={2} />
+              <div className="mom-pill flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c674] p-0.5">
+                <CoffeeBeanLogo className="h-6 w-6" />
               </div>
-              <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
+              <span className="font-display text-base uppercase tracking-tight text-[#fffdf8]">NusaExport</span>
             </Link>
             <span className="hidden text-xs text-crema md:inline">
               Global Coffee Marketplace · Eceran & Borongan Ekspor
@@ -528,24 +627,26 @@ export default function MarketplaceView() {
 
           <div className="flex items-center gap-3">
             {state && (
-              <span className="hidden rounded-lg border border-[#1ce585/30] bg-[#004923] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
+              <span className="hidden rounded-lg border border-[#d99a4e]/40 bg-[#3a2214] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
                 USD/IDR {state.fx.rate.toLocaleString('id-ID')}
               </span>
             )}
 
-            <button
-              type="button"
-              onClick={() => setCartOpen(true)}
-              className="relative inline-flex items-center gap-2 rounded-lg border border-[#1ce585/40] bg-[#00592b] px-3.5 py-2 text-xs font-medium text-[#ffffff] hover:border-caramel"
-            >
-              <ShoppingCart className="h-4 w-4 text-caramel" />
-              <span>Keranjang Borongan</span>
-              {cartItems.length > 0 && (
-                <span className="rounded bg-caramel px-1.5 py-0.5 font-mono text-[10px] font-semibold text-roast tabular-nums">
-                  {cartItems.length}
-                </span>
-              )}
-            </button>
+            {state?.currentUser && (
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className="relative inline-flex items-center gap-2 rounded-lg border border-[#d99a4e]/50 bg-[#3a2214] px-3.5 py-2 text-xs font-medium text-[#fffdf8] hover:border-caramel"
+              >
+                <ShoppingCart className="h-4 w-4 text-caramel" />
+                <span>Keranjang</span>
+                {cartItems.length > 0 && (
+                  <span className="rounded bg-caramel px-1.5 py-0.5 font-mono text-[10px] font-semibold text-roast tabular-nums">
+                    {cartItems.length}
+                  </span>
+                )}
+              </button>
+            )}
 
             {state?.currentUser ? (
               <Link
@@ -724,7 +825,7 @@ export default function MarketplaceView() {
                             {batch.wholesaleTiers.map((t) => (
                               <span
                                 key={t.minKg}
-                                className="rounded border border-caramel/35 bg-[#d6f9e5] px-2 py-0.5 font-mono text-[11px] text-[#004a24]"
+                                className="rounded border border-caramel/35 bg-[#f2e4d0] px-2 py-0.5 font-mono text-[11px] text-[#5c3318]"
                               >
                                 ≥{t.minKg} kg (-{t.discountPct}%)
                               </span>
@@ -746,7 +847,7 @@ export default function MarketplaceView() {
                         <button
                           type="button"
                           onClick={() => addToCart(batch, Math.min(batch.availableKg, 500))}
-                          className="rounded-lg border border-caramel bg-[#d6f9e5] px-3 py-2 text-xs font-semibold text-[#004a24] hover:bg-[#b9f3d2]"
+                          className="rounded-lg border border-caramel bg-[#f2e4d0] px-3 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                         >
                           Borong 500 kg
                         </button>
@@ -754,7 +855,7 @@ export default function MarketplaceView() {
                       <button
                         type="button"
                         onClick={() => addToCart(batch, 1, true)}
-                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#004a24] transition-colors hover:bg-[#d6f9e5]"
+                        className="w-full rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
                       >
                         Pesan Sampel Uji Sangrai (1 kg · ${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                       </button>
@@ -901,7 +1002,7 @@ export default function MarketplaceView() {
                         <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
                           <span>{batch.variety} {batch.region}</span>
                           {orderType === 'SAMPLE' && (
-                            <span className="rounded border border-caramel/40 bg-[#d6f9e5] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#004a24]">
+                            <span className="rounded border border-caramel/40 bg-[#f2e4d0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#5c3318]">
                               SAMPEL
                             </span>
                           )}
@@ -957,12 +1058,67 @@ export default function MarketplaceView() {
 
               {cartItems.length > 0 && (
                 <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
+                  {/* Shopee/Tokopedia-style Saved Address Book */}
+                  <div className="space-y-2 border-b border-border pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-ink">Alamat Tersimpan</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewAddrForm((v) => !v)}
+                        className="text-[11px] font-semibold text-accent hover:underline"
+                      >
+                        {showNewAddrForm && savedAddresses.length > 0 ? 'Batal tambah' : '+ Tambah alamat'}
+                      </button>
+                    </div>
+                    {savedAddresses.length > 0 && (
+                      <div className="space-y-1.5">
+                        {savedAddresses.map((sa) => {
+                          const active = selectedAddrId === sa.id && !showNewAddrForm;
+                          return (
+                            <div
+                              key={sa.id}
+                              onClick={() => handleSelectSavedAddress(sa)}
+                              className={`cursor-pointer rounded-lg border p-2.5 text-[11px] transition-all ${
+                                active
+                                  ? 'border-accent bg-accent-soft ring-1 ring-accent/30'
+                                  : 'border-border bg-surface hover:border-caramel'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-ink">
+                                  {sa.label} · {sa.recipientName}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteSavedAddress(sa.id);
+                                  }}
+                                  className="text-ink-muted hover:text-[#9b2c20]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <p className="mt-0.5 text-ink-secondary">
+                                {sa.streetAddress}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {quoteLoading && (
+                      <div className="rounded-lg border border-caramel/50 bg-[#f2e4d0] px-3 py-2 text-[11px] font-medium text-[#3f210e]">
+                        AI sedang menghitung jarak, rute pelabuhan/bandara &amp; harga final...
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink">
                     <span className="flex items-center gap-1.5">
                       <Globe className="h-3.5 w-3.5 text-accent" />
-                      Agen Pengatur Pengiriman & Tarif
+                      Agen Pengatur Pengiriman &amp; Tarif
                     </span>
-                    {quoteLoading && <span className="font-mono text-[11px] text-caramel">Menghitung...</span>}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
@@ -1141,11 +1297,27 @@ export default function MarketplaceView() {
                       />
 
                       <input
+                        placeholder="Label alamat (cth: Rumah / Gudang)"
+                        value={addrLabel}
+                        onChange={(e) => setAddrLabel(e.target.value)}
+                        className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
                         placeholder="Alamat jalan, gedung, atau gudang"
                         value={address.streetAddress}
                         onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
+                      {showNewAddrForm && (
+                        <button
+                          type="button"
+                          disabled={savingAddr || quoteLoading}
+                          onClick={handleSaveNewAddress}
+                          className="col-span-2 rounded-lg border border-accent bg-accent-soft py-1.5 text-xs font-semibold text-accent hover:bg-[#e4d0b2] disabled:opacity-50"
+                        >
+                          {savingAddr ? 'Menyimpan & menghitung...' : 'Simpan Alamat & Hitung Rute AI'}
+                        </button>
+                      )}
                     </div>
                     {quoteError && (
                       <p className="rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-2.5 py-1.5 text-[11px] text-[#8a2f22]">

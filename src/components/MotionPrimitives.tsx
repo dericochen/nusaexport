@@ -53,7 +53,7 @@ export function SpotlightTiltCard({
   children,
   className = '',
   tilt = true,
-  spotlightColor = 'rgba(28, 229, 133, 0.14)',
+  spotlightColor = 'rgba(217, 154, 78, 0.16)',
 }: {
   children: React.ReactNode;
   className?: string;
@@ -147,7 +147,7 @@ export function HeaderDropdown({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-white/90 transition-colors hover:bg-[#00592b] hover:text-[#1ce585]"
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold text-[#f3e6d3] transition-colors hover:bg-[#3a2214] hover:text-[#f0c674]"
       >
         <span>{label}</span>
         <ChevronDown
@@ -156,13 +156,13 @@ export function HeaderDropdown({
       </button>
 
       {open && (
-        <div className="mom-card absolute left-0 top-full z-40 mt-2 w-64 rounded-xl bg-white p-2 text-ink">
+        <div className="mom-card absolute left-0 top-full z-40 mt-2 w-64 rounded-xl bg-[#fffdf8] p-2 text-ink">
           {items.map((item) => (
             <Link
               key={item.href + item.title}
               href={item.href}
               onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2.5 transition-colors hover:bg-[#d6f9e5]"
+              className="block rounded-lg px-3 py-2.5 transition-colors hover:bg-[#f2e4d0]"
             >
               <p className="text-sm font-bold text-ink">{item.title}</p>
               {item.desc && <p className="mt-0.5 text-xs text-ink-secondary">{item.desc}</p>}
@@ -192,7 +192,7 @@ export function BackToTopButton() {
       type="button"
       aria-label="Kembali ke atas"
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      className="mom-card-sm fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#1ce585] text-[#0a140f] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#00592b] hover:text-[#1ce585]"
+      className="mom-card-sm fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#d99a4e] text-[#1c1009] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#23140c] hover:text-[#f0c674]"
     >
       <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
     </button>

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import AdminWorkspace from './AdminWorkspace';
 import BuyerWorkspace from './BuyerWorkspace';
+import CoffeeBeanLogo from './CoffeeBeanLogo';
 import ExporterWorkspace from './ExporterWorkspace';
 import FarmerWorkspace from './FarmerWorkspace';
 import { BackToTopButton, HeaderDropdown } from './MotionPrimitives';
@@ -145,16 +146,16 @@ export default function NusaExportApp() {
   return (
     <div className="min-h-screen bg-canvas">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 border-b border-[#0a140f] bg-roast/95 text-[#ffffff] backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-[#1c1009] bg-roast/95 text-[#ffffff] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-caramel text-roast">
-                <Coffee className="h-4 w-4" strokeWidth={2} />
+              <div className="mom-pill flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c674] p-0.5">
+                <CoffeeBeanLogo className="h-6 w-6" />
               </div>
               <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
             </Link>
-            <span className="rounded bg-[#00592b] px-2 py-0.5 text-xs font-medium text-crema">
+            <span className="rounded bg-[#3a2214] px-2 py-0.5 text-xs font-medium text-crema">
               {roleLabel(user.role)}
             </span>
           </div>
@@ -172,13 +173,13 @@ export default function NusaExportApp() {
 
             <Link
               href="/marketplace"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1ce585/40] bg-[#00592b] px-3 py-1.5 text-xs font-medium text-crema transition-colors hover:border-caramel"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d99a4e]/45 bg-[#3a2214] px-3 py-1.5 text-xs font-medium text-crema transition-colors hover:border-caramel"
             >
               <Store className="h-3.5 w-3.5 text-caramel" />
               Katalog Marketplace
             </Link>
 
-            <div className="hidden items-center gap-2 rounded-lg border border-[#1ce585/30] bg-[#004923] px-2.5 py-1.5 text-xs text-[#c2f5d8] md:flex">
+            <div className="hidden items-center gap-2 rounded-lg border border-[#d99a4e]/35 bg-[#2f1b0f] px-2.5 py-1.5 text-xs text-[#f0c674] md:flex">
               <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>
             </div>
 
@@ -186,7 +187,7 @@ export default function NusaExportApp() {
               type="button"
               onClick={handleLogout}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1ce585/40] bg-[#00592b] px-3 py-1.5 text-xs font-medium text-[#e3f7eb] hover:border-caramel"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d99a4e]/45 bg-[#3a2214] px-3 py-1.5 text-xs font-medium text-[#e3f7eb] hover:border-caramel"
             >
               <LogOut className="h-3.5 w-3.5" />
               Keluar
@@ -239,7 +240,7 @@ export default function NusaExportApp() {
         {/* Main content */}
         <main className="lg:col-span-9 xl:col-span-10">
           {state.storageMode === 'local' && (
-            <div className="mb-4 rounded-xl border border-[#e6d5b8] bg-[#f7efe0] px-4 py-2.5 text-xs text-[#004a24]">
+            <div className="mb-4 rounded-xl border border-[#e6d5b8] bg-[#f7efe0] px-4 py-2.5 text-xs text-[#5c3318]">
               <strong>Mode penyimpanan sementara:</strong> Variabel lingkungan database Supabase (<code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> & <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code>) belum terhubung di server ini. Pada deployment serverless, akun baru dapat hilang saat instance restart hingga Supabase dihubungkan.
             </div>
           )}

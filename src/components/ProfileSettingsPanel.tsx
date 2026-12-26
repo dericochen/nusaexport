@@ -75,7 +75,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
               type="button"
               disabled={sendingVerify}
               onClick={handleResendVerify}
-              className="rounded-md border border-caramel/40 bg-[#d6f9e5] px-2.5 py-1 text-[11px] font-medium text-[#004a24] hover:bg-[#b9f3d2] disabled:opacity-50"
+              className="rounded-md border border-caramel/40 bg-[#f2e4d0] px-2.5 py-1 text-[11px] font-medium text-[#5c3318] hover:bg-[#e5cfa9] disabled:opacity-50"
             >
               {sendingVerify ? 'Mengirim...' : 'Kirim Verifikasi Email'}
             </button>
@@ -192,7 +192,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
         </div>
 
         {isProducer && (
-          <label className="flex items-start gap-2.5 rounded-lg border border-caramel/35 bg-[#d6f9e5]/60 p-3 text-xs text-[#004a24]">
+          <label className="flex items-start gap-2.5 rounded-lg border border-caramel/35 bg-[#f2e4d0]/60 p-3 text-xs text-[#5c3318]">
             <input
               type="checkbox"
               checked={form.useConsolidatorLicense}
