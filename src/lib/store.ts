@@ -4,13 +4,19 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSeedData } from './seed';
 import type {
   AgentRun,
+  ChatMessage,
   HarvestLot,
   NusaDatabase,
+  NusaNotification,
   Partnership,
   ProcessedBatch,
+  ProductReview,
   PurchaseOrder,
+  SupplyContract,
   UserAccount,
+  Voucher,
 } from './types';
+import crypto from 'crypto';
 
 const DB_DIR = path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DB_DIR, 'nusaexport-v5-db.json');
@@ -190,6 +196,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
     defectGrade: r.defect_grade || undefined,
     certificateName: r.certificate_name || undefined,
     wholesaleTiers: r.wholesale_tiers || [],
+    packagingVariants: Array.isArray(r.packaging_variants) ? r.packaging_variants : [],
+    galleryUrls: Array.isArray(r.gallery_urls) ? r.gallery_urls : [],
+    archived: Boolean(r.archived),
     featured: Boolean(r.featured),
     verifiedListing: r.verified_listing !== false,
     imageUrl: r.image_url || '/images/slide-mill.jpg',
@@ -241,6 +250,10 @@ export async function getDatabase(): Promise<NusaDatabase> {
     sha256Hash: r.sha256_hash,
     webhookStatus: r.webhook_status,
     note: r.note || '',
+    buyerNote: r.buyer_note || undefined,
+    paymentDeadlineAt: r.payment_deadline_at || null,
+    deliveredAt: r.delivered_at || null,
+    fallbackProposal: r.fallback_proposal || null,
     createdAt: r.created_at,
   }));
 
@@ -305,6 +318,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
       translatedText: m.translated_text || undefined,
       translatedToLang: m.translated_to_lang || undefined,
       translationEngine: m.translation_engine || undefined,
+      readByRecipientAt: m.read_by_recipient_at || null,
       createdAt: m.created_at,
     })),
     reviews: (revRes.data || []).map((r) => ({
@@ -316,6 +330,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
       buyerName: r.buyer_name,
       rating: Number(r.rating),
       comment: r.comment || '',
+      photoUrl: r.photo_url || undefined,
+      sellerReply: r.seller_reply || undefined,
+      sellerRepliedAt: r.seller_replied_at || null,
       createdAt: r.created_at,
     })),
     contracts: (ctrRes.data || []).map((c) => ({
@@ -456,6 +473,9 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         defect_grade: b.defectGrade || null,
         certificate_name: b.certificateName || null,
         wholesale_tiers: b.wholesaleTiers,
+        packaging_variants: b.packagingVariants || [],
+        gallery_urls: b.galleryUrls || [],
+        archived: Boolean(b.archived),
         featured: b.featured,
         verified_listing: b.verifiedListing,
         image_url: b.imageUrl,
@@ -524,6 +544,10 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         sha256_hash: p.sha256Hash,
         webhook_status: p.webhookStatus,
         note: p.note,
+        buyer_note: p.buyerNote || null,
+        payment_deadline_at: p.paymentDeadlineAt || null,
+        delivered_at: p.deliveredAt || null,
+        fallback_proposal: p.fallbackProposal || null,
         created_at: p.createdAt,
       }))
     );
@@ -588,6 +612,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         translated_text: m.translatedText || null,
         translated_to_lang: m.translatedToLang || null,
         translation_engine: m.translationEngine || null,
+        read_by_recipient_at: m.readByRecipientAt || null,
         created_at: m.createdAt,
       }))
     );
@@ -605,6 +630,9 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         buyer_name: r.buyerName,
         rating: r.rating,
         comment: r.comment,
+        photo_url: r.photoUrl || null,
+        seller_reply: r.sellerReply || null,
+        seller_replied_at: r.sellerRepliedAt || null,
         created_at: r.createdAt,
       }))
     );
@@ -759,4 +787,621 @@ export async function getWebhookEvents(limit = 20): Promise<WebhookEventRow[]> {
     poNumber: r.po_number,
     digest: r.digest || '',
   }));
+}
+
+// ─── Targeted Single-Row SQL Operations (Prevent Lost-Update Race Conditions & Use Indexes) ───
+
+function toUserRow(u: UserAccount) {
+  return {
+    id: u.id,
+    username: u.username,
+    email: u.email,
+    password_hash: u.passwordHash,
+    name: u.name,
+    organization: u.organization,
+    role: u.role,
+    region: u.region,
+    bio: u.bio || '',
+    phone: u.phone || null,
+    business_address: u.businessAddress || null,
+    npwp: u.npwp || null,
+    nib: u.nib || null,
+    bank_name: u.bankName || null,
+    bank_account_no: u.bankAccountNo || null,
+    bank_account_name: u.bankAccountName || null,
+    preferred_lang: u.preferredLang === 'en' ? 'en' : 'id',
+    use_consolidator_license: Boolean(u.useConsolidatorLicense),
+    saved_addresses: u.savedAddresses || [],
+    email_verified: Boolean(u.emailVerified),
+    verified: Boolean(u.verified),
+    verification_status: u.verificationStatus,
+    created_at: u.createdAt,
+  };
+}
+
+function fromUserRow(r: Record<string, unknown>): UserAccount {
+  const email = String(r.email || '');
+  return {
+    id: String(r.id),
+    username: String(r.username || email.split('@')[0]),
+    email,
+    passwordHash: String(r.password_hash || ''),
+    name: String(r.name || ''),
+    organization: String(r.organization || ''),
+    role: r.role as UserAccount['role'],
+    region: String(r.region || ''),
+    bio: String(r.bio || ''),
+    phone: (r.phone as string) || undefined,
+    businessAddress: (r.business_address as string) || undefined,
+    npwp: (r.npwp as string) || undefined,
+    nib: (r.nib as string) || undefined,
+    bankName: (r.bank_name as string) || undefined,
+    bankAccountNo: (r.bank_account_no as string) || undefined,
+    bankAccountName: (r.bank_account_name as string) || undefined,
+    preferredLang: r.preferred_lang === 'en' ? 'en' : 'id',
+    useConsolidatorLicense: Boolean(r.use_consolidator_license),
+    savedAddresses: Array.isArray(r.saved_addresses) ? r.saved_addresses : [],
+    emailVerified: Boolean(r.email_verified),
+    verified: Boolean(r.verified),
+    verificationStatus: (r.verification_status as UserAccount['verificationStatus']) || (r.verified ? 'VERIFIED' : 'NEW'),
+    createdAt: String(r.created_at),
+  };
+}
+
+function toOrderRow(p: PurchaseOrder) {
+  return {
+    id: p.id,
+    po_number: p.poNumber,
+    exporter_id: p.exporterId,
+    exporter_name: p.exporterName,
+    buyer_name: p.buyerName,
+    order_channel: p.orderChannel,
+    order_type: p.orderType || 'BULK',
+    destination_country: p.destinationCountry,
+    incoterms: p.incoterms,
+    variety: p.variety,
+    requested_kg: p.requestedKg,
+    allocated_kg: p.allocatedKg,
+    allocations: p.allocations,
+    unit_price_usd: p.unitPriceUsd,
+    fx_rate_idr: p.fxRateIdr,
+    total_usd: p.totalUsd,
+    total_idr: p.totalIdr,
+    logistics_breakdown: p.logisticsBreakdown || null,
+    shipping_address: p.shippingAddress || null,
+    shipment_meta: p.shipmentMeta || null,
+    audit_events: p.auditEvents || [],
+    compliance_status: p.complianceStatus,
+    hs_code: p.hsCode,
+    required_docs: p.requiredDocs,
+    status: p.status,
+    escrow_status: p.escrowStatus || 'UNPAID',
+    shipment_stage: p.shipmentStage || 'PENDING',
+    payment_status: p.paymentStatus || 'UNPAID',
+    payment_proof: p.paymentProof || null,
+    dispute: p.dispute || null,
+    voucher_code: p.voucherCode || null,
+    voucher_discount_usd: p.voucherDiscountUsd ?? null,
+    contract_id: p.contractId || null,
+    cancelled_at: p.cancelledAt || null,
+    cancel_reason: p.cancelReason || null,
+    reviewed_at: p.reviewedAt || null,
+    exporter_approved_at: p.exporterApprovedAt,
+    all_suppliers_approved_at: p.allSuppliersApprovedAt,
+    exported_at: p.exportedAt,
+    sha256_hash: p.sha256Hash,
+    webhook_status: p.webhookStatus,
+    note: p.note,
+    buyer_note: p.buyerNote || null,
+    payment_deadline_at: p.paymentDeadlineAt || null,
+    delivered_at: p.deliveredAt || null,
+    fallback_proposal: p.fallbackProposal || null,
+    created_at: p.createdAt,
+  };
+}
+
+function fromOrderRow(r: Record<string, unknown>): PurchaseOrder {
+  return {
+    id: String(r.id),
+    poNumber: String(r.po_number),
+    exporterId: String(r.exporter_id),
+    exporterName: String(r.exporter_name),
+    buyerName: String(r.buyer_name),
+    orderChannel: (r.order_channel as PurchaseOrder['orderChannel']) || 'AGENT_B2B',
+    orderType: (r.order_type as PurchaseOrder['orderType']) || 'BULK',
+    destinationCountry: String(r.destination_country),
+    incoterms: r.incoterms as PurchaseOrder['incoterms'],
+    variety: r.variety as PurchaseOrder['variety'],
+    requestedKg: Number(r.requested_kg),
+    allocatedKg: Number(r.allocated_kg),
+    allocations: (r.allocations as PurchaseOrder['allocations']) || [],
+    unitPriceUsd: Number(r.unit_price_usd),
+    fxRateIdr: Number(r.fx_rate_idr),
+    totalUsd: Number(r.total_usd),
+    totalIdr: Number(r.total_idr),
+    logisticsBreakdown: (r.logistics_breakdown as PurchaseOrder['logisticsBreakdown']) || undefined,
+    shippingAddress: (r.shipping_address as PurchaseOrder['shippingAddress']) || undefined,
+    shipmentMeta: (r.shipment_meta as PurchaseOrder['shipmentMeta']) || undefined,
+    auditEvents: (r.audit_events as PurchaseOrder['auditEvents']) || [],
+    complianceStatus: r.compliance_status as PurchaseOrder['complianceStatus'],
+    hsCode: String(r.hs_code),
+    requiredDocs: (r.required_docs as string[]) || [],
+    status: r.status as PurchaseOrder['status'],
+    escrowStatus: (r.escrow_status as PurchaseOrder['escrowStatus']) || 'UNPAID',
+    shipmentStage: (r.shipment_stage as PurchaseOrder['shipmentStage']) || 'PENDING',
+    paymentStatus: (r.payment_status as PurchaseOrder['paymentStatus']) || 'UNPAID',
+    paymentProof: (r.payment_proof as PurchaseOrder['paymentProof']) || undefined,
+    dispute: (r.dispute as PurchaseOrder['dispute']) || undefined,
+    voucherCode: (r.voucher_code as string) || undefined,
+    voucherDiscountUsd: r.voucher_discount_usd ? Number(r.voucher_discount_usd) : undefined,
+    contractId: (r.contract_id as string) || undefined,
+    cancelledAt: (r.cancelled_at as string) || null,
+    cancelReason: (r.cancel_reason as string) || undefined,
+    reviewedAt: (r.reviewed_at as string) || null,
+    exporterApprovedAt: (r.exporter_approved_at as string) || null,
+    allSuppliersApprovedAt: (r.all_suppliers_approved_at as string) || null,
+    exportedAt: (r.exported_at as string) || null,
+    sha256Hash: (r.sha256_hash as string) || null,
+    webhookStatus: (r.webhook_status as PurchaseOrder['webhookStatus']) || 'PENDING',
+    note: String(r.note || ''),
+    buyerNote: (r.buyer_note as string) || undefined,
+    paymentDeadlineAt: (r.payment_deadline_at as string) || null,
+    deliveredAt: (r.delivered_at as string) || null,
+    fallbackProposal: (r.fallback_proposal as PurchaseOrder['fallbackProposal']) || null,
+    createdAt: String(r.created_at),
+  };
+}
+
+export async function getUserById(id: string): Promise<UserAccount | null> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    return db.users.find((u) => u.id === id) || null;
+  }
+  const { data, error } = await sb.from('nusa_users').select('*').eq('id', id).maybeSingle();
+  if (error || !data) return null;
+  return fromUserRow(data as Record<string, unknown>);
+}
+
+export async function getOrderById(id: string): Promise<PurchaseOrder | null> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    return db.purchaseOrders.find((o) => o.id === id) || null;
+  }
+  const { data, error } = await sb.from('purchase_orders').select('*').eq('id', id).maybeSingle();
+  if (error || !data) return null;
+  return fromOrderRow(data as Record<string, unknown>);
+}
+
+export async function getBatchById(id: string): Promise<ProcessedBatch | null> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    return db.processedBatches.find((b) => b.id === id) || null;
+  }
+  const [bRes, lRes] = await Promise.all([
+    sb.from('processed_batches').select('*').eq('id', id).maybeSingle(),
+    sb.from('batch_harvest_links').select('*').eq('batch_id', id),
+  ]);
+  if (bRes.error || !bRes.data) return null;
+  const r = bRes.data;
+  return {
+    id: r.id,
+    code: r.code,
+    supplierId: r.supplier_id,
+    processorName: r.processor_name,
+    province: r.province || undefined,
+    region: r.region,
+    variety: r.variety,
+    processMethod: r.process_method,
+    readyKg: Number(r.ready_kg),
+    availableKg: Number(r.available_kg),
+    minOrderKg: Number(r.min_order_kg || 25),
+    moisturePct: Number(r.moisture_pct),
+    cuppingScore: Number(r.cupping_score),
+    unitPriceUsd: Number(r.unit_price_usd),
+    samplePriceUsd: r.sample_price_usd ? Number(r.sample_price_usd) : undefined,
+    tastingNotes: r.tasting_notes || undefined,
+    screenSize: r.screen_size || undefined,
+    defectGrade: r.defect_grade || undefined,
+    certificateName: r.certificate_name || undefined,
+    wholesaleTiers: r.wholesale_tiers || [],
+    packagingVariants: Array.isArray(r.packaging_variants) ? r.packaging_variants : [],
+    galleryUrls: Array.isArray(r.gallery_urls) ? r.gallery_urls : [],
+    archived: Boolean(r.archived),
+    featured: Boolean(r.featured),
+    verifiedListing: r.verified_listing !== false,
+    imageUrl: r.image_url || '/images/slide-mill.jpg',
+    status: r.status,
+    links: (lRes.data || []).map((l) => ({
+      harvestLotId: l.harvest_lot_id,
+      farmerId: l.farmer_id,
+      allocatedKg: Number(l.allocated_kg),
+    })),
+    createdAt: r.created_at,
+  };
+}
+
+export async function upsertUserRow(user: UserAccount, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    const idx = db.users.findIndex((u) => u.id === user.id);
+    if (idx >= 0) db.users[idx] = user;
+    else db.users.push(user);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('nusa_users').upsert(toUserRow(user));
+  if (error) throw new Error(`Gagal menyimpan user: ${error.message}`);
+}
+
+export async function upsertOrderRow(order: PurchaseOrder, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    const idx = db.purchaseOrders.findIndex((o) => o.id === order.id);
+    if (idx >= 0) db.purchaseOrders[idx] = order;
+    else db.purchaseOrders.unshift(order);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('purchase_orders').upsert(toOrderRow(order));
+  if (error) throw new Error(`Gagal menyimpan pesanan: ${error.message}`);
+}
+
+export async function upsertBatchRow(batch: ProcessedBatch, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    const idx = db.processedBatches.findIndex((b) => b.id === batch.id);
+    if (idx >= 0) db.processedBatches[idx] = batch;
+    else db.processedBatches.unshift(batch);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('processed_batches').upsert({
+    id: batch.id,
+    code: batch.code,
+    supplier_id: batch.supplierId,
+    processor_name: batch.processorName,
+    province: batch.province || null,
+    region: batch.region,
+    variety: batch.variety,
+    process_method: batch.processMethod,
+    ready_kg: batch.readyKg,
+    available_kg: batch.availableKg,
+    min_order_kg: batch.minOrderKg,
+    moisture_pct: batch.moisturePct,
+    cupping_score: batch.cuppingScore,
+    unit_price_usd: batch.unitPriceUsd,
+    sample_price_usd: batch.samplePriceUsd || null,
+    tasting_notes: batch.tastingNotes || null,
+    screen_size: batch.screenSize || null,
+    defect_grade: batch.defectGrade || null,
+    certificate_name: batch.certificateName || null,
+    wholesale_tiers: batch.wholesaleTiers,
+    packaging_variants: batch.packagingVariants || [],
+    gallery_urls: batch.galleryUrls || [],
+    archived: Boolean(batch.archived),
+    featured: batch.featured,
+    verified_listing: batch.verifiedListing,
+    image_url: batch.imageUrl,
+    status: batch.status,
+    created_at: batch.createdAt,
+  });
+  if (error) throw new Error(`Gagal menyimpan batch: ${error.message}`);
+  if (batch.links.length) {
+    await sb.from('batch_harvest_links').upsert(
+      batch.links.map((l) => ({
+        batch_id: batch.id,
+        harvest_lot_id: l.harvestLotId,
+        farmer_id: l.farmerId,
+        allocated_kg: l.allocatedKg,
+      }))
+    );
+  }
+}
+
+export async function insertAgentRunRow(run: AgentRun, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    if (!db.agentRuns.some((r) => r.id === run.id)) db.agentRuns.unshift(run);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('agent_runs').upsert({
+    id: run.id,
+    exporter_id: run.exporterId,
+    ai_engine: run.aiEngine || 'deterministic-fallback',
+    goal: run.goal,
+    selected_supplier_ids: run.selectedSupplierIds,
+    parsed_intent: run.parsedIntent,
+    summary: run.summary,
+    status: run.status,
+    po_id: run.poId,
+    steps: run.steps,
+    created_at: run.createdAt,
+  });
+  if (error) throw new Error(`Gagal menyimpan log agen: ${error.message}`);
+}
+
+export async function insertChatMessageRow(msg: ChatMessage, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    db.chatMessages = db.chatMessages || [];
+    db.chatMessages.push(msg);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('chat_messages').insert({
+    id: msg.id,
+    thread_id: msg.threadId,
+    buyer_id: msg.buyerId,
+    seller_id: msg.sellerId,
+    sender_id: msg.senderId,
+    sender_name: msg.senderName,
+    sender_role: msg.senderRole,
+    batch_id: msg.batchId || null,
+    original_text: msg.originalText,
+    detected_lang: msg.detectedLang,
+    translated_text: msg.translatedText || null,
+    translated_to_lang: msg.translatedToLang || null,
+    translation_engine: msg.translationEngine || null,
+    read_by_recipient_at: msg.readByRecipientAt || null,
+    created_at: msg.createdAt,
+  });
+  if (error) throw new Error(`Gagal mengirim pesan chat: ${error.message}`);
+}
+
+export async function getChatMessagesForUser(userId: string): Promise<ChatMessage[]> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    return (db.chatMessages || []).filter((m) => m.buyerId === userId || m.sellerId === userId);
+  }
+  const { data, error } = await sb
+    .from('chat_messages')
+    .select('*')
+    .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(`Gagal memuat chat: ${error.message}`);
+  return (data || []).map((m) => ({
+    id: m.id,
+    threadId: m.thread_id,
+    buyerId: m.buyer_id,
+    sellerId: m.seller_id,
+    senderId: m.sender_id,
+    senderName: m.sender_name,
+    senderRole: m.sender_role,
+    batchId: m.batch_id || undefined,
+    originalText: m.original_text,
+    detectedLang: m.detected_lang || 'id',
+    translatedText: m.translated_text || undefined,
+    translatedToLang: m.translated_to_lang || undefined,
+    translationEngine: m.translation_engine || undefined,
+    readByRecipientAt: m.read_by_recipient_at || null,
+    createdAt: m.created_at,
+  }));
+}
+
+export async function markThreadReadInDb(threadId: string, readerId: string): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    let changed = false;
+    for (const m of db.chatMessages || []) {
+      if (m.threadId === threadId && m.senderId !== readerId && !m.readByRecipientAt) {
+        m.readByRecipientAt = nowIso;
+        changed = true;
+      }
+    }
+    if (changed) writeLocal(db);
+    return;
+  }
+  await sb
+    .from('chat_messages')
+    .update({ read_by_recipient_at: nowIso })
+    .eq('thread_id', threadId)
+    .neq('sender_id', readerId)
+    .is('read_by_recipient_at', null);
+}
+
+export async function insertReviewRow(review: ProductReview, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    db.reviews = db.reviews || [];
+    db.reviews.unshift(review);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('product_reviews').insert({
+    id: review.id,
+    order_id: review.orderId,
+    batch_id: review.batchId,
+    seller_id: review.sellerId,
+    buyer_id: review.buyerId,
+    buyer_name: review.buyerName,
+    rating: review.rating,
+    comment: review.comment,
+    photo_url: review.photoUrl || null,
+    seller_reply: review.sellerReply || null,
+    seller_replied_at: review.sellerRepliedAt || null,
+    created_at: review.createdAt,
+  });
+  if (error) throw new Error(`Gagal menyimpan ulasan: ${error.message}`);
+}
+
+export async function updateReviewReplyRow(
+  reviewId: string,
+  sellerReply: string,
+  repliedAt: string
+): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    const r = (db.reviews || []).find((x) => x.id === reviewId);
+    if (r) {
+      r.sellerReply = sellerReply;
+      r.sellerRepliedAt = repliedAt;
+      writeLocal(db);
+    }
+    return;
+  }
+  const { error } = await sb
+    .from('product_reviews')
+    .update({ seller_reply: sellerReply, seller_replied_at: repliedAt })
+    .eq('id', reviewId);
+  if (error) throw new Error(`Gagal menyimpan balasan ulasan: ${error.message}`);
+}
+
+export async function upsertVoucherRow(voucher: Voucher, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    db.vouchers = db.vouchers || [];
+    const idx = db.vouchers.findIndex((v) => v.id === voucher.id);
+    if (idx >= 0) db.vouchers[idx] = voucher;
+    else db.vouchers.unshift(voucher);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('vouchers').upsert({
+    id: voucher.id,
+    code: voucher.code,
+    seller_id: voucher.sellerId,
+    seller_name: voucher.sellerName,
+    description: voucher.description,
+    discount_type: voucher.discountType,
+    discount_value: voucher.discountValue,
+    min_qty_kg: voucher.minQtyKg ?? null,
+    max_uses: voucher.maxUses,
+    max_users: voucher.maxUsers,
+    used_count: voucher.usedCount,
+    redeemed_user_ids: voucher.redeemedUserIds,
+    expires_at: voucher.expiresAt,
+    active: voucher.active,
+    created_at: voucher.createdAt,
+  });
+  if (error) throw new Error(`Gagal menyimpan voucher: ${error.message}`);
+}
+
+export async function upsertContractRow(contract: SupplyContract, localDb?: NusaDatabase): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = localDb || readLocal();
+    db.contracts = db.contracts || [];
+    const idx = db.contracts.findIndex((c) => c.id === contract.id);
+    if (idx >= 0) db.contracts[idx] = contract;
+    else db.contracts.unshift(contract);
+    writeLocal(db);
+    return;
+  }
+  const { error } = await sb.from('supply_contracts').upsert({
+    id: contract.id,
+    contract_number: contract.contractNumber,
+    batch_id: contract.batchId,
+    batch_code: contract.batchCode,
+    batch_title: contract.batchTitle,
+    buyer_id: contract.buyerId,
+    buyer_name: contract.buyerName,
+    seller_id: contract.sellerId,
+    seller_name: contract.sellerName,
+    initiated_by: contract.initiatedBy,
+    fixed_unit_price_usd: contract.fixedUnitPriceUsd,
+    committed_kg_per_year: contract.committedKgPerYear,
+    fulfilled_kg: contract.fulfilledKg ?? 0,
+    start_date: contract.startDate,
+    end_date: contract.endDate,
+    terms: contract.terms,
+    status: contract.status,
+    buyer_approved_at: contract.buyerApprovedAt,
+    seller_approved_at: contract.sellerApprovedAt,
+    created_at: contract.createdAt,
+    updated_at: contract.updatedAt,
+  });
+  if (error) throw new Error(`Gagal menyimpan kontrak: ${error.message}`);
+}
+
+// ─── Persistent User Notification Bell System ───
+const localNotifications: NusaNotification[] = [];
+
+export async function createNotification(input: {
+  userId: string;
+  type: NusaNotification['type'];
+  title: string;
+  body: string;
+  href?: string;
+}): Promise<void> {
+  const notif: NusaNotification = {
+    id: `ntf-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    userId: input.userId,
+    type: input.type,
+    title: input.title.slice(0, 140),
+    body: input.body.slice(0, 320),
+    href: input.href,
+    readAt: null,
+    createdAt: new Date().toISOString(),
+  };
+  const sb = getSupabase();
+  if (!sb) {
+    localNotifications.unshift(notif);
+    if (localNotifications.length > 200) localNotifications.length = 200;
+    return;
+  }
+  await sb.from('nusa_notifications').insert({
+    id: notif.id,
+    user_id: notif.userId,
+    type: notif.type,
+    title: notif.title,
+    body: notif.body,
+    href: notif.href || null,
+    read_at: null,
+    created_at: notif.createdAt,
+  });
+}
+
+export async function listUserNotifications(userId: string, limit = 25): Promise<NusaNotification[]> {
+  const sb = getSupabase();
+  if (!sb) {
+    return localNotifications.filter((n) => n.userId === userId).slice(0, limit);
+  }
+  const { data, error } = await sb
+    .from('nusa_notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+  return data.map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    type: (r.type as NusaNotification['type']) || 'SYSTEM',
+    title: r.title,
+    body: r.body || '',
+    href: r.href || undefined,
+    readAt: r.read_at || null,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function markNotificationsRead(userId: string): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const sb = getSupabase();
+  if (!sb) {
+    for (const n of localNotifications) {
+      if (n.userId === userId && !n.readAt) n.readAt = nowIso;
+    }
+    return;
+  }
+  await sb
+    .from('nusa_notifications')
+    .update({ read_at: nowIso })
+    .eq('user_id', userId)
+    .is('read_at', null);
 }

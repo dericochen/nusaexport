@@ -1,21 +1,21 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getActiveSessionUser } from '@/lib/auth';
+import { createNotification, getDatabase, upsertContractRow } from '@/lib/store';
 
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as { decision?: 'APPROVE' | 'REJECT' | 'CANCEL' };
 
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
   const contract = (db.contracts || []).find((c) => c.id === id);
-  if (!user || !contract) {
+  if (!contract) {
     return NextResponse.json({ error: 'Kontrak tidak ditemukan.' }, { status: 404 });
   }
 
@@ -57,6 +57,13 @@ export async function POST(
   }
 
   contract.updatedAt = nowIso;
-  await saveDatabase(db);
+  await upsertContractRow(contract, db);
+  await createNotification({
+    userId: isBuyer ? contract.sellerId : contract.buyerId,
+    type: 'ORDER',
+    title: `Kontrak ${contract.contractNumber}: ${contract.status}`,
+    body: `${user.organization || user.name} memperbarui status kontrak menjadi ${contract.status}.`,
+    href: '/dashboard?tab=contracts',
+  });
   return NextResponse.json({ contract });
 }

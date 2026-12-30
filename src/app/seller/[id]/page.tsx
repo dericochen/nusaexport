@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import SellerStorefrontClient from '@/components/SellerStorefrontClient';
 import { getDatabase } from '@/lib/store';
+import { getActiveSellerVouchers } from '@/lib/vouchers';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +17,12 @@ export default async function SellerStorefrontPage({
   );
   if (!seller) notFound();
 
-  const batches = db.processedBatches.filter((b) => b.supplierId === seller.id && b.status === 'READY');
+  const batches = db.processedBatches.filter(
+    (b) => b.supplierId === seller.id && b.status === 'READY' && !b.archived
+  );
   const reviews = (db.reviews || []).filter((r) => r.sellerId === seller.id);
+  const vouchers = getActiveSellerVouchers(db.vouchers, seller.id);
+
   const avgRating =
     reviews.length > 0
       ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
@@ -36,6 +41,7 @@ export default async function SellerStorefrontPage({
       }}
       batches={batches}
       reviews={reviews}
+      vouchers={vouchers}
       avgRating={avgRating}
     />
   );

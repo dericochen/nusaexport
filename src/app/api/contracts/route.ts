@@ -1,17 +1,15 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getActiveSessionUser } from '@/lib/auth';
+import { createNotification, getDatabase, upsertContractRow } from '@/lib/store';
 import type { SupplyContract } from '@/lib/types';
 
 export async function GET() {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
   const all = db.contracts || [];
   if (user.role === 'admin') return NextResponse.json({ contracts: all });
   return NextResponse.json({
@@ -20,8 +18,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const actor = auth.user;
 
   const body = (await req.json().catch(() => ({}))) as {
     batchId?: string;
@@ -33,8 +32,6 @@ export async function POST(req: Request) {
   };
 
   const db = await getDatabase();
-  const actor = db.users.find((u) => u.id === userId);
-  if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const batch = db.processedBatches.find((b) => b.id === body.batchId);
   if (!batch) return NextResponse.json({ error: 'Produk kopi tidak ditemukan.' }, { status: 404 });
@@ -101,8 +98,13 @@ export async function POST(req: Request) {
     updatedAt: nowIso,
   };
 
-  db.contracts = db.contracts || [];
-  db.contracts.unshift(contract);
-  await saveDatabase(db);
+  await upsertContractRow(contract, db);
+  await createNotification({
+    userId: actorIsSeller ? buyer.id : seller.id,
+    type: 'ORDER',
+    title: `Usulan Kontrak Harga Tetap ${contract.contractNumber}`,
+    body: `${actor.organization || actor.name} mengajukan kontrak $${contract.fixedUnitPriceUsd}/kg (${contract.committedKgPerYear} kg/thn).`,
+    href: '/dashboard?tab=contracts',
+  });
   return NextResponse.json({ contract }, { status: 201 });
 }

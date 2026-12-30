@@ -1,26 +1,20 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
+import { getActiveSessionUser } from '@/lib/auth';
 import { validateAddressMatchesCountry } from '@/lib/shipping';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { upsertUserRow } from '@/lib/store';
 import { validateFullShippingAddress } from '@/lib/validation';
 import type { SavedAddress } from '@/lib/types';
 
 export async function GET() {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
-  return NextResponse.json({ addresses: user.savedAddresses || [] });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  return NextResponse.json({ addresses: auth.user.savedAddresses || [] });
 }
 
 export async function POST(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
-
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const body = (await req.json().catch(() => ({}))) as Partial<SavedAddress>;
   const label = String(body.label || 'Alamat Utama').trim().slice(0, 40);
@@ -76,22 +70,19 @@ export async function POST(req: Request) {
   }
   list.unshift(addr);
   user.savedAddresses = list.slice(0, 10);
-  await saveDatabase(db);
+  await upsertUserRow(user);
 
   return NextResponse.json({ address: addr, addresses: user.savedAddresses }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const body = (await req.json().catch(() => ({}))) as { id?: string; setDefault?: boolean };
   const id = String(body.id || '').trim();
   if (!id) return NextResponse.json({ error: 'ID alamat tidak valid' }, { status: 400 });
-
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
 
   const list = user.savedAddresses || [];
   if (!list.some((a) => a.id === id)) {
@@ -100,23 +91,20 @@ export async function PATCH(req: Request) {
   if (body.setDefault) {
     for (const a of list) a.isDefault = a.id === id;
   }
-  await saveDatabase(db);
+  await upsertUserRow(user);
   return NextResponse.json({ ok: true, addresses: list });
 }
 
 export async function DELETE(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const { searchParams } = new URL(req.url);
   const id = (searchParams.get('id') || '').trim();
   if (!id) return NextResponse.json({ error: 'ID alamat tidak valid' }, { status: 400 });
 
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
-
   user.savedAddresses = (user.savedAddresses || []).filter((a) => a.id !== id);
-  await saveDatabase(db);
+  await upsertUserRow(user);
   return NextResponse.json({ ok: true, addresses: user.savedAddresses });
 }

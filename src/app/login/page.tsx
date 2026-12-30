@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
@@ -16,6 +16,27 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('suspended') === '1') {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setError(
+            t(
+              'Sesi berakhir: Akun Anda sedang dinonaktifkan oleh Admin NusaExport.',
+              'Session ended: Your account has been suspended by a NusaExport Admin.'
+            )
+          );
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [t]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

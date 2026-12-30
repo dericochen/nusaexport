@@ -174,6 +174,14 @@ export interface WholesaleTier {
   discountPct: number;
 }
 
+export interface PackagingVariant {
+  id: string;
+  label: string;
+  bagKg: number;
+  bagType: 'JUTE' | 'GRAINPRO' | 'VACUUM' | 'SAMPLE_POUCH';
+  priceMultiplier: number;
+}
+
 export interface ProcessedBatch {
   id: string;
   code: string;
@@ -195,6 +203,9 @@ export interface ProcessedBatch {
   defectGrade?: string;
   certificateName?: string;
   wholesaleTiers: WholesaleTier[];
+  packagingVariants?: PackagingVariant[];
+  galleryUrls?: string[];
+  archived?: boolean;
   featured: boolean;
   verifiedListing: boolean;
   imageUrl: string;
@@ -234,8 +245,18 @@ export type PaymentStatus =
   | 'REFUND_REQUESTED'
   | 'REFUNDED';
 
+export type ComplaintCategory =
+  | 'NOT_RECEIVED'
+  | 'DAMAGED_BEANS'
+  | 'WEIGHT_SHORTAGE'
+  | 'WRONG_VARIETY'
+  | 'QUALITY_MISMATCH'
+  | 'OTHER';
+
 export interface PaymentDispute {
   type: 'NOT_RECEIVED' | 'REFUND';
+  complaintCategory?: ComplaintCategory;
+  requestedRefundUsd?: number;
   raisedById: string;
   raisedByRole: 'buyer' | 'seller';
   raisedByName: string;
@@ -248,6 +269,23 @@ export interface PaymentDispute {
   resolvedBy?: string;
   resolvedAt?: string;
   createdAt: string;
+}
+
+export interface FallbackReallocationProposal {
+  rejectedSupplierId: string;
+  rejectedSupplierName: string;
+  alternativeBatchId: string;
+  alternativeBatchCode: string;
+  alternativeSupplierId: string;
+  alternativeSupplierName: string;
+  alternativeRegion: string;
+  alternativeUnitPriceUsd: number;
+  alternativeCuppingScore: number;
+  availableKg: number;
+  priceDiffUsd: number;
+  reason: string;
+  proposedAt: string;
+  status: 'PROPOSED' | 'ACCEPTED' | 'DISMISSED';
 }
 
 export interface PaymentProof {
@@ -365,6 +403,9 @@ export interface PurchaseOrder {
   webhookStatus: 'PENDING' | 'DISPATCHED';
   note: string;
   buyerNote?: string;
+  paymentDeadlineAt?: string | null;
+  deliveredAt?: string | null;
+  fallbackProposal?: FallbackReallocationProposal | null;
   createdAt: string;
 }
 
@@ -435,6 +476,7 @@ export interface ChatMessage {
   translatedText?: string;
   translatedToLang?: AppLanguage;
   translationEngine?: 'gemini-3.5-flash-lite' | 'passthrough';
+  readByRecipientAt?: string | null;
   createdAt: string;
 }
 
@@ -447,6 +489,20 @@ export interface ProductReview {
   buyerName: string;
   rating: number;
   comment: string;
+  photoUrl?: string;
+  sellerReply?: string;
+  sellerRepliedAt?: string | null;
+  createdAt: string;
+}
+
+export interface NusaNotification {
+  id: string;
+  userId: string;
+  type: 'ORDER' | 'PAYMENT' | 'SHIPMENT' | 'CHAT' | 'DISPUTE' | 'AI_RECOVERY' | 'SYSTEM';
+  title: string;
+  body: string;
+  href?: string;
+  readAt?: string | null;
   createdAt: string;
 }
 

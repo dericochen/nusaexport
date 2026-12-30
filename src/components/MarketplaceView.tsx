@@ -89,7 +89,11 @@ export default function MarketplaceView() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [variety, setVariety] = useState<'ALL' | CoffeeVariety>('ALL');
-  const [sortBy, setSortBy] = useState<'cupping' | 'price' | 'stock'>('cupping');
+  const [processFilter, setProcessFilter] = useState<'ALL' | 'Washed' | 'Wet-Hulled' | 'Natural' | 'Honey'>('ALL');
+  const [maxPriceUsd, setMaxPriceUsd] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'cupping' | 'price' | 'stock' | 'rating' | 'sold'>('cupping');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [wishlistOnly, setWishlistOnly] = useState(false);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
@@ -192,20 +196,31 @@ export default function MarketplaceView() {
     };
   }, []);
 
-  // Persist wholesale cart & wishlist in localStorage across login redirects
+  const storageScope = state?.currentUser?.id || 'guest';
+
+  // Persist wholesale cart & wishlist isolated per userId (prevents cross-account leaks on shared browsers!)
   useEffect(() => {
+    if (loading) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
       try {
-        const saved = window.localStorage.getItem('nusaexport_cart_v1');
-        if (saved) setCart(JSON.parse(saved) as Record<string, number>);
-        const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
-        if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
-        const savedWish = window.localStorage.getItem('nusaexport_wishlist_v1');
-        if (savedWish) setWishlistIds(JSON.parse(savedWish) as string[]);
-        const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
+        const cartKey = `nusaexport_cart_v2_${storageScope}`;
+        const sampleKey = `nusaexport_samples_v2_${storageScope}`;
+        const wishKey = `nusaexport_wishlist_v2_${storageScope}`;
+        const addrKey = `nusaexport_addr_v2_${storageScope}`;
+        const saved = window.localStorage.getItem(cartKey);
+        setCart(saved ? (JSON.parse(saved) as Record<string, number>) : {});
+        const savedSamples = window.localStorage.getItem(sampleKey);
+        setSampleKeys(savedSamples ? (JSON.parse(savedSamples) as Record<string, boolean>) : {});
+        const savedWish = window.localStorage.getItem(wishKey);
+        setWishlistIds(savedWish ? (JSON.parse(savedWish) as string[]) : []);
+        const savedAddr = window.localStorage.getItem(addrKey);
         if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
+        const claimed =
+          window.localStorage.getItem(`nusaexport_claimed_voucher_${storageScope}`) ||
+          window.localStorage.getItem('nusaexport_claimed_voucher_last');
+        if (claimed) setVoucherCode((cur) => cur || claimed);
       } catch {
         // Ignore corrupt storage
       } finally {
@@ -215,19 +230,31 @@ export default function MarketplaceView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loading, storageScope]);
 
   useEffect(() => {
     if (!cartHydrated) return;
     try {
-      window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(cart));
-      window.localStorage.setItem('nusaexport_samples_v1', JSON.stringify(sampleKeys));
-      window.localStorage.setItem('nusaexport_wishlist_v1', JSON.stringify(wishlistIds));
-      window.localStorage.setItem('nusaexport_addr_v1', JSON.stringify(address));
+      window.localStorage.setItem(`nusaexport_cart_v2_${storageScope}`, JSON.stringify(cart));
+      window.localStorage.setItem(`nusaexport_samples_v2_${storageScope}`, JSON.stringify(sampleKeys));
+      window.localStorage.setItem(`nusaexport_wishlist_v2_${storageScope}`, JSON.stringify(wishlistIds));
+      window.localStorage.setItem(`nusaexport_addr_v2_${storageScope}`, JSON.stringify(address));
     } catch {
       // Ignore storage quota issues
     }
-  }, [cart, sampleKeys, wishlistIds, address, cartHydrated]);
+  }, [cart, sampleKeys, wishlistIds, address, cartHydrated, storageScope]);
+
+  // Accessibility: Escape key closes product detail modal or cart drawer
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        if (detailBatch) setDetailBatch(null);
+        else if (cartOpen) setCartOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [detailBatch, cartOpen]);
 
   function toggleWishlist(batchId: string) {
     setWishlistIds((prev) =>
@@ -263,10 +290,13 @@ export default function MarketplaceView() {
   const readyBatches = useMemo(() => {
     if (!state) return [];
     const q = search.trim().toLowerCase();
+    const priceCap = maxPriceUsd === 'ALL' ? null : Number(maxPriceUsd);
     return state.processedBatches
-      .filter((b) => b.status === 'READY' && b.availableKg > 0)
+      .filter((b) => b.status === 'READY' && b.availableKg > 0 && !b.archived)
       .filter((b) => (aiSearchResult ? aiSearchResult.exactMatchIds.includes(b.id) : true))
       .filter((b) => (variety === 'ALL' ? true : b.variety === variety))
+      .filter((b) => (processFilter === 'ALL' ? true : b.processMethod === processFilter))
+      .filter((b) => (priceCap ? b.unitPriceUsd <= priceCap : true))
       .filter((b) => (provinceFilter === 'ALL' ? true : (b.province || b.region).toLowerCase().includes(provinceFilter.toLowerCase())))
       .filter((b) => (verifiedOnly ? b.verifiedListing : true))
       .filter((b) => (wishlistOnly ? wishlistIds.includes(b.id) : true))
@@ -286,9 +316,24 @@ export default function MarketplaceView() {
         }
         if (sortBy === 'price') return a.unitPriceUsd - b.unitPriceUsd;
         if (sortBy === 'stock') return b.availableKg - a.availableKg;
+        if (sortBy === 'rating') {
+          const ra = batchMetrics.ratingCount[a.id] ? batchMetrics.ratingSum[a.id] / batchMetrics.ratingCount[a.id] : 0;
+          const rb = batchMetrics.ratingCount[b.id] ? batchMetrics.ratingSum[b.id] / batchMetrics.ratingCount[b.id] : 0;
+          return rb - ra || b.cuppingScore - a.cuppingScore;
+        }
+        if (sortBy === 'sold') {
+          return (batchMetrics.soldKg[b.id] || 0) - (batchMetrics.soldKg[a.id] || 0) || b.cuppingScore - a.cuppingScore;
+        }
         return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;
       });
-  }, [state, search, variety, provinceFilter, verifiedOnly, wishlistOnly, wishlistIds, sortBy, aiSearchResult]);
+  }, [state, search, variety, processFilter, maxPriceUsd, provinceFilter, verifiedOnly, wishlistOnly, wishlistIds, sortBy, aiSearchResult, batchMetrics]);
+
+  const totalPages = Math.max(1, Math.ceil(readyBatches.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedBatches = useMemo(
+    () => readyBatches.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [readyBatches, safePage]
+  );
 
   const provinceOptions = useMemo(() => {
     if (!state) return [];
@@ -938,12 +983,21 @@ export default function MarketplaceView() {
       setVoucherInfo(null);
       setBuyerNote('');
       setCartOpen(false);
+      const poList: string[] = Array.isArray(data.orders)
+        ? data.orders.map((o: { poNumber: string }) => o.poNumber)
+        : [data.stagedOrder.poNumber];
       setNotice({
         type: 'ok',
-        text: t(
-          `Pesanan ${data.stagedOrder.poNumber} dibuat & agen selesai. Pantau konfirmasi Seller di Dashboard Anda.`,
-          `Order ${data.stagedOrder.poNumber} created & agent completed. Track Seller confirmation in your Dashboard.`
-        ),
+        text:
+          poList.length > 1
+            ? t(
+                `${poList.length} pesanan terpisah per toko otomatis dibuat (${poList.join(', ')}) lengkap dengan rute ongkir masing-masing. Pantau di Dashboard Anda.`,
+                `${poList.length} separate store orders automatically split (${poList.join(', ')}) with dedicated origin routes. Track them in your Dashboard.`
+              )
+            : t(
+                `Pesanan ${data.stagedOrder.poNumber} dibuat & agen selesai. Pantau konfirmasi Seller di Dashboard Anda.`,
+                `Order ${data.stagedOrder.poNumber} created & agent completed. Track Seller confirmation in your Dashboard.`
+              ),
       });
       await loadState();
     } catch (err) {
@@ -1142,9 +1196,43 @@ export default function MarketplaceView() {
                 </label>
 
                 <select
+                  aria-label={t('Filter proses', 'Filter process')}
+                  value={processFilter}
+                  onChange={(e) => {
+                    setProcessFilter(e.target.value as typeof processFilter);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="ALL">{t('Semua proses', 'All processes')}</option>
+                  <option value="Washed">Washed</option>
+                  <option value="Wet-Hulled">Wet-Hulled</option>
+                  <option value="Natural">Natural</option>
+                  <option value="Honey">Honey</option>
+                </select>
+
+                <select
+                  aria-label={t('Filter harga maksimal', 'Filter max price')}
+                  value={maxPriceUsd}
+                  onChange={(e) => {
+                    setMaxPriceUsd(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="ALL">{t('Semua harga', 'Any price')}</option>
+                  <option value="7">≤ $7 / kg</option>
+                  <option value="10">≤ $10 / kg</option>
+                  <option value="15">≤ $15 / kg</option>
+                </select>
+
+                <select
                   aria-label={t('Filter provinsi', 'Filter province')}
                   value={provinceFilter}
-                  onChange={(e) => setProvinceFilter(e.target.value)}
+                  onChange={(e) => {
+                    setProvinceFilter(e.target.value);
+                    setPage(1);
+                  }}
                   className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
                 >
                   <option value="ALL">{t(`Semua provinsi (${provinceOptions.length})`, `All provinces (${provinceOptions.length})`)}</option>
@@ -1158,10 +1246,15 @@ export default function MarketplaceView() {
                 <select
                   aria-label={t('Urutkan katalog', 'Sort catalog')}
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'cupping' | 'price' | 'stock')}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as typeof sortBy);
+                    setPage(1);
+                  }}
                   className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
                 >
                   <option value="cupping">{t('Urutkan: Rekomendasi terbaik', 'Sort: Top recommended')}</option>
+                  <option value="rating">{t('Urutkan: Rating tertinggi', 'Sort: Highest rated')}</option>
+                  <option value="sold">{t('Urutkan: Terlaris', 'Sort: Best selling')}</option>
                   <option value="price">{t('Urutkan: Harga termurah', 'Sort: Lowest price')}</option>
                   <option value="stock">{t('Urutkan: Stok terbanyak', 'Sort: Most in stock')}</option>
                 </select>
@@ -1220,7 +1313,7 @@ export default function MarketplaceView() {
           </div>
         ) : (
           <section className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {readyBatches.map((batch, idx) => {
+            {paginatedBatches.map((batch, idx) => {
               const inCartQty = cart[batch.id] || 0;
               const fxRate = state?.fx.rate || 16250;
               const isWished = wishlistIds.includes(batch.id);
@@ -1355,13 +1448,12 @@ export default function MarketplaceView() {
                         >
                           {t('Coba 1 kg', 'Sample 1 kg')} (${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openDetail(batch)}
-                          className="rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
+                        <Link
+                          href={`/product/${batch.id}`}
+                          className="rounded-lg border border-border bg-canvas py-1.5 text-center text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                         >
-                          {t('Detail & Asal', 'Details & Origin')}
-                        </button>
+                          {t('Halaman Produk →', 'Product Page →')}
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -1372,11 +1464,49 @@ export default function MarketplaceView() {
             })}
           </section>
         )}
+
+        {/* Pagination Controls */}
+        {!loading && totalPages > 1 && (
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-2 text-xs">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => {
+                setPage((p) => Math.max(1, p - 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="rounded-lg border border-border bg-surface px-3.5 py-2 font-semibold text-ink hover:border-caramel disabled:opacity-40"
+            >
+              ← {t('Sebelumnya', 'Previous')}
+            </button>
+            <span className="rounded-lg border border-border bg-canvas px-3.5 py-2 font-mono text-ink-secondary">
+              {t(`Halaman ${safePage} dari ${totalPages} (${readyBatches.length} produk)`, `Page ${safePage} of ${totalPages} (${readyBatches.length} items)`)}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => {
+                setPage((p) => Math.min(totalPages, p + 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="rounded-lg border border-border bg-surface px-3.5 py-2 font-semibold text-ink hover:border-caramel disabled:opacity-40"
+            >
+              {t('Berikutnya', 'Next')} →
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Product Detail & Farmer Traceability Modal */}
       {detailBatch && state && (
-        <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDetailBatch(null);
+          }}
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
           <div className="animate-pop-in max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
             <div className="relative aspect-[16/9] max-h-[280px] w-full overflow-hidden bg-[#2e1a10]">
               <img
@@ -1654,7 +1784,14 @@ export default function MarketplaceView() {
 
       {/* Slide-over Multi-Seller Wholesale Cart Drawer */}
       {cartOpen && (
-        <div className="animate-fade-in fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCartOpen(false);
+          }}
+          className="animate-fade-in fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+        >
           <div className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
@@ -1663,8 +1800,8 @@ export default function MarketplaceView() {
                 </h2>
                 <p className="text-xs text-ink-muted">
                   {t(
-                    'Bisa gabung beberapa petani & koperasi dalam satu checkout',
-                    'Combine multiple farmers & cooperatives in a single checkout'
+                    'Belanja multi-toko otomatis dipecah per penjual (Split Order)',
+                    'Multi-store carts auto-split into independent per-seller orders'
                   )}
                 </p>
               </div>
@@ -1796,6 +1933,22 @@ export default function MarketplaceView() {
                       })}
                     </div>
                   ))}
+
+                  {/* Multi-Seller Split Order Info Banner (Shopee/Tokopedia standard) */}
+                  {new Set(selectedCartItems.map((i) => i.batch.supplierId)).size > 1 && (
+                    <div className="rounded-xl border border-accent/35 bg-accent-soft/60 px-3 py-2 text-[11px] text-accent">
+                      <strong>
+                        {t(
+                          `Split Order Otomatis (${new Set(selectedCartItems.map((i) => i.batch.supplierId)).size} Toko):`,
+                          `Automatic Split Order (${new Set(selectedCartItems.map((i) => i.batch.supplierId)).size} Stores):`
+                        )}
+                      </strong>{' '}
+                      {t(
+                        'Saat checkout, pesanan akan otomatis dipecah per toko agar masing-masing punya ongkir asal, bukti transfer, resi pengiriman, dan ulasan terpisah.',
+                        'At checkout, your cart splits into independent per-store orders, each with its own origin freight, transfer proof, tracking number, and product reviews.'
+                      )}
+                    </div>
+                  )}
 
                   {/* Shopee/TikTok Shop Order Note */}
                   <div className="rounded-xl border border-border bg-canvas p-3">
@@ -2340,6 +2493,35 @@ export default function MarketplaceView() {
             {cartItems.length > 0 && (
               <div className="border-t border-border bg-surface p-5">
                 <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-canvas p-2.5">
+                  {/* Claimable Store Vouchers matching sellers in cart */}
+                  {(() => {
+                    const cartSellerIds = new Set(selectedCartItems.map((i) => i.batch.supplierId));
+                    const availVouchers = (state?.vouchers || []).filter(
+                      (v) => v.active && v.usedCount < v.maxUses && cartSellerIds.has(v.sellerId)
+                    );
+                    if (availVouchers.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                        <span className="text-[10px] font-semibold text-ink-muted">
+                          {t('Voucher tersedia:', 'Available vouchers:')}
+                        </span>
+                        {availVouchers.slice(0, 3).map((v) => (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => {
+                              setVoucherCode(v.code);
+                              setVoucherInfo(null);
+                              setVoucherError(null);
+                            }}
+                            className="rounded border border-dashed border-accent bg-accent-soft/70 px-2 py-0.5 font-mono text-[10px] font-bold text-accent hover:bg-accent-soft"
+                          >
+                            {v.code} ({v.discountType === 'PERCENT' ? `-${v.discountValue}%` : `-$${v.discountValue}`})
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <div className="flex gap-1.5">
                     <input
                       value={voucherCode}

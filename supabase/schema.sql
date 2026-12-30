@@ -85,6 +85,9 @@ create table if not exists public.processed_batches (
   wholesale_tiers jsonb not null default '[]'::jsonb,
   featured boolean not null default false,
   verified_listing boolean not null default false,
+  archived boolean not null default false,
+  gallery_urls jsonb not null default '[]'::jsonb,
+  packaging_variants jsonb not null default '[]'::jsonb,
   image_url text not null default '/images/slide-mill.jpg',
   status text not null default 'READY' check (status in ('READY', 'RESERVED', 'EXPORTED')),
   created_at timestamptz not null default now()
@@ -145,6 +148,10 @@ create table if not exists public.purchase_orders (
   sha256_hash text,
   webhook_status text not null default 'PENDING',
   note text,
+  buyer_note text,
+  payment_deadline_at timestamptz,
+  delivered_at timestamptz,
+  fallback_proposal jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -203,6 +210,7 @@ create table if not exists public.chat_messages (
   translated_text text,
   translated_to_lang text,
   translation_engine text,
+  read_by_recipient_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -215,8 +223,24 @@ create table if not exists public.product_reviews (
   buyer_name text not null,
   rating integer not null check (rating between 1 and 5),
   comment text not null default '',
+  photo_url text,
+  seller_reply text,
+  seller_replied_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.nusa_notifications (
+  id text primary key,
+  user_id text not null references public.nusa_users(id) on delete cascade,
+  type text not null default 'INFO',
+  title text not null,
+  body text not null default '',
+  href text,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.nusa_notifications enable row level security;
+create index if not exists idx_nusa_notifications_user_created on public.nusa_notifications (user_id, created_at desc);
 
 create table if not exists public.supply_contracts (
   id text primary key,

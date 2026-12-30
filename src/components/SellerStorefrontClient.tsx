@@ -1,11 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, MapPin, MessageSquare, ShieldCheck, Star } from 'lucide-react';
-import type { ProcessedBatch, ProductReview } from '@/lib/types';
+import { ArrowLeft, Check, Copy, MapPin, MessageSquare, ShieldCheck, Star, TicketPercent } from 'lucide-react';
+import type { ProcessedBatch, ProductReview, Voucher } from '@/lib/types';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
+import { formatUsd } from './ui';
 
 interface StorefrontProps {
   seller: {
@@ -19,11 +20,30 @@ interface StorefrontProps {
   };
   batches: ProcessedBatch[];
   reviews: ProductReview[];
+  vouchers?: Voucher[];
   avgRating: string | null;
 }
 
-export default function SellerStorefrontClient({ seller, batches, reviews, avgRating }: StorefrontProps) {
+export default function SellerStorefrontClient({
+  seller,
+  batches,
+  reviews,
+  vouchers = [],
+  avgRating,
+}: StorefrontProps) {
   const { lang, t } = useLang();
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  function claimVoucher(code: string) {
+    try {
+      navigator.clipboard?.writeText(code);
+      window.localStorage.setItem('nusaexport_claimed_voucher_last', code);
+    } catch {
+      // Ignore clipboard failures
+    }
+    setCopiedCode(code);
+    setTimeout(() => setCopiedCode(null), 2400);
+  }
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -89,6 +109,7 @@ export default function SellerStorefrontClient({ seller, batches, reviews, avgRa
               </div>
             </div>
           </div>
+
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <Link
               href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(seller.id)}&draft=${encodeURIComponent(
@@ -109,12 +130,44 @@ export default function SellerStorefrontClient({ seller, batches, reviews, avgRa
               </p>
             )}
           </div>
-          <p className="mt-3 text-[11px] text-ink-muted">
-            {t(
-              'Catatan evaluasi: Katalog 50 origin dari 38 provinsi menggunakan data sintetis demonstrasi untuk Tech League 2026.',
-              'Evaluation note: The 50-origin catalog across 38 provinces uses synthetic demo data for Tech League 2026.'
-            )}
-          </p>
+
+          {/* Shopee-style Claimable Store Vouchers */}
+          {vouchers.length > 0 && (
+            <div className="mt-5 rounded-xl border border-accent/25 bg-accent-soft/45 p-4">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-accent">
+                <TicketPercent className="h-4 w-4" />
+                {t('Voucher Toko Tersedia — Klik Klaim untuk Dipakai di Keranjang', 'Active Store Vouchers — Click to Claim & Use at Checkout')}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {vouchers.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => claimVoucher(v.code)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-dashed border-accent bg-white px-3 py-2 text-left text-xs hover:bg-[#fdf6e7]"
+                  >
+                    <div>
+                      <p className="font-mono font-bold text-accent">
+                        {v.code} · {v.discountType === 'PERCENT' ? `-${v.discountValue}%` : `-${formatUsd(v.discountValue)}`}
+                      </p>
+                      <p className="text-[10px] text-ink-secondary">
+                        {v.description} (Min. {v.minQtyKg || 1} kg · {t('Sisa', 'Left')} {v.maxUses - v.usedCount})
+                      </p>
+                    </div>
+                    {copiedCode === v.code ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[10px] font-bold text-white">
+                        <Check className="h-3 w-3" /> {t('Disalin', 'Copied')}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded border border-accent/40 px-2 py-0.5 text-[10px] font-bold text-accent">
+                        <Copy className="h-3 w-3" /> {t('Klaim', 'Claim')}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="mt-8">
@@ -129,30 +182,38 @@ export default function SellerStorefrontClient({ seller, batches, reviews, avgRa
             <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
               {batches.map((b) => (
                 <article key={b.id} className="overflow-hidden rounded-2xl border border-border bg-surface">
-                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
+                  <Link href={`/product/${b.id}`} className="block relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
                     <img
                       src={b.imageUrl || '/images/slide-mill.jpg'}
                       alt={`${b.variety} ${b.region}`}
-                      className="block h-full w-full object-cover object-center"
+                      className="block h-full w-full object-cover object-center transition duration-300 hover:scale-105"
                     />
-                  </div>
+                  </Link>
                   <div className="p-4">
                     <p className="font-mono text-[11px] text-ink-muted">
                       {b.code} · {b.processMethod} · SCA {b.cuppingScore}
                     </p>
-                    <h3 className="mt-1 text-base font-semibold text-ink">
+                    <Link href={`/product/${b.id}`} className="mt-1 block text-base font-semibold text-ink hover:text-accent">
                       {b.variety} {b.region}
-                    </h3>
+                    </Link>
                     <p className="mt-2 font-mono text-sm font-bold text-accent">
                       ${b.unitPriceUsd.toFixed(2)}/kg · {t('Stok', 'Stock')}{' '}
                       {b.availableKg.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg
                     </p>
-                    <Link
-                      href={`/marketplace?search=${encodeURIComponent(b.code)}`}
-                      className="mt-3 block w-full rounded-lg bg-accent py-2 text-center text-xs font-semibold text-white hover:bg-accent-hover"
-                    >
-                      {t('Lihat & Pesan di Katalog', 'View & Order in Catalog')}
-                    </Link>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <Link
+                        href={`/product/${b.id}`}
+                        className="rounded-lg bg-accent py-2 text-center text-xs font-semibold text-white hover:bg-accent-hover"
+                      >
+                        {t('Detail Produk', 'Product Page')}
+                      </Link>
+                      <Link
+                        href={`/marketplace?search=${encodeURIComponent(b.code)}`}
+                        className="rounded-lg border border-border bg-canvas py-2 text-center text-xs font-semibold text-ink hover:border-caramel"
+                      >
+                        {t('Buka di Katalog', 'In Catalog')}
+                      </Link>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -180,6 +241,12 @@ export default function SellerStorefrontClient({ seller, batches, reviews, avgRa
                     </p>
                   </div>
                   <p className="mt-1.5 text-ink-secondary">{r.comment}</p>
+                  {r.sellerReply && (
+                    <div className="mt-2.5 rounded-lg border-l-2 border-accent bg-canvas px-3 py-2">
+                      <p className="text-[11px] font-bold text-accent">{t('Balasan Penjual:', 'Seller Reply:')}</p>
+                      <p className="mt-0.5 text-ink-secondary">{r.sellerReply}</p>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -5,7 +5,8 @@ import {
   getEffectiveWholesalePrice,
   runMarketplaceCheckoutAgent,
 } from '@/lib/agent';
-import { getSessionUserId } from '@/lib/auth';
+import { getActiveSessionUser } from '@/lib/auth';
+import { sendOrderEventEmail } from '@/lib/email';
 import {
   buildFallbackPortOptions,
   estimateShippingWithGemini,
@@ -16,7 +17,17 @@ import {
   resolveCountryName,
   validateAddressMatchesCountry,
 } from '@/lib/shipping';
-import { getDatabase, getStorageMode, redeemVoucherInDb, saveDatabase } from '@/lib/store';
+import {
+  createNotification,
+  getDatabase,
+  getStorageMode,
+  getUserById,
+  insertAgentRunRow,
+  redeemVoucherInDb,
+  saveDatabase,
+  upsertContractRow,
+  upsertOrderRow,
+} from '@/lib/store';
 import { mergeCartItems, validateFullShippingAddress } from '@/lib/validation';
 import {
   computeDiscountForSeller,
@@ -26,11 +37,13 @@ import {
   withVoucherLock,
 } from '@/lib/vouchers';
 import type {
+  AgentRun,
   AppLanguage,
   CartItemInput,
   DestinationCountry,
   Incoterms,
   LogisticsQuote,
+  PurchaseOrder,
   ShippingAddress,
   ShippingPriority,
 } from '@/lib/types';
@@ -38,17 +51,17 @@ import type {
 const VALID_PRIORITIES: ShippingPriority[] = ['FASTEST', 'CHEAPEST', 'BALANCED'];
 
 export async function POST(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) {
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') {
     return NextResponse.json(
-      { error: 'Silakan masuk atau daftar akun untuk menyelesaikan checkout' },
-      { status: 401 }
+      { error: auth.status === 'SUSPENDED' ? auth.error : 'Silakan masuk atau daftar akun untuk menyelesaikan checkout' },
+      { status: auth.httpStatus }
     );
   }
+  const user = auth.user;
 
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
+  const isSupabase = getStorageMode() === 'supabase';
 
   const body = (await req.json().catch(() => ({}))) as {
     items?: CartItemInput[];
@@ -58,6 +71,7 @@ export async function POST(req: Request) {
     selectedPortId?: string;
     voucherCode?: string;
     buyerNote?: string;
+    buyerNotesBySeller?: Record<string, string>;
     shippingAddress?: Partial<ShippingAddress>;
     lang?: AppLanguage;
   };
@@ -66,7 +80,7 @@ export async function POST(req: Request) {
   const items = Array.isArray(body.items) ? body.items : [];
   const voucherCode = body.voucherCode ? String(body.voucherCode).trim().toUpperCase() : undefined;
   const rawAddr = body.shippingAddress || {};
-  const destinationCountry = String(body.destinationCountry || rawAddr.country || 'SG').trim();
+  const destinationCountry = String(body.destinationCountry || rawAddr.country || 'ID').trim();
   const incoterms: Incoterms = body.incoterms === 'FOB' ? 'FOB' : 'CIF';
   const rawPriority = String(body.priority || '').toUpperCase();
   const priority: ShippingPriority =
@@ -120,8 +134,8 @@ export async function POST(req: Request) {
 
     const mergedItems = mergeCartItems(items);
     const validBatches = mergedItems.map((item) => {
-      const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY');
-      if (!batch) throw new Error(`Batch ${item.batchId} tidak tersedia`);
+      const batch = db.processedBatches.find((b) => b.id === item.batchId && b.status === 'READY' && !b.archived);
+      if (!batch) throw new Error(`Produk ${item.batchId} tidak tersedia atau sedang diarsipkan`);
       const isSample = item.orderType === 'SAMPLE';
       if (isSample && (item.qtyKg < 0.5 || item.qtyKg > 5)) {
         throw new Error(`Sampel ${batch.code} harus antara 0.5–5 kg`);
@@ -135,150 +149,181 @@ export async function POST(req: Request) {
         : isSample
         ? batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))
         : getEffectiveWholesalePrice(batch, item.qtyKg).unitPriceUsd;
-      return { batch, qtyKg: item.qtyKg, price, isSample, contractId: activeContract?.id };
+      return { item, batch, qtyKg: item.qtyKg, price, isSample, contractId: activeContract?.id };
     });
 
-    const totalKg = validBatches.reduce((s, x) => s + x.qtyKg, 0);
-    const grossWeightKg = Math.round(totalKg * 1.03 * 10) / 10;
-    const allSample = validBatches.every((x) => x.isSample);
-    const bagSize = allSample ? 1 : totalKg >= 300 ? 60 : 25;
-    const bagCount = Math.ceil(totalKg / bagSize);
-    const subtotalUsd = Number(validBatches.reduce((s, x) => s + x.price * x.qtyKg, 0).toFixed(2));
-    const domestic = isDomesticIndonesia(destinationCountry);
+    // SHOPEE / TOKOPEDIA SPLIT-ORDER ARCHITECTURE:
+    // Automatically group items by Seller (supplierId) so each Seller receives an independent PO
+    // with its own origin port, freight quote, bank transfer proof, tracking number, and reviews!
+    const groupsBySeller = new Map<string, typeof validBatches>();
+    for (const entry of validBatches) {
+      const sid = entry.batch.supplierId;
+      const arr = groupsBySeller.get(sid) || [];
+      arr.push(entry);
+      groupsBySeller.set(sid, arr);
+    }
+    const sellerGroups = Array.from(groupsBySeller.entries());
 
-    let suggestedMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
-    if (domestic) suggestedMode = 'Domestic Cargo';
-    else if (allSample || (priority === 'FASTEST' && totalKg <= 1000)) suggestedMode = 'Air Freight';
-    else if (totalKg >= 12000) suggestedMode = 'Sea FCL 20ft';
-    else if (totalKg <= 80 && priority !== 'CHEAPEST') suggestedMode = 'Air Freight';
-
-    const { portName: originPort, coords: originCoords } = pickOriginPort(
-      validBatches.map((x) => x.batch.region)
-    );
     const [destCoords, fx] = await Promise.all([
       geocodeAddress(destinationCountry, shippingAddress),
       fetchUsdIdrRate(),
     ]);
-    const distanceKm = destCoords
-      ? haversineDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
-      : null;
-
-    const geminiEst = await estimateShippingWithGemini({
-      originPort,
-      originCoords,
-      destinationCountry,
-      destCoords,
-      shippingAddress,
-      selectedPortId,
-      distanceKm,
-      totalKg,
-      grossWeightKg,
-      bagCount,
-      subtotalUsd,
-      incoterms,
-      priority,
-      allSample,
-      fxRateIdr: fx.rate,
-      suggestedMode,
-      lang: body.lang === 'en' ? 'en' : 'id',
-    });
-
+    const domestic = isDomesticIndonesia(destinationCountry);
     const rule = getComplianceRule(destinationCountry);
-    let liveEstimate: Parameters<typeof runMarketplaceCheckoutAgent>[7];
-    if (geminiEst) {
-      const pickedOpt = geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId);
-      liveEstimate = {
-        originPort,
-        destinationPort: geminiEst.destinationPort,
-        selectedPortId: geminiEst.selectedPortId,
-        portOptions: geminiEst.portOptions,
-        destinationCountryLabel: resolveCountryName(destinationCountry),
-        destinationCoords: destCoords || undefined,
-        distanceKm: pickedOpt?.distanceKm ?? distanceKm ?? undefined,
-        shippingMode: geminiEst.shippingMode,
-        carrierLabel: geminiEst.carrierLabel,
-        etaDays: geminiEst.etaDays,
-        freightUsd: geminiEst.freightUsd,
-        lastMileUsd: geminiEst.lastMileUsd,
-        exportHandlingUsd: geminiEst.exportHandlingUsd,
-        insuranceUsd: geminiEst.insuranceUsd,
-        importDutyPct: geminiEst.importDutyPct,
-        vatPct: geminiEst.vatPct,
-        tariffScheme: geminiEst.tariffScheme,
-        hsCode: geminiEst.hsCode,
-        requiredDocs: geminiEst.requiredDocs,
-        estimationSource: geminiEst.estimationSource,
-        rationale: geminiEst.rationale,
-        sources: geminiEst.sources,
-        routeLegs: pickedOpt?.routeLegs,
-      };
-    } else {
-      const portOptions = buildFallbackPortOptions({
-        originPort,
-        country: destinationCountry,
-        city: shippingAddress.city,
-        originCoords,
-        destCoords,
-        distanceKm,
-        totalKg,
-        subtotalUsd,
-        incoterms,
-        priority,
-        allSample,
-        domestic,
-        importDutyPct: rule.importDutyPct,
-        vatPct: rule.vatPct,
-        lang: body.lang === 'en' ? 'en' : 'id',
-      });
-      const picked =
-        (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
-        portOptions.find((o) => o.recommended) ||
-        portOptions[0];
-      liveEstimate = {
-        originPort,
-        destinationPort: picked.portName,
-        selectedPortId: picked.id,
-        portOptions,
-        destinationCountryLabel: resolveCountryName(destinationCountry),
-        destinationCoords: destCoords || undefined,
-        distanceKm: picked.distanceKm ?? distanceKm ?? undefined,
-        shippingMode: picked.shippingMode,
-        carrierLabel: picked.carrierLabel,
-        etaDays: picked.etaDays,
-        freightUsd: picked.freightUsd,
-        lastMileUsd: picked.lastMileUsd,
-        exportHandlingUsd: picked.exportHandlingUsd,
-        insuranceUsd: picked.insuranceUsd,
-        importDutyPct: rule.importDutyPct,
-        vatPct: rule.vatPct,
-        tariffScheme: rule.tariffScheme,
-        hsCode: rule.hsCode,
-        requiredDocs: rule.docs,
-        estimationSource: 'haversine-distance-fallback',
-        routeLegs: picked.routeLegs,
-      };
-    }
 
-    // Execute checkout with cross-instance Postgres atomic voucher RPC (or local mutex fallback)
-    const sellerIds = validBatches.map((x) => x.batch.supplierId);
+    // Pre-compute live logistics estimate for EACH seller group in parallel
+    const preparedGroups = await Promise.all(
+      sellerGroups.map(async ([sellerId, entries]) => {
+        const totalKg = entries.reduce((s, x) => s + x.qtyKg, 0);
+        const grossWeightKg = Math.round(totalKg * 1.03 * 10) / 10;
+        const allSample = entries.every((x) => x.isSample);
+        const bagSize = allSample ? 1 : totalKg >= 300 ? 60 : 25;
+        const bagCount = Math.ceil(totalKg / bagSize);
+        const subtotalUsd = Number(entries.reduce((s, x) => s + x.price * x.qtyKg, 0).toFixed(2));
+
+        let suggestedMode: LogisticsQuote['shippingMode'] = 'Sea LCL';
+        if (domestic) suggestedMode = 'Domestic Cargo';
+        else if (allSample || (priority === 'FASTEST' && totalKg <= 1000)) suggestedMode = 'Air Freight';
+        else if (totalKg >= 12000) suggestedMode = 'Sea FCL 20ft';
+        else if (totalKg <= 80 && priority !== 'CHEAPEST') suggestedMode = 'Air Freight';
+
+        const { portName: originPort, coords: originCoords } = pickOriginPort(
+          entries.map((x) => x.batch.region)
+        );
+        const distanceKm = destCoords
+          ? haversineDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
+          : null;
+
+        const geminiEst = await estimateShippingWithGemini({
+          originPort,
+          originCoords,
+          destinationCountry,
+          destCoords,
+          shippingAddress,
+          selectedPortId,
+          distanceKm,
+          totalKg,
+          grossWeightKg,
+          bagCount,
+          subtotalUsd,
+          incoterms,
+          priority,
+          allSample,
+          fxRateIdr: fx.rate,
+          suggestedMode,
+          lang,
+        });
+
+        let liveEstimate: Parameters<typeof runMarketplaceCheckoutAgent>[7];
+        if (geminiEst) {
+          const pickedOpt = geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId);
+          liveEstimate = {
+            originPort,
+            destinationPort: geminiEst.destinationPort,
+            selectedPortId: geminiEst.selectedPortId,
+            portOptions: geminiEst.portOptions,
+            destinationCountryLabel: resolveCountryName(destinationCountry),
+            destinationCoords: destCoords || undefined,
+            distanceKm: pickedOpt?.distanceKm ?? distanceKm ?? undefined,
+            shippingMode: geminiEst.shippingMode,
+            carrierLabel: geminiEst.carrierLabel,
+            etaDays: geminiEst.etaDays,
+            freightUsd: geminiEst.freightUsd,
+            lastMileUsd: geminiEst.lastMileUsd,
+            exportHandlingUsd: geminiEst.exportHandlingUsd,
+            insuranceUsd: geminiEst.insuranceUsd,
+            importDutyPct: geminiEst.importDutyPct,
+            vatPct: geminiEst.vatPct,
+            tariffScheme: geminiEst.tariffScheme,
+            hsCode: geminiEst.hsCode,
+            requiredDocs: geminiEst.requiredDocs,
+            estimationSource: geminiEst.estimationSource,
+            rationale: geminiEst.rationale,
+            sources: geminiEst.sources,
+            routeLegs: pickedOpt?.routeLegs,
+          };
+        } else {
+          const portOptions = buildFallbackPortOptions({
+            originPort,
+            country: destinationCountry,
+            city: shippingAddress.city,
+            originCoords,
+            destCoords,
+            distanceKm,
+            totalKg,
+            subtotalUsd,
+            incoterms,
+            priority,
+            allSample,
+            domestic,
+            importDutyPct: rule.importDutyPct,
+            vatPct: rule.vatPct,
+            lang,
+          });
+          const picked =
+            (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
+            portOptions.find((o) => o.recommended) ||
+            portOptions[0];
+          liveEstimate = {
+            originPort,
+            destinationPort: picked.portName,
+            selectedPortId: picked.id,
+            portOptions,
+            destinationCountryLabel: resolveCountryName(destinationCountry),
+            destinationCoords: destCoords || undefined,
+            distanceKm: picked.distanceKm ?? distanceKm ?? undefined,
+            shippingMode: picked.shippingMode,
+            carrierLabel: picked.carrierLabel,
+            etaDays: picked.etaDays,
+            freightUsd: picked.freightUsd,
+            lastMileUsd: picked.lastMileUsd,
+            exportHandlingUsd: picked.exportHandlingUsd,
+            insuranceUsd: picked.insuranceUsd,
+            importDutyPct: rule.importDutyPct,
+            vatPct: rule.vatPct,
+            tariffScheme: rule.tariffScheme,
+            hsCode: rule.hsCode,
+            requiredDocs: rule.docs,
+            estimationSource: 'haversine-distance-fallback',
+            routeLegs: picked.routeLegs,
+          };
+        }
+
+        return {
+          sellerId,
+          entries,
+          groupItems: entries.map((e) => e.item),
+          subtotalUsd,
+          totalKg,
+          liveEstimate,
+        };
+      })
+    );
+
+    const allSellerIds = validBatches.map((x) => x.batch.supplierId);
+    const allSubtotalUsd = Number(validBatches.reduce((s, x) => s + x.price * x.qtyKg, 0).toFixed(2));
+    const allTotalKg = validBatches.reduce((s, x) => s + x.qtyKg, 0);
     const voucherLines = validBatches.map((x) => ({
       sellerId: x.batch.supplierId,
       subtotalUsd: Number((x.price * x.qtyKg).toFixed(2)),
       qtyKg: x.qtyKg,
     }));
-    const finalizeOrder = async () => {
+
+    const finalizeOrders = async () => {
+      let appliedVoucherSellerId: string | null = null;
       let voucherDiscountUsd = 0;
       let appliedCode: string | undefined;
+
       if (voucherCode) {
-        if (getStorageMode() === 'supabase') {
+        if (isSupabase) {
           const freshDb = await getDatabase();
           const checkV = evaluateVoucher(
             freshDb.vouchers || [],
             voucherCode,
             user.id,
-            subtotalUsd,
-            totalKg,
-            sellerIds,
+            allSubtotalUsd,
+            allTotalKg,
+            allSellerIds,
             voucherLines
           );
           if (!checkV.ok) throw new Error(checkV.error);
@@ -286,23 +331,21 @@ export async function POST(req: Request) {
           if (!rpcRes || !rpcRes.ok || !rpcRes.voucher) {
             throw new Error(rpcRes?.error || `Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
           }
+          appliedVoucherSellerId = rpcRes.voucher.sellerId;
           const matchedSub = voucherLines
             .filter((l) => l.sellerId === rpcRes.voucher!.sellerId)
             .reduce((s, l) => s + l.subtotalUsd, 0);
           voucherDiscountUsd = computeDiscountForSeller(rpcRes.voucher, matchedSub);
           appliedCode = rpcRes.voucher.code;
-          // Sync latest voucher state so saveDatabase never regresses used_count
-          const latestDb = await getDatabase();
-          db.vouchers = latestDb.vouchers;
         } else {
           const freshDb = await getDatabase();
           const checkV = evaluateVoucher(
             freshDb.vouchers || [],
             voucherCode,
             user.id,
-            subtotalUsd,
-            totalKg,
-            sellerIds,
+            allSubtotalUsd,
+            allTotalKg,
+            allSellerIds,
             voucherLines
           );
           if (!checkV.ok) throw new Error(checkV.error);
@@ -311,73 +354,145 @@ export async function POST(req: Request) {
             throw new Error(`Kuota voucher "${voucherCode}" baru saja habis digunakan pembeli lain.`);
           }
           db.vouchers = freshDb.vouchers;
+          appliedVoucherSellerId = checkV.voucher.sellerId;
           voucherDiscountUsd = checkV.discountUsd;
           appliedCode = checkV.voucher.code;
         }
       }
 
-      const result = await runMarketplaceCheckoutAgent(
-        db,
-        user,
-        mergedItems,
-        destinationCountry,
-        incoterms,
-        priority,
-        shippingAddress,
-        liveEstimate,
-        lang
-      );
+      const orders: PurchaseOrder[] = [];
+      const quotes: LogisticsQuote[] = [];
+      const runs: AgentRun[] = [];
 
-      // Apply locked contract pricing tracking & increment fulfilledKg on active contracts
-      const contractItems = validBatches.filter((x) => x.contractId);
-      if (contractItems.length > 0) {
-        result.stagedOrder.contractId = contractItems[0].contractId;
-        for (const ci of contractItems) {
-          const ctr = (db.contracts || []).find((c) => c.id === ci.contractId);
-          if (ctr) {
-            ctr.fulfilledKg = (ctr.fulfilledKg ?? 0) + ci.qtyKg;
-            ctr.updatedAt = new Date().toISOString();
+      for (const group of preparedGroups) {
+        const result = await runMarketplaceCheckoutAgent(
+          db,
+          user,
+          group.groupItems,
+          destinationCountry,
+          incoterms,
+          priority,
+          shippingAddress,
+          group.liveEstimate,
+          lang
+        );
+
+        // Apply locked annual contract price & increment fulfilledKg on active contracts
+        const contractItems = group.entries.filter((x) => x.contractId);
+        if (contractItems.length > 0) {
+          result.stagedOrder.contractId = contractItems[0].contractId;
+          for (const ci of contractItems) {
+            const ctr = (db.contracts || []).find((c) => c.id === ci.contractId);
+            if (ctr) {
+              ctr.fulfilledKg = (ctr.fulfilledKg ?? 0) + ci.qtyKg;
+              ctr.updatedAt = new Date().toISOString();
+              if (isSupabase) await upsertContractRow(ctr);
+            }
           }
+          result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
+          result.stagedOrder.auditEvents.push({
+            at: new Date().toISOString(),
+            actor: 'Sistem Kontrak',
+            role: 'system',
+            event: 'CONTRACT_PRICE_LOCKED',
+            detail: `Harga kontrak tahunan aktif (${contractItems[0].contractId}) diterapkan & kuota kontrak tercatat.`,
+          });
         }
-        result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
-        result.stagedOrder.auditEvents.push({
-          at: new Date().toISOString(),
-          actor: 'Sistem Kontrak',
-          role: 'system',
-          event: 'CONTRACT_PRICE_LOCKED',
-          detail: `Harga kontrak tahunan aktif (${contractItems[0].contractId}) diterapkan & kuota kontrak tercatat.`,
-        });
-      }
 
-      if (appliedCode && voucherDiscountUsd > 0) {
-        result.stagedOrder.voucherCode = appliedCode;
-        result.stagedOrder.voucherDiscountUsd = voucherDiscountUsd;
-        result.stagedOrder.totalUsd = Number(Math.max(1, result.stagedOrder.totalUsd - voucherDiscountUsd).toFixed(2));
+        // Apply seller-scoped voucher discount strictly to the matching seller's split PO
+        if (appliedCode && voucherDiscountUsd > 0 && appliedVoucherSellerId === group.sellerId) {
+          result.stagedOrder.voucherCode = appliedCode;
+          result.stagedOrder.voucherDiscountUsd = voucherDiscountUsd;
+          result.stagedOrder.totalUsd = Number(Math.max(1, result.stagedOrder.totalUsd - voucherDiscountUsd).toFixed(2));
+          result.stagedOrder.totalIdr = Math.round(result.stagedOrder.totalUsd * result.stagedOrder.fxRateIdr);
+          result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
+          result.stagedOrder.auditEvents.push({
+            at: new Date().toISOString(),
+            actor: 'Sistem Voucher',
+            role: 'system',
+            event: 'VOUCHER_REDEEMED',
+            detail: `Voucher ${appliedCode} berhasil dipakai pada toko ini (hemat $${voucherDiscountUsd.toFixed(2)}).`,
+          });
+        }
+
+        const perSellerRawNote =
+          (body.buyerNotesBySeller && typeof body.buyerNotesBySeller[group.sellerId] === 'string'
+            ? body.buyerNotesBySeller[group.sellerId]
+            : body.buyerNote) || '';
+        const trimmedNote = perSellerRawNote.trim().slice(0, 300);
+        if (trimmedNote) {
+          result.stagedOrder.buyerNote = trimmedNote;
+        }
+
+        if (preparedGroups.length > 1) {
+          result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
+          result.stagedOrder.auditEvents.push({
+            at: new Date().toISOString(),
+            actor: 'NusaExport Split-Order Engine',
+            role: 'system',
+            event: 'SPLIT_ORDER_CREATED',
+            detail:
+              lang === 'en'
+                ? `Automatically split into independent store order (${orders.length + 1}/${preparedGroups.length}) with dedicated origin port ${group.liveEstimate.originPort}.`
+                : `Pesanan otomatis dipecah per toko (${orders.length + 1}/${preparedGroups.length}) dengan pelabuhan asal khusus ${group.liveEstimate.originPort}.`,
+          });
+        }
+
+        result.stagedOrder.paymentStatus = 'UNPAID';
+        result.stagedOrder.shipmentStage = 'PENDING';
         result.stagedOrder.totalIdr = Math.round(result.stagedOrder.totalUsd * result.stagedOrder.fxRateIdr);
-        result.stagedOrder.auditEvents = result.stagedOrder.auditEvents || [];
-        result.stagedOrder.auditEvents.push({
-          at: new Date().toISOString(),
-          actor: 'Sistem Voucher',
-          role: 'system',
-          event: 'VOUCHER_REDEEMED',
-          detail: `Voucher ${appliedCode} berhasil dipakai (hemat $${voucherDiscountUsd.toFixed(2)}).`,
+
+        if (isSupabase) {
+          await upsertOrderRow(result.stagedOrder);
+          await insertAgentRunRow(result.run);
+        }
+
+        orders.push(result.stagedOrder);
+        quotes.push(result.quote);
+        runs.push(result.run);
+
+        // Notify each Seller via Bell + best-effort email
+        await createNotification({
+          userId: group.sellerId,
+          type: 'ORDER',
+          title: `Pesanan Baru ${result.stagedOrder.poNumber} (${result.stagedOrder.allocatedKg} kg)`,
+          body: `${user.name} memesan ${result.stagedOrder.allocatedKg} kg ${result.stagedOrder.variety} ke ${shippingAddress.city}, ${shippingAddress.country}. Mohon konfirmasi stok.`,
+          href: '/dashboard',
         });
+        const sellerAcc = await getUserById(group.sellerId);
+        if (sellerAcc) {
+          sendOrderEventEmail({
+            to: sellerAcc.email,
+            recipientName: sellerAcc.name,
+            lang: sellerAcc.preferredLang,
+            subjectId: `Pesanan Baru Masuk: ${result.stagedOrder.poNumber}`,
+            subjectEn: `New Order Received: ${result.stagedOrder.poNumber}`,
+            headingId: `Pesanan Baru (${result.stagedOrder.allocatedKg} kg ${result.stagedOrder.variety})`,
+            headingEn: `New Order (${result.stagedOrder.allocatedKg} kg ${result.stagedOrder.variety})`,
+            bodyId: `${user.name} membuat pesanan ${result.stagedOrder.poNumber} tujuan ${shippingAddress.city}, ${shippingAddress.country}. Buka dashboard untuk mengonfirmasi ketersediaan stok (Gate 2).`,
+            bodyEn: `${user.name} placed order ${result.stagedOrder.poNumber} to ${shippingAddress.city}, ${shippingAddress.country}. Open your Seller dashboard to confirm stock (Gate 2).`,
+          }).catch(() => {});
+        }
       }
 
-      const trimmedNote = typeof body.buyerNote === 'string' ? body.buyerNote.trim().slice(0, 300) : '';
-      if (trimmedNote) {
-        result.stagedOrder.buyerNote = trimmedNote;
+      if (!isSupabase) {
+        await saveDatabase(db);
       }
 
-      result.stagedOrder.paymentStatus = 'UNPAID';
-      result.stagedOrder.totalIdr = Math.round(result.stagedOrder.totalUsd * result.stagedOrder.fxRateIdr);
-      await saveDatabase(db);
-      return result;
+      return {
+        stagedOrder: orders[0],
+        orders,
+        splitCount: orders.length,
+        quote: quotes[0],
+        quotes,
+        run: runs[0],
+        runs,
+      };
     };
 
     const result = voucherCode
-      ? await withVoucherLock(voucherCode, finalizeOrder)
-      : await finalizeOrder();
+      ? await withVoucherLock(voucherCode, finalizeOrders)
+      : await finalizeOrders();
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     return NextResponse.json(

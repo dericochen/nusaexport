@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId, toPublicUser } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getActiveSessionUser, toPublicUser } from '@/lib/auth';
+import { upsertUserRow } from '@/lib/store';
 
 export async function PATCH(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu' }, { status: 401 });
-
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const name = String(body.name ?? user.name).trim();
@@ -39,6 +36,6 @@ export async function PATCH(req: Request) {
       ? body.useConsolidatorLicense
       : Boolean(user.useConsolidatorLicense);
 
-  await saveDatabase(db);
+  await upsertUserRow(user);
   return NextResponse.json({ user: toPublicUser(user) });
 }

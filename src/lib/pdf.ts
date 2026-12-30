@@ -53,7 +53,8 @@ export function buildExportPackPdfBase64(
     `Ketentuan: ${po.incoterms}  |  Harga Rata-rata: USD ${po.unitPriceUsd.toFixed(2)}/kg  |  Kurs: IDR ${po.fxRateIdr.toLocaleString('id-ID')}`,
     `Total Nilai: USD ${po.totalUsd.toLocaleString('en-US')}  (IDR ${po.totalIdr.toLocaleString('id-ID')})`,
     `Skema Tarif: ${lb?.tariffScheme || rule.tariffScheme}`,
-    `Kepatuhan: ${po.complianceStatus}  |  Proteksi Bayar: ${po.paymentStatus || po.escrowStatus || 'UNPAID'}  |  Pengiriman: ${po.shipmentStage || 'PENDING'}`,
+    `Kepatuhan: ${po.complianceStatus}  |  Proteksi Transfer: ${po.paymentStatus || po.escrowStatus || 'UNPAID'}  |  Pengiriman: ${po.shipmentStage || 'PENDING'}`,
+    ...(po.buyerNote ? [`Catatan Pembeli: ${po.buyerNote}`] : []),
   ];
   for (const line of summaryLines) {
     ensureSpace(16);

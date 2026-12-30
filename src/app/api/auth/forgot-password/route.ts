@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
   const resetUrl = `${origin.replace(/\/$/, '')}/reset-password?token=${encodeURIComponent(token)}`;
 
-  const result = await sendPasswordResetEmail(user.email, user.name, resetUrl);
+  const result = await sendPasswordResetEmail(user.email, user.name, resetUrl, user.preferredLang);
   if (!result.sent) {
     return NextResponse.json(
       { error: result.error || 'Gagal mengirim email konfirmasi.' },

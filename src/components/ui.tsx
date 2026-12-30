@@ -6,6 +6,7 @@ import type {
   AgentRun,
   FxRate,
   HarvestLot,
+  NusaNotification,
   Partnership,
   ProcessedBatch,
   ProductReview,
@@ -18,6 +19,7 @@ import type {
 
 export interface AppState {
   currentUser: PublicUser | null;
+  suspended?: boolean;
   users: PublicUser[];
   partnerships: Partnership[];
   harvestLots: HarvestLot[];
@@ -27,6 +29,8 @@ export interface AppState {
   reviews?: ProductReview[];
   vouchers?: Voucher[];
   contracts?: SupplyContract[];
+  notifications?: NusaNotification[];
+  unreadChatCount?: number;
   fx: FxRate;
   storageMode: 'supabase' | 'local';
 }

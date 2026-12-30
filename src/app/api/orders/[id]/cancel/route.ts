@@ -1,82 +1,120 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { getActiveSessionUser } from '@/lib/auth';
+import {
+  adjustBatchStockInDb,
+  createNotification,
+  getDatabase,
+  getOrderById,
+  getStorageMode,
+  saveDatabase,
+  upsertOrderRow,
+} from '@/lib/store';
 
 export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') {
+    return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  }
+  const user = auth.user;
 
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as { reason?: string };
 
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  const order = db.purchaseOrders.find((o) => o.id === id);
-  if (!user || !order) return NextResponse.json({ error: 'Pesanan tidak ditemukan' }, { status: 404 });
-
-  if (order.exporterId !== user.id && user.role !== 'admin') {
-    return NextResponse.json({ error: 'Hanya Buyer pemilik pesanan yang bisa membatalkan.' }, { status: 403 });
+  const isSupabase = getStorageMode() === 'supabase';
+  const db = isSupabase ? null : await getDatabase();
+  const order = isSupabase ? await getOrderById(id) : db!.purchaseOrders.find((o) => o.id === id) || null;
+  if (!order) {
+    return NextResponse.json({ error: 'Pesanan tidak ditemukan' }, { status: 404 });
   }
 
-  if (order.status === 'CANCELLED') {
-    return NextResponse.json({ error: 'Pesanan sudah dibatalkan.' }, { status: 409 });
+  const isBuyer = order.exporterId === user.id;
+  const isAdmin = user.role === 'admin';
+  if (!isBuyer && !isAdmin) {
+    return NextResponse.json({ error: 'Hanya Buyer pemilik pesanan atau Admin yang dapat membatalkan.' }, { status: 403 });
   }
 
-  // Strictly block cancellation once Seller marks order as Packing/Preparing or further
+  if (order.status === 'CANCELLED' || order.status === 'REJECTED') {
+    return NextResponse.json({ error: 'Pesanan sudah dibatalkan sebelumnya.' }, { status: 409 });
+  }
+
+  // Strict Marketplace Rule:
+  // Buyer CAN cancel ANY unpaid order while shipmentStage === 'PENDING' (including right after Gate 2 before paying!).
+  // Once payment is uploaded/verified OR Seller starts packing/shipping (PREPARING+), direct cancel is locked.
   if (order.shipmentStage !== 'PENDING') {
     return NextResponse.json(
       {
         error:
-          'Pesanan tidak bisa dibatalkan karena sudah diproses (packing/pengiriman) oleh Seller.',
+          'Pesanan tidak dapat dibatalkan karena Seller sudah memproses packing/pengiriman. Gunakan fitur Pengajuan Refund/Komplain jika ada kendala.',
       },
       { status: 409 }
     );
   }
-
-  // Block direct cancel once Buyer already submitted payment proof — must go through Refund dispute flow
   if (order.paymentStatus && order.paymentStatus !== 'UNPAID') {
     return NextResponse.json(
       {
         error:
-          'Pesanan sudah memiliki bukti pembayaran. Gunakan fitur Ajukan Refund agar ditinjau Admin.',
+          'Pesanan sudah memiliki bukti pembayaran. Gunakan tombol Ajukan Refund agar Admin dapat memverifikasi pengembalian dana.',
       },
       { status: 409 }
     );
   }
 
-  // Only restore stock if Gate 2 had already deducted it (APPROVED_READY / EXPORTED)
+  const nowIso = new Date().toISOString();
+  const reason = String(body.reason || 'Dibatalkan oleh Buyer sebelum pembayaran & packing').trim().slice(0, 220);
+
+  // Restore stock atomically if Gate 2 had already deducted inventory
   if (order.status === 'APPROVED_READY' || order.status === 'EXPORTED') {
     for (const alloc of order.allocations) {
-      const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
-      if (batch) {
-        batch.availableKg = Math.min(batch.readyKg, batch.availableKg + alloc.allocatedKg);
-        if (batch.availableKg > 0 && batch.status === 'RESERVED') {
-          batch.status = 'READY';
-          for (const link of batch.links) {
-            const lot = db.harvestLots.find((h) => h.id === link.harvestLotId);
-            if (lot && lot.status === 'LOCKED') lot.status = 'BATCHED';
+      if (isSupabase) {
+        await adjustBatchStockInDb(alloc.batchId, alloc.allocatedKg);
+      } else if (db) {
+        const batch = db.processedBatches.find((b) => b.id === alloc.batchId);
+        if (batch) {
+          batch.availableKg = Math.min(batch.readyKg, batch.availableKg + alloc.allocatedKg);
+          if (batch.availableKg > 0 && batch.status === 'RESERVED') {
+            batch.status = 'READY';
           }
         }
       }
     }
   }
 
-  const nowIso = new Date().toISOString();
   order.status = 'CANCELLED';
+  order.escrowStatus = 'UNPAID';
   order.cancelledAt = nowIso;
-  order.cancelReason = String(body.reason || 'Dibatalkan oleh Buyer').trim().slice(0, 200);
+  order.cancelReason = reason;
+  order.note = `Pesanan dibatalkan: ${reason}`;
   order.auditEvents = order.auditEvents || [];
   order.auditEvents.push({
     at: nowIso,
     actor: user.name,
     role: user.role,
     event: 'ORDER_CANCELLED',
-    detail: order.cancelReason,
+    detail: `Pesanan dibatalkan sebelum packing (${reason}). Stok dikembalikan secara atomik.`,
   });
 
-  await saveDatabase(db);
+  if (isSupabase) {
+    await upsertOrderRow(order);
+  } else if (db) {
+    await saveDatabase(db);
+  }
+
+  // Notify allocated sellers
+  const sellerIds = Array.from(new Set(order.allocations.map((a) => a.supplierId)));
+  await Promise.all(
+    sellerIds.map((sid) =>
+      createNotification({
+        userId: sid,
+        type: 'ORDER',
+        title: `Pesanan ${order.poNumber} Dibatalkan Pembeli`,
+        body: `${user.name} membatalkan pesanan sebelum pembayaran/packing (${reason}). Stok telah dikembalikan.`,
+        href: '/dashboard',
+      })
+    )
+  );
+
   return NextResponse.json({ order });
 }

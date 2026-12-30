@@ -1,28 +1,34 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
-import { getDatabase } from '@/lib/store';
+import { getActiveSessionUser } from '@/lib/auth';
+import { downloadPrivateStorageImage } from '@/lib/media-storage';
+import { getOrderById } from '@/lib/store';
 
-export const dynamic = 'force-dynamic';
+function parseDataUrl(dataUrl: string): { mime: string; buffer: Buffer } | null {
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) return null;
+  return {
+    mime: match[1],
+    buffer: Buffer.from(match[2], 'base64'),
+  };
+}
 
-/**
- * Authorized image endpoint for payment transfer proofs and bank mutation screenshots.
- * Keeps large base64 blobs out of bulk GET /api/state payloads while strictly enforcing access control.
- */
 export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') {
+    return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  }
+  const user = auth.user;
 
   const { id } = await context.params;
-  const kind = new URL(req.url).searchParams.get('kind') === 'dispute' ? 'dispute' : 'payment';
+  const kind = new URL(req.url).searchParams.get('kind') || 'payment';
 
-  const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  const order = db.purchaseOrders.find((o) => o.id === id);
-  if (!user || !order) {
-    return NextResponse.json({ error: 'Bukti tidak ditemukan' }, { status: 404 });
+  // Targeted single-row lookup (no full 11-table scan!)
+  const order = await getOrderById(id);
+  if (!order) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
   const isBuyer = order.exporterId === user.id;
@@ -35,24 +41,38 @@ export async function GET(
   const raw =
     kind === 'dispute' ? order.dispute?.mutationProofImage : order.paymentProof?.proofImage;
   if (!raw) {
-    return NextResponse.json({ error: 'Belum ada lampiran bukti' }, { status: 404 });
+    return NextResponse.json({ error: 'Bukti belum tersedia' }, { status: 404 });
+  }
+
+  // Serve from private Supabase Storage bucket when offloaded
+  if (raw.startsWith('storage://')) {
+    const file = await downloadPrivateStorageImage(raw);
+    if (!file) {
+      return NextResponse.json({ error: 'Berkas bukti tidak ditemukan di storage' }, { status: 404 });
+    }
+    return new NextResponse(new Uint8Array(file.buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': file.mime,
+        'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
   }
 
   if (raw.startsWith('https://')) {
-    return NextResponse.redirect(raw, 302);
+    return NextResponse.redirect(raw);
   }
 
-  const match = raw.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
-  if (!match) {
-    return NextResponse.json({ error: 'Format lampiran tidak valid' }, { status: 400 });
+  const parsed = parseDataUrl(raw);
+  if (!parsed) {
+    return NextResponse.json({ error: 'Format gambar tidak valid' }, { status: 400 });
   }
 
-  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
-  const buffer = Buffer.from(match[2], 'base64');
-  return new NextResponse(buffer, {
+  return new NextResponse(new Uint8Array(parsed.buffer), {
     status: 200,
     headers: {
-      'Content-Type': mime,
+      'Content-Type': parsed.mime,
       'Cache-Control': 'private, max-age=300',
       'X-Content-Type-Options': 'nosniff',
     },

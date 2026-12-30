@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { ChatMessage, PurchaseOrder, SupplyContract, Voucher } from '@/lib/types';
+import type { ChatMessage, ComplaintCategory, PurchaseOrder, SupplyContract, Voucher } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import { AppState, formatIdr, formatUsd, StatusBadge } from './ui';
 
@@ -80,10 +80,22 @@ export function BuyerOrderExtras({
   const [senderName, setSenderName] = useState(state.currentUser?.name || '');
   const [proofImg, setProofImg] = useState<string>('');
   const [showRefund, setShowRefund] = useState(false);
+  const [complaintCategory, setComplaintCategory] = useState<ComplaintCategory>('DAMAGED_BEANS');
+  const [requestedRefundUsd, setRequestedRefundUsd] = useState(String(order.totalUsd));
   const [refundReason, setRefundReason] = useState('');
   const [refundProof, setRefundProof] = useState('');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
+  const [reviewPhoto, setReviewPhoto] = useState('');
+  const unreviewedAllocs = order.allocations.filter(
+    (a) =>
+      !(state.reviews || []).some(
+        (r) => r.orderId === order.id && r.batchId === a.batchId && r.buyerId === state.currentUser?.id
+      )
+  );
+  const [selectedReviewBatchId, setSelectedReviewBatchId] = useState(
+    unreviewedAllocs[0]?.batchId || order.allocations[0]?.batchId || ''
+  );
 
   const primarySellerId = order.allocations[0]?.supplierId;
   const seller = state.users.find((u) => u.id === primarySellerId);
@@ -141,7 +153,13 @@ export function BuyerOrderExtras({
       const res = await fetch(`/api/orders/${order.id}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'REQUEST_REFUND', reason: refundReason, mutationProofImage: refundProof }),
+        body: JSON.stringify({
+          action: 'REQUEST_REFUND',
+          complaintCategory,
+          requestedRefundUsd: Number(requestedRefundUsd) || order.totalUsd,
+          reason: refundReason,
+          mutationProofImage: refundProof,
+        }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || t('Gagal mengajukan refund', 'Failed to submit refund request'));
@@ -159,15 +177,25 @@ export function BuyerOrderExtras({
     e.preventDefault();
     setBusy(true);
     try {
+      const targetBatchId =
+        unreviewedAllocs.some((a) => a.batchId === selectedReviewBatchId)
+          ? selectedReviewBatchId
+          : unreviewedAllocs[0]?.batchId || order.allocations[0]?.batchId;
       const res = await fetch(`/api/orders/${order.id}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rating, comment, batchId: order.allocations[0]?.batchId }),
+        body: JSON.stringify({
+          rating,
+          comment,
+          batchId: targetBatchId,
+          photoUrl: reviewPhoto || undefined,
+        }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || t('Gagal mengirim ulasan', 'Failed to submit review'));
       onFeedback('ok', t('Terima kasih! Ulasan Anda sudah tampil di detail produk.', 'Thank you! Your review is now live on the product page.'));
       setComment('');
+      setReviewPhoto('');
       await onChanged();
     } catch (err) {
       onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
@@ -336,20 +364,53 @@ export function BuyerOrderExtras({
       {showRefund && (
         <form onSubmit={handleRefund} className="space-y-2 rounded-xl border border-[#e7cbc6] bg-[#f9ebe9] p-3">
           <p className="font-bold text-[#8a2f22]">
-            {t('Form Pengajuan Refund (Wajib Bukti ke Admin)', 'Refund Request Form (Evidence Required for Admin)')}
+            {t('Form Komplain Barang & Pengajuan Refund (Wajib Bukti ke Admin)', 'Quality Complaint & Refund Request (Evidence Required for Admin)')}
           </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div>
+              <label className="mb-0.5 block text-[10px] font-semibold text-[#7f2016]">
+                {t('Kategori Kendala', 'Issue Category')}
+              </label>
+              <select
+                value={complaintCategory}
+                onChange={(e) => setComplaintCategory(e.target.value as ComplaintCategory)}
+                className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
+              >
+                <option value="DAMAGED_BEANS">{t('Kopi Rusak / Berjamur / Basah', 'Damaged / Moldy / Wet Beans')}</option>
+                <option value="WEIGHT_SHORTAGE">{t('Berat Kurang / Susut Tidak Wajar', 'Weight Shortage')}</option>
+                <option value="WRONG_VARIETY">{t('Salah Varietas / Salah Produk', 'Wrong Variety / Wrong Item')}</option>
+                <option value="QUALITY_MISMATCH">{t('Kualitas / Kadar Air Tidak Sesuai', 'Quality / Moisture Mismatch')}</option>
+                <option value="NOT_RECEIVED">{t('Barang Belum Tiba / Kendala Dana', 'Not Received / Payment Issue')}</option>
+                <option value="OTHER">{t('Lainnya', 'Other')}</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[10px] font-semibold text-[#7f2016]">
+                {t(`Nominal Klaim Refund (maks. $${order.totalUsd})`, `Refund Claim USD (max $${order.totalUsd})`)}
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min={1}
+                max={order.totalUsd}
+                value={requestedRefundUsd}
+                onChange={(e) => setRequestedRefundUsd(e.target.value)}
+                className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-xs"
+              />
+            </div>
+          </div>
           <textarea
             required
             rows={2}
             value={refundReason}
             onChange={(e) => setRefundReason(e.target.value)}
-            placeholder={t('Jelaskan alasan refund...', 'Explain your refund reason...')}
+            placeholder={t('Jelaskan detail kendala / kondisi karung & biji kopi...', 'Describe the issue, bean condition, or shortage...')}
             className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
           />
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-[#9b2c20] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22]">
               <Upload className="h-3.5 w-3.5" />
-              {refundProof ? t('Foto bukti siap ✓', 'Proof image ready ✓') : t('Unggah bukti foto/mutasi', 'Upload photo/statement proof')}
+              {refundProof ? t('Foto bukti siap ✓', 'Proof image ready ✓') : t('Unggah foto unboxing/mutasi', 'Upload unboxing/statement photo')}
               <input
                 type="file"
                 accept="image/*"
@@ -370,18 +431,32 @@ export function BuyerOrderExtras({
               disabled={busy || !refundProof}
               className="rounded-lg bg-[#9b2c20] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {t('Kirim Refund ke Admin', 'Send Refund to Admin')}
+              {t('Kirim Komplain/Refund ke Admin', 'Send Claim to Admin')}
             </button>
           </div>
         </form>
       )}
 
-      {/* Review form after DELIVERED */}
-      {order.shipmentStage === 'DELIVERED' && !order.reviewedAt && (
+      {/* Multi-Product Review Form after DELIVERED (allows rating every batch + optional photo) */}
+      {order.shipmentStage === 'DELIVERED' && unreviewedAllocs.length > 0 && (
         <form onSubmit={handleReview} className="space-y-2 rounded-xl border border-accent/30 bg-accent-soft/60 p-3">
           <p className="flex items-center gap-1.5 font-bold text-accent">
-            <Star className="h-3.5 w-3.5 fill-caramel text-caramel" /> {t('Beri Ulasan & Rating Produk', 'Rate & Review Product')}
+            <Star className="h-3.5 w-3.5 fill-caramel text-caramel" />{' '}
+            {t('Beri Ulasan & Rating Produk', 'Rate & Review Product')} ({unreviewedAllocs.length})
           </p>
+          {unreviewedAllocs.length > 1 && (
+            <select
+              value={selectedReviewBatchId}
+              onChange={(e) => setSelectedReviewBatchId(e.target.value)}
+              className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
+            >
+              {unreviewedAllocs.map((a) => (
+                <option key={a.batchId} value={a.batchId}>
+                  {a.batchCode} — {a.supplierName} ({a.allocatedKg} kg)
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -401,13 +476,33 @@ export function BuyerOrderExtras({
             placeholder={t('Ceritakan kualitas biji kopi & kecepatan pengiriman...', 'Share bean quality & delivery experience...')}
             className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
-          >
-            {t('Kirim Ulasan', 'Submit Review')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-accent bg-white px-2.5 py-1.5 text-[11px] font-semibold text-accent">
+              <Upload className="h-3.5 w-3.5" />
+              {reviewPhoto ? t('Foto produk siap ✓', 'Photo ready ✓') : t('Foto kopi (opsional)', 'Photo (optional)')}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    setReviewPhoto(await compressProofImage(f));
+                  } catch (err) {
+                    onFeedback('err', err instanceof Error ? err.message : t('Gagal baca gambar', 'Failed to read image'));
+                  }
+                }}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              {t('Kirim Ulasan', 'Submit Review')}
+            </button>
+          </div>
         </form>
       )}
     </div>
@@ -942,7 +1037,7 @@ export function ChatTranslatePanel({
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
   const [threads, setThreads] = useState<
-    Array<{ partnerId: string; partnerName: string; partnerOrg: string; lastMessage: string; lastAt: string; count: number }>
+    Array<{ partnerId: string; partnerName: string; partnerOrg: string; lastMessage: string; lastAt: string; count: number; unreadCount?: number }>
   >([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [partnerId, setPartnerId] = useState(initialPartnerId || '');
@@ -1017,27 +1112,35 @@ export function ChatTranslatePanel({
 
   useEffect(() => {
     let cancelled = false;
-    const qs = partnerId ? `?partnerId=${encodeURIComponent(partnerId)}` : '';
-    fetch(`/api/chat${qs}`, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((d) => {
-        if (cancelled || !d) return;
-        const serverThreads = (d.threads || []) as typeof threads;
-        setThreads(serverThreads);
-        if (partnerId) {
-          setMessages(d.messages || []);
-        } else if (serverThreads.length > 0) {
-          setPartnerId(serverThreads[0].partnerId);
-        } else {
-          setMessages([]);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setThreadsLoaded(true);
-      });
+    const poll = () => {
+      const qs = partnerId ? `?partnerId=${encodeURIComponent(partnerId)}` : '';
+      fetch(`/api/chat${qs}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => {
+          if (cancelled || !d) return;
+          const serverThreads = (d.threads || []) as typeof threads;
+          setThreads(serverThreads);
+          if (partnerId) {
+            setMessages(d.messages || []);
+          } else if (serverThreads.length > 0) {
+            setPartnerId(serverThreads[0].partnerId);
+          } else {
+            setMessages([]);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setThreadsLoaded(true);
+        });
+    };
+    poll();
+    // Auto-poll every 5 seconds for live chat updates without manual refresh
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') poll();
+    }, 5_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [partnerId]);
 
@@ -1130,11 +1233,18 @@ export function ChatTranslatePanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate">{th.partnerOrg || th.partnerName}</p>
-                  {th.count > 0 && (
-                    <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] font-normal text-ink-muted">
-                      {th.count}
-                    </span>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1">
+                    {th.unreadCount && th.unreadCount > 0 ? (
+                      <span className="rounded-full bg-[#b93222] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                        {th.unreadCount}
+                      </span>
+                    ) : null}
+                    {th.count > 0 && (
+                      <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] font-normal text-ink-muted">
+                        {th.count}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="truncate text-[10px] font-normal text-ink-muted">{th.lastMessage}</p>
               </button>
@@ -1192,6 +1302,7 @@ export function ChatTranslatePanel({
                           {!mine && m.translatedText && m.translatedText !== m.originalText
                             ? ` → ${(m.translatedToLang || 'id').toUpperCase()} (${m.translationEngine})`
                             : ''}
+                          {mine ? (m.readByRecipientAt ? ' · ✓✓' : ' · ✓') : ''}
                         </p>
                       </div>
                     </div>

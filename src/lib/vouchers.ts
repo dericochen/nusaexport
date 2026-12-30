@@ -117,3 +117,21 @@ export function findActiveContract(
     return requestedKg > 0 ? remaining >= requestedKg : remaining > 0;
   });
 }
+
+/** Returns public sanitized active vouchers for a given seller (safe to call from Server Components). */
+export function getActiveSellerVouchers(
+  vouchers: Voucher[] | undefined,
+  sellerId: string
+): Voucher[] {
+  if (!vouchers) return [];
+  const nowMs = Date.now();
+  return vouchers
+    .filter(
+      (v) =>
+        v.sellerId === sellerId &&
+        v.active &&
+        v.usedCount < v.maxUses &&
+        new Date(v.expiresAt).getTime() > nowMs
+    )
+    .map((v) => ({ ...v, redeemedUserIds: [] }));
+}

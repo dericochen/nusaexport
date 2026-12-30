@@ -1,23 +1,20 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth';
-import { deleteVoucherRow, getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
+import { getActiveSessionUser } from '@/lib/auth';
+import { deleteVoucherRow, getDatabase, getStorageMode, saveDatabase, upsertVoucherRow } from '@/lib/store';
 import { evaluateVoucher, type VoucherCartLine } from '@/lib/vouchers';
 
 export async function GET() {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
   const all = db.vouchers || [];
   if (user.role === 'admin') return NextResponse.json({ vouchers: all });
   if (user.role === 'supplier' || user.role === 'farmer') {
     return NextResponse.json({ vouchers: all.filter((v) => v.sellerId === user.id) });
   }
-  // Buyers see active vouchers with remaining quota (without leaking redeemed user IDs)
   return NextResponse.json({
     vouchers: all
       .filter((v) => v.active && v.usedCount < v.maxUses && new Date(v.expiresAt).getTime() > Date.now())
@@ -42,12 +39,11 @@ export async function POST(req: Request) {
     lines?: VoucherCartLine[];
   };
 
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Silakan masuk terlebih dahulu.' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
 
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   if (body.action === 'validate') {
     const res = evaluateVoucher(
@@ -114,19 +110,18 @@ export async function POST(req: Request) {
     createdAt: new Date().toISOString(),
   };
 
-  db.vouchers.unshift(voucher);
-  await saveDatabase(db);
+  await upsertVoucherRow(voucher, db);
   return NextResponse.json({ voucher }, { status: 201 });
 }
 
 export async function DELETE(req: Request) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await getActiveSessionUser();
+  if (auth.status !== 'OK') return NextResponse.json({ error: auth.error }, { status: auth.httpStatus });
+  const user = auth.user;
   const id = new URL(req.url).searchParams.get('id') || '';
   const db = await getDatabase();
-  const user = db.users.find((u) => u.id === userId);
   const idx = (db.vouchers || []).findIndex((v) => v.id === id);
-  if (idx === -1 || !user) return NextResponse.json({ error: 'Voucher tidak ditemukan.' }, { status: 404 });
+  if (idx === -1) return NextResponse.json({ error: 'Voucher tidak ditemukan.' }, { status: 404 });
   if (db.vouchers![idx].sellerId !== user.id && user.role !== 'admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

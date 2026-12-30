@@ -194,6 +194,34 @@ export async function getSessionUserId(): Promise<string | null> {
   return verifySessionToken(store.get(SESSION_COOKIE)?.value);
 }
 
+/**
+ * Resolves the authenticated session user via targeted SQL lookup and enforces
+ * immediate server-side suspension revocation (fixes stale 7-day cookie bypass).
+ */
+export async function getActiveSessionUser(): Promise<
+  | { status: 'OK'; user: UserAccount }
+  | { status: 'UNAUTHENTICATED'; error: string; httpStatus: 401 }
+  | { status: 'SUSPENDED'; error: string; httpStatus: 403 }
+> {
+  const uid = await getSessionUserId();
+  if (!uid) {
+    return { status: 'UNAUTHENTICATED', error: 'Silakan masuk terlebih dahulu.', httpStatus: 401 };
+  }
+  const { getUserById } = await import('./store');
+  const user = await getUserById(uid);
+  if (!user) {
+    return { status: 'UNAUTHENTICATED', error: 'Sesi tidak valid atau akun tidak ditemukan.', httpStatus: 401 };
+  }
+  if (user.verificationStatus === 'SUSPENDED') {
+    return {
+      status: 'SUSPENDED',
+      error: 'Akun Anda sedang dinonaktifkan oleh Admin. Hubungi tim NusaExport untuk informasi lanjut.',
+      httpStatus: 403,
+    };
+  }
+  return { status: 'OK', user };
+}
+
 export function toPublicUser(user: UserAccount): PublicUser {
   const { passwordHash: _ignored, ...pub } = user;
   void _ignored;

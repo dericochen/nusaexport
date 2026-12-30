@@ -6,13 +6,14 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
-  CreditCard,
+  Clock,
   Download,
   MessageSquare,
   PackageCheck,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
 } from 'lucide-react';
 import type { PublicUser, PurchaseOrder } from '@/lib/types';
 import { useLang } from './LanguageProvider';
@@ -107,7 +108,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
       const res = await fetch('/api/agent/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ goal: agentGoal }),
+        body: JSON.stringify({ goal: agentGoal, lang }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -119,7 +120,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
     });
   }
 
-  async function handleGate1(orderId: string, decision: 'approve' | 'reject') {
+  async function handleGate1(orderId: string, decision: 'approve' | 'reject' | 'reallocate_fallback') {
     await onAction(async () => {
       const res = await fetch(`/api/orders/${orderId}/approve`, {
         method: 'POST',
@@ -127,20 +128,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         body: JSON.stringify({ decision }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t('Gagal memproses Gate 1', 'Failed to process Gate 1'));
-      onFeedback('ok', data.order.note);
-    });
-  }
-
-  async function handleFundEscrow(orderId: string) {
-    await onAction(async () => {
-      const res = await fetch(`/api/orders/${orderId}/track`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'fund_escrow' }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t('Gagal mengonfirmasi escrow', 'Failed to confirm payment protection'));
+      if (!res.ok) throw new Error(data.error || t('Gagal memproses persetujuan pesanan', 'Failed to process order approval'));
       onFeedback('ok', data.order.note);
     });
   }
@@ -160,17 +148,19 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
 
   function handleBuyAgain(po: PurchaseOrder) {
     try {
-      const saved = window.localStorage.getItem('nusaexport_cart_v1');
+      const cartKey = `nusaexport_cart_v2_${user.id}`;
+      const sampleKey = `nusaexport_samples_v2_${user.id}`;
+      const saved = window.localStorage.getItem(cartKey);
       const nextCart: Record<string, number> = saved ? JSON.parse(saved) : {};
-      const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
+      const savedSamples = window.localStorage.getItem(sampleKey);
       const nextSamples: Record<string, boolean> = savedSamples ? JSON.parse(savedSamples) : {};
       for (const a of po.allocations) {
         nextCart[a.batchId] = a.allocatedKg;
         if (po.orderType === 'SAMPLE') nextSamples[a.batchId] = true;
         else delete nextSamples[a.batchId];
       }
-      window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(nextCart));
-      window.localStorage.setItem('nusaexport_samples_v1', JSON.stringify(nextSamples));
+      window.localStorage.setItem(cartKey, JSON.stringify(nextCart));
+      window.localStorage.setItem(sampleKey, JSON.stringify(nextSamples));
     } catch {
       // Ignore storage errors
     }
@@ -310,6 +300,58 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                     <p className="mt-1.5 rounded-md border border-caramel/35 bg-[#fdf8f0] px-2.5 py-1 text-[11px] text-[#5c3318]">
                       <strong>{t('Catatan Pembeli:', 'Buyer Note:')}</strong> {po.buyerNote}
                     </p>
+                  )}
+
+                  {/* 24-Hour Payment Deadline SLA Countdown */}
+                  {po.status === 'APPROVED_READY' &&
+                    (po.paymentStatus || 'UNPAID') === 'UNPAID' &&
+                    po.paymentDeadlineAt && (
+                      <div className="mt-2 flex items-center gap-1.5 rounded-md border border-[#e6d5b8] bg-[#fff8ea] px-2.5 py-1.5 text-[11px] font-medium text-[#7a5216]">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {t('Batas pembayaran 24 jam sebelum batal otomatis:', '24-hour payment deadline before auto-cancel:')}{' '}
+                          <strong className="font-mono">
+                            {new Date(po.paymentDeadlineAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+
+                  {/* Autonomous AI Failure Recovery Card (when Seller rejects Gate 2) */}
+                  {po.status === 'REJECTED' && po.fallbackProposal?.status === 'PROPOSED' && (
+                    <div className="mt-3 space-y-2 rounded-xl border border-accent/40 bg-accent-soft/60 p-3.5 text-xs">
+                      <p className="flex items-center gap-1.5 font-bold text-accent">
+                        <Sparkles className="h-4 w-4" />
+                        {t(
+                          'Pemulihan Otomatis Agen AI: Penjual Pengganti Terverifikasi Ditemukan',
+                          'Autonomous AI Recovery: Verified Replacement Seller Found'
+                        )}
+                      </p>
+                      <p className="text-[11px] text-ink-secondary">
+                        {po.fallbackProposal.reason}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-[11px]">
+                        <span>
+                          <strong>{po.fallbackProposal.alternativeSupplierName}</strong> ({po.fallbackProposal.alternativeRegion}) · SCA{' '}
+                          {po.fallbackProposal.alternativeCuppingScore} ·{' '}
+                          <strong className="font-mono">{formatUsd(po.fallbackProposal.alternativeUnitPriceUsd)}/kg</strong>
+                          {po.fallbackProposal.priceDiffUsd !== 0 && (
+                            <span className="ml-1.5 font-mono text-ink-muted">
+                              ({po.fallbackProposal.priceDiffUsd > 0 ? '+' : ''}
+                              {formatUsd(po.fallbackProposal.priceDiffUsd)})
+                            </span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleGate1(po.id, 'reallocate_fallback')}
+                          className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+                        >
+                          {t('Setujui Re-alokasi AI', 'Approve AI Re-allocation')}
+                        </button>
+                      </div>
+                    </div>
                   )}
 
                   {/* Shopee/Blibli Horizontal Order Progress Stepper */}
@@ -507,17 +549,6 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                           </button>
                         </>
                       )}
-                      {['APPROVED_READY', 'EXPORTED'].includes(po.status) &&
-                        (po.escrowStatus || 'UNPAID') === 'UNPAID' && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleFundEscrow(po.id)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
-                          >
-                            <CreditCard className="h-3.5 w-3.5" /> {t('Konfirmasi Dana Siap', 'Confirm Payment Ready')}
-                          </button>
-                        )}
                       {po.shipmentStage === 'IN_TRANSIT' && (
                         <button
                           type="button"

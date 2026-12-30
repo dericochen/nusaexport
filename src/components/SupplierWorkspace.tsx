@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Check, CheckCircle2, ExternalLink, ImagePlus, Pencil, Send, Ship, Trash2, UserPlus, X } from 'lucide-react';
+import { Archive, BarChart3, Check, CheckCircle2, Download, ExternalLink, ImagePlus, MessageSquare, Pencil, Printer, Send, Ship, Star, Trash2, UserPlus, X } from 'lucide-react';
 import type { ProcessMethod, ProcessedBatch, PublicUser } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
@@ -62,6 +62,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
 
   const [selectedLotIds, setSelectedLotIds] = useState<string[]>([]);
   const [editingBatchId, setEditingBatchId] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { trackingNumber: string; vesselName: string; containerNumber: string }>
   >({});
@@ -69,6 +70,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
     processMethod: 'Washed' as ProcessMethod,
     cuppingScore: '85.8',
     unitPriceUsd: '8.75',
+    availableKg: '500',
     samplePriceUsd: '18',
     minOrderKg: '25',
     tier1MinKg: '100',
@@ -192,6 +194,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
       processMethod: b.processMethod,
       cuppingScore: String(b.cuppingScore),
       unitPriceUsd: String(b.unitPriceUsd),
+      availableKg: String(b.availableKg),
       samplePriceUsd: String(b.samplePriceUsd ?? Math.max(12, Math.round(b.unitPriceUsd * 2.2))),
       minOrderKg: String(b.minOrderKg),
       tastingNotes: b.tastingNotes || '',
@@ -200,6 +203,78 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
       certificateName: b.certificateName || '',
       imageUrl: b.imageUrl || '/images/slide-mill.jpg',
     }));
+  }
+
+  async function handleToggleArchive(b: ProcessedBatch) {
+    await onAction(async () => {
+      const res = await fetch(`/api/batch/${b.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archived: !b.archived }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui status arsip');
+      onFeedback(
+        'ok',
+        data.batch.archived
+          ? t(`Produk ${b.code} diarsipkan (disembunyikan dari katalog).`, `Listing ${b.code} archived (hidden from catalog).`)
+          : t(`Produk ${b.code} diaktifkan kembali di katalog.`, `Listing ${b.code} restored to live catalog.`)
+      );
+    });
+  }
+
+  async function handleReplyReview(orderId: string, reviewId: string) {
+    const reply = (replyDrafts[reviewId] || '').trim();
+    if (reply.length < 3) {
+      onFeedback('err', t('Tuliskan balasan minimal 3 karakter.', 'Reply must be at least 3 characters.'));
+      return;
+    }
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reviewId, sellerReply: reply }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Gagal mengirim balasan');
+      setReplyDrafts((prev) => ({ ...prev, [reviewId]: '' }));
+      onFeedback('ok', t('Balasan ulasan berhasil dipublikasikan di halaman produk.', 'Seller reply published on product page.'));
+    });
+  }
+
+  function handleExportSalesCsv() {
+    const headers = ['PO Number', 'Date', 'Buyer', 'Destination', 'Variety', 'Kg', 'Total USD', 'Total IDR', 'Status', 'Payment', 'Shipment'];
+    const rows = myOrders.map((o) => [
+      o.poNumber,
+      o.createdAt.slice(0, 10),
+      `"${(o.buyerName || '').replace(/"/g, '""')}"`,
+      `"${o.destinationCountry}"`,
+      o.variety,
+      o.allocatedKg,
+      o.totalUsd.toFixed(2),
+      Math.round(o.totalIdr),
+      o.status,
+      o.paymentStatus || 'UNPAID',
+      o.shipmentStage,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nusaexport-sales-${user.username}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handlePrintShippingLabel(po: (typeof myOrders)[number]) {
+    const addr = po.shippingAddress;
+    const html = `<!doctype html><html><head><title>Shipping Label ${po.poNumber}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111} .box{border:2px solid #111;padding:18px;max-width:520px;margin:auto} h1{margin:0 0 6px;font-size:18px} .mono{font-family:monospace;font-weight:bold} hr{border:none;border-top:1px dashed #666;margin:12px 0}</style></head><body><div class="box"><h1>NUSAEXPORT SHIPPING LABEL</h1><div class="mono">${po.poNumber} · HS ${po.hsCode}</div><hr/><strong>PENGIRIM / SHIPPER:</strong><br/>${user.organization || user.name}<br/>${user.region}<hr/><strong>PENERIMA / CONSIGNEE:</strong><br/>${addr ? `${addr.recipientName} (${addr.phone})<br/>${addr.streetAddress}${addr.addressDetail ? ` (${addr.addressDetail})` : ''}<br/>${addr.district ? `${addr.district}, ` : ''}${addr.city}${addr.province ? `, ${addr.province}` : ''} ${addr.postalCode}<br/><strong>${addr.country || po.destinationCountry}</strong>` : po.destinationCountry}<hr/><strong>MUATAN / CARGO:</strong><br/>${po.variety} — ${po.allocatedKg} kg (${po.incoterms})<br/>Rute: ${po.logisticsBreakdown ? `${po.logisticsBreakdown.originPort} → ${po.logisticsBreakdown.destinationPort} (${po.logisticsBreakdown.carrierLabel})` : po.destinationCountry}<br/>Resi/AWB: <span class="mono">${po.shipmentMeta?.trackingNumber || 'BELUM DIISI'}</span>${po.buyerNote ? `<hr/><strong>CATATAN BUYER:</strong> ${po.buyerNote}` : ''}</div><script>window.onload=()=>window.print();</script></body></html>`;
+    const w = window.open('', '_blank', 'width=640,height=760');
+    if (w) {
+      w.document.write(html);
+      w.document.close();
+    }
   }
 
   async function handleCreateBatch(e: React.FormEvent) {
@@ -213,6 +288,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
           processMethod: batchForm.processMethod,
           cuppingScore: Number(batchForm.cuppingScore),
           unitPriceUsd: Number(batchForm.unitPriceUsd),
+          ...(isEdit ? { availableKg: Number(batchForm.availableKg) } : {}),
           samplePriceUsd: Number(batchForm.samplePriceUsd),
           minOrderKg: Number(batchForm.minOrderKg),
           tier1MinKg: Number(batchForm.tier1MinKg),
@@ -224,7 +300,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
           defectGrade: batchForm.defectGrade,
           certificateName: batchForm.certificateName,
           imageUrl: batchForm.imageUrl,
-          ...(isEdit ? {} : { lotIds: selectedLotIds }),
+          ...(isEdit ? {} : { harvestLotIds: selectedLotIds }),
         }),
       });
       const data = await res.json();
@@ -308,6 +384,152 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
       if (!res.ok) throw new Error(data.error || 'Gagal mengajukan diri ke pengekspor');
       onFeedback('ok', 'Pengajuan kemitraan terkirim ke Pengekspor.');
     });
+  }
+
+  if (tab === 'analytics') {
+    const validOrders = myOrders.filter((o) => o.status !== 'CANCELLED' && o.status !== 'REJECTED');
+    const totalGmvUsd = validOrders.reduce((s, o) => s + o.totalUsd, 0);
+    const totalGmvIdr = validOrders.reduce((s, o) => s + o.totalIdr, 0);
+    const totalKgSold = validOrders.reduce((s, o) => s + o.allocatedKg, 0);
+    const completedOrders = validOrders.filter((o) => o.shipmentStage === 'DELIVERED').length;
+    const myReviews = (state.reviews || []).filter((r) => r.sellerId === user.id);
+    const avgStar =
+      myReviews.length > 0
+        ? (myReviews.reduce((s, r) => s + r.rating, 0) / myReviews.length).toFixed(1)
+        : '—';
+
+    const byProduct = myBatches.map((b) => {
+      const kg = validOrders
+        .flatMap((o) => o.allocations)
+        .filter((a) => a.batchId === b.id)
+        .reduce((s, a) => s + a.allocatedKg, 0);
+      const rev = validOrders
+        .flatMap((o) => o.allocations)
+        .filter((a) => a.batchId === b.id)
+        .reduce((s, a) => s + a.allocatedKg * a.unitPriceUsd, 0);
+      return { code: b.code, label: `${b.variety} ${b.region}`, kg, rev };
+    }).sort((a, b) => b.rev - a.rev);
+    const maxRev = Math.max(1, ...byProduct.map((x) => x.rev));
+
+    return (
+      <div className="space-y-6">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-roast p-5 text-[#fffdf8]">
+          <div>
+            <p className="flex items-center gap-1.5 font-mono text-xs text-caramel">
+              <BarChart3 className="h-4 w-4" /> {t('Analitik Performa Toko', 'Seller Performance Analytics')}
+            </p>
+            <h1 className="mt-1 text-lg font-bold">{user.organization || user.name}</h1>
+          </div>
+          <button
+            type="button"
+            onClick={handleExportSalesCsv}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-caramel px-4 py-2 text-xs font-bold text-roast hover:bg-crema"
+          >
+            <Download className="h-3.5 w-3.5" /> {t('Unduh Laporan Penjualan (CSV)', 'Export Sales Report (CSV)')}
+          </button>
+        </section>
+
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-[11px] text-ink-muted">{t('Total Omzet (GMV)', 'Total Revenue (GMV)')}</p>
+            <p className="mt-1 font-mono text-xl font-extrabold text-ink">{formatUsd(totalGmvUsd)}</p>
+            <p className="font-mono text-[11px] text-ink-secondary">{formatIdr(totalGmvIdr)}</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-[11px] text-ink-muted">{t('Total Volume Terjual', 'Total Coffee Sold')}</p>
+            <p className="mt-1 font-mono text-xl font-extrabold text-accent">{formatKg(totalKgSold)}</p>
+            <p className="text-[11px] text-ink-secondary">{validOrders.length} {t('pesanan aktif/selesai', 'active/completed POs')}</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-[11px] text-ink-muted">{t('Pesanan Tuntas', 'Completed Orders')}</p>
+            <p className="mt-1 font-mono text-xl font-extrabold text-ink">{completedOrders}</p>
+            <p className="text-[11px] text-ink-secondary">{myBatches.filter((b) => !b.archived).length} {t('produk tayang', 'live listings')}</p>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <p className="text-[11px] text-ink-muted">{t('Rating Toko', 'Store Rating')}</p>
+            <p className="mt-1 flex items-center gap-1 font-mono text-xl font-extrabold text-[#8a5512]">
+              <Star className="h-4 w-4 fill-caramel text-caramel" /> {avgStar}
+            </p>
+            <p className="text-[11px] text-ink-secondary">{myReviews.length} {t('ulasan pembeli', 'buyer reviews')}</p>
+          </div>
+        </div>
+
+        {/* Revenue per Listing Bar Chart */}
+        <section className="rounded-xl border border-border bg-surface p-6">
+          <h2 className="text-base font-semibold text-ink">{t('Pendapatan per Produk Kopi', 'Revenue by Coffee Listing')}</h2>
+          <div className="mt-4 space-y-3">
+            {byProduct.slice(0, 8).map((item) => (
+              <div key={item.code} className="space-y-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium text-ink">{item.code} · {item.label}</span>
+                  <span className="shrink-0 font-mono text-ink-secondary">
+                    {formatKg(item.kg)} · <strong>{formatUsd(item.rev)}</strong>
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-canvas">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all"
+                    style={{ width: `${Math.max(item.rev > 0 ? 6 : 0, Math.round((item.rev / maxRev) * 100))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Shopee-style Seller Review Management & Reply Panel */}
+        <section className="rounded-xl border border-border bg-surface p-6">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+            <MessageSquare className="h-4 w-4 text-accent" />
+            {t(`Ulasan Pembeli & Balas Ulasan (${myReviews.length})`, `Buyer Reviews & Seller Replies (${myReviews.length})`)}
+          </h2>
+          {myReviews.length === 0 ? (
+            <p className="mt-3 rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
+              {t('Belum ada ulasan dari pembeli.', 'No buyer reviews yet.')}
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {myReviews.map((r) => (
+                <div key={r.id} className="rounded-xl border border-border bg-canvas p-4 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-ink">
+                      {r.buyerName} · <span className="text-caramel">{'★'.repeat(r.rating)}</span>
+                    </p>
+                    <Link href={`/product/${r.batchId}`} className="font-mono text-[11px] text-accent hover:underline">
+                      {t('Lihat Produk →', 'View Product →')}
+                    </Link>
+                  </div>
+                  <p className="mt-1.5 text-ink-secondary">{r.comment}</p>
+                  {r.sellerReply ? (
+                    <div className="mt-2.5 rounded-lg border-l-2 border-accent bg-surface px-3 py-2">
+                      <p className="text-[11px] font-bold text-accent">{t('Balasan Anda:', 'Your Reply:')}</p>
+                      <p className="mt-0.5 text-ink-secondary">{r.sellerReply}</p>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 flex gap-2">
+                      <input
+                        value={replyDrafts[r.id] || ''}
+                        onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                        placeholder={t('Tulis balasan profesional untuk pembeli...', 'Write a professional reply to this buyer...')}
+                        className="flex-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleReplyReview(r.orderId, r.id)}
+                        className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
+                      >
+                        {t('Balas', 'Reply')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    );
   }
 
   if (tab === 'farmers') {
@@ -710,7 +932,14 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
 
                   <OrderTimeline order={po} />
 
-                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePrintShippingLabel(po)}
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-caramel"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> {t('Cetak Label Kirim', 'Print Label')}
+                    </button>
                     <button
                       type="button"
                       disabled={busy || !trackingDrafts[po.id]}
@@ -719,16 +948,27 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                     >
                       <Ship className="h-3.5 w-3.5" /> {t('Simpan B/L / Resi', 'Save Tracking')}
                     </button>
-                    {po.shipmentStage !== 'DELIVERED' && (
+                    {po.shipmentStage === 'IN_TRANSIT' ? (
+                      <span className="rounded-md bg-accent-soft px-2.5 py-1.5 text-[11px] font-medium text-accent">
+                        {t('Menunggu Buyer klik "Pesanan Diterima"', 'Awaiting Buyer "Order Received"')}
+                      </span>
+                    ) : po.shipmentStage !== 'DELIVERED' ? (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || po.paymentStatus !== 'VERIFIED'}
+                        title={
+                          po.paymentStatus !== 'VERIFIED'
+                            ? t('Verifikasi Dana Masuk terlebih dahulu sebelum mengirim', 'Verify payment first before shipping')
+                            : undefined
+                        }
                         onClick={() => handleAdvanceShipment(po.id)}
                         className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                       >
-                        {t('Lanjut tahap pengiriman →', 'Advance Shipment Stage →')}
+                        {po.paymentStatus !== 'VERIFIED'
+                          ? t('Verifikasi Bayar Dahulu', 'Verify Payment First')
+                          : t('Lanjut tahap pengiriman →', 'Advance Shipment Stage →')}
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -759,9 +999,26 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                     <td className="py-3 text-right font-mono tabular-nums">{b.cuppingScore}</td>
                     <td className="py-3 text-right font-mono tabular-nums">{formatKg(b.availableKg)}</td>
                     <td className="py-3 text-right font-mono tabular-nums">{formatUsd(b.unitPriceUsd)}</td>
-                    <td className="py-3 text-right"><StatusBadge status={b.status} /></td>
+                    <td className="py-3 text-right">
+                      {b.archived ? (
+                        <span className="rounded border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                          {t('Diarsipkan', 'Archived')}
+                        </span>
+                      ) : (
+                        <StatusBadge status={b.status} />
+                      )}
+                    </td>
                     <td className="py-3 text-right">
                       <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          title={b.archived ? t('Aktifkan kembali', 'Unarchive') : t('Arsipkan sementara', 'Archive / Pause')}
+                          disabled={busy}
+                          onClick={() => handleToggleArchive(b)}
+                          className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                        >
+                          <Archive className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           aria-label={t('Edit batch', 'Edit batch')}
@@ -886,6 +1143,21 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
                 />
               </div>
+              {editingBatchId && (
+                <div className="col-span-3">
+                  <label className="mb-1 block text-xs text-ink-secondary">
+                    {t('Stok Tersedia (kg)', 'Available Stock (kg)')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    value={batchForm.availableKg}
+                    onChange={(e) => setBatchForm({ ...batchForm, availableKg: e.target.value })}
+                    className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 rounded-lg border border-border bg-canvas p-3">

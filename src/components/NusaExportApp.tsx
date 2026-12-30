@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  BarChart3,
+  Bell,
   ClipboardList,
   Factory,
   GitBranch,
   Handshake,
   LogOut,
   MessageSquare,
-  Send,
   Settings2,
   ShieldCheck,
   ShoppingBag,
@@ -47,6 +48,7 @@ export default function NusaExportApp() {
   const [tab, setTab] = useState<string>('main');
   const [chatCtx, setChatCtx] = useState<{ partnerId?: string; batchId?: string; draft?: string }>({});
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   // Support deep links from Marketplace & Seller storefront, e.g. /dashboard?tab=chat&partnerId=...&batchId=...
   useEffect(() => {
@@ -74,7 +76,7 @@ export default function NusaExportApp() {
       const data = await res.json();
       if (res.ok) {
         if (!data.currentUser) {
-          router.replace('/login');
+          router.replace(data.suspended ? '/login?suspended=1' : '/login');
           return;
         }
         setState(data as AppState);
@@ -86,7 +88,19 @@ export default function NusaExportApp() {
 
   useEffect(() => {
     loadState();
+    // Auto-refresh live state every 15s when page is visible (realtime notifications, orders & chat counts)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadState();
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
   }, [loadState]);
+
+  async function markAllNotificationsRead() {
+    await fetch('/api/notifications', { method: 'POST' });
+    await loadState();
+  }
 
   async function runAction(fn: () => Promise<void>) {
     setBusy(true);
@@ -159,27 +173,32 @@ export default function NusaExportApp() {
                 po.allocations.some((a) => a.supplierId === user.id && !a.approvedAt && !a.rejectedAt)
             ).length,
           },
-          { id: 'harvest', label: t('Data Panen Kebun', 'Farm Harvests'), icon: Sprout },
-          {
-            id: 'farmers',
-            label: t('Petani Mitra', 'Partner Farmers'),
-            icon: Users,
-            badge: state.partnerships.filter(
-              (p) => p.type === 'FARMER_TO_SUPPLIER' && p.targetId === user.id && p.status === 'PENDING'
-            ).length,
-          },
-          { id: 'exporters', label: t('Cari Pengekspor', 'Find Exporters'), icon: Send },
+          { id: 'analytics', label: t('Analitik & Laporan', 'Analytics & CSV'), icon: BarChart3 },
+          { id: 'harvest', label: t('Data Panen (EUDR)', 'Farm Harvests (EUDR)'), icon: Sprout },
           { id: 'vouchers', label: t('Voucher Diskon', 'Promo Vouchers'), icon: TicketPercent },
-          { id: 'chat', label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'), icon: MessageSquare },
+          {
+            id: 'chat',
+            label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'),
+            icon: MessageSquare,
+            badge: state.unreadChatCount || 0,
+          },
           { id: 'contracts', label: t('Kontrak Tahunan', 'Annual Contracts'), icon: Handshake },
           { id: 'profile', label: t('Akun & Rekening', 'Account & Bank'), icon: Settings2 },
         ]
       : [
           { id: 'main', label: t('Pesanan Saya', 'My Orders'), icon: ShoppingBag },
-          { id: 'chat', label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'), icon: MessageSquare },
+          {
+            id: 'chat',
+            label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'),
+            icon: MessageSquare,
+            badge: state.unreadChatCount || 0,
+          },
           { id: 'contracts', label: t('Kontrak Tahunan', 'Annual Contracts'), icon: Handshake },
           { id: 'profile', label: t('Akun & Alamat', 'Account & Addresses'), icon: Settings2 },
         ];
+
+  const notifications = state.notifications || [];
+  const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -216,6 +235,71 @@ export default function NusaExportApp() {
             </Link>
 
             <LanguageToggle compact />
+
+            {/* Live Notification Bell Dropdown (Shopee / Tokopedia style) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label={t('Notifikasi', 'Notifications')}
+                className="relative inline-flex items-center justify-center rounded-lg border border-[#d99a4e]/45 bg-[#3a2214] p-2 text-crema hover:border-caramel"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#b93222] px-1 font-mono text-[10px] font-bold text-white">
+                    {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl border border-border bg-surface p-3 text-ink shadow-2xl z-40">
+                  <div className="flex items-center justify-between border-b border-border pb-2">
+                    <p className="text-xs font-bold text-ink">
+                      {t('Notifikasi Terbaru', 'Recent Notifications')} ({unreadNotifCount})
+                    </p>
+                    {unreadNotifCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="text-[11px] font-semibold text-accent hover:underline"
+                      >
+                        {t('Tandai dibaca', 'Mark all read')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-ink-muted">
+                        {t('Belum ada notifikasi baru.', 'No notifications yet.')}
+                      </p>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            if (n.href?.includes('tab=chat')) setTab('chat');
+                            else if (n.href?.includes('tab=contracts')) setTab('contracts');
+                            else if (n.href?.startsWith('/product/')) router.push(n.href);
+                            else setTab('main');
+                          }}
+                          className={`block w-full rounded-lg border p-2.5 text-left text-xs transition hover:border-caramel ${
+                            n.readAt ? 'border-border bg-canvas' : 'border-caramel/50 bg-[#fdf6e7]'
+                          }`}
+                        >
+                          <p className="font-semibold text-ink">{n.title}</p>
+                          <p className="mt-0.5 text-[11px] text-ink-secondary line-clamp-2">{n.body}</p>
+                          <p className="mt-1 font-mono text-[10px] text-ink-muted">
+                            {new Date(n.createdAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')}
+                          </p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="hidden items-center gap-2 rounded-lg border border-[#d99a4e]/35 bg-[#2f1b0f] px-2.5 py-1.5 text-xs text-[#f0c674] md:flex">
               <span className="font-mono tabular-nums">USD/IDR {state.fx.rate.toLocaleString('id-ID')}</span>

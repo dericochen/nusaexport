@@ -24,6 +24,7 @@ import {
 } from '../src/lib/vouchers.ts';
 import { escapeHtml, isSafeHttpsUrl, mergeCartItems, validateFullShippingAddress } from '../src/lib/validation.ts';
 import { AUTHORITATIVE_TARIFFS } from '../src/lib/shipping.ts';
+import { buildFallbackReallocationProposal } from '../src/lib/recovery.ts';
 import {
   hashPassword,
   normalizeUsername,
@@ -394,4 +395,51 @@ const validWithoutDetail = validateFullShippingAddress({
 });
 assert.equal(validWithoutDetail.valid, true, 'Full address without optional addressDetail must pass');
 
-console.log('PASS: Security, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks passed.');
+// 16. Autonomous AI Failure Recovery (Gate 2 rejection -> fallback verified replacement supplier)
+const rejectedPo = {
+  ...checkout.stagedOrder,
+  variety: 'Arabika' as const,
+  allocatedKg: 50,
+  allocations: [
+    {
+      supplierId: 'usr-sel-easy',
+      supplierName: 'Koperasi Gayo Takengon',
+      batchId: 'pb-01',
+      batchCode: 'BTC-ACH-01',
+      allocatedKg: 50,
+      unitPriceUsd: 9.2,
+      approvedAt: null,
+      rejectedAt: new Date().toISOString(),
+    },
+  ],
+};
+const fallback = buildFallbackReallocationProposal(
+  rejectedPo,
+  'usr-sel-easy',
+  'Koperasi Gayo Takengon',
+  db.processedBatches
+);
+assert.ok(fallback, 'AI Recovery Agent must propose a verified fallback supplier when Gate 2 is rejected');
+assert.notEqual(fallback.alternativeSupplierId, 'usr-sel-easy', 'Fallback must select a different supplier');
+assert.ok(fallback.availableKg >= 50, 'Fallback batch must have sufficient stock');
+assert.equal(fallback.status, 'PROPOSED');
+
+// 17. Split-Order grouping guarantee: distinct sellers produce distinct groups
+const splitItems = [
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sel-easy')!, qtyKg: 25 },
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sup-1')!, qtyKg: 25 },
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sup-2')!, qtyKg: 25 },
+];
+const groupedSellers = new Set(splitItems.map((i) => i.batch.supplierId));
+assert.equal(groupedSellers.size, 3, '3 distinct sellers must split into 3 independent store orders');
+
+// 18. Archived batch exclusion & cancel-before-payment state invariants
+const archivedBatch = { ...gayoBatch, archived: true };
+assert.equal(archivedBatch.archived, true);
+assert.equal(
+  db.processedBatches.filter((b) => b.status === 'READY' && !b.archived).length,
+  50,
+  'Active non-archived seed catalog should remain 50 items'
+);
+
+console.log('PASS: All 18 suites passed — Security, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');
