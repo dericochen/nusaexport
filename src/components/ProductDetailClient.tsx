@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
-import { formatKg, formatUsd } from './ui';
+import { formatIdr, formatKg, formatUsd } from './ui';
 import type { PackagingVariant, ProcessedBatch, ProductReview, Voucher } from '@/lib/types';
 
 const DEFAULT_VARIANTS: PackagingVariant[] = [
@@ -45,6 +45,7 @@ interface Props {
   vouchers: Voucher[];
   relatedBatches: ProcessedBatch[];
   soldKg: number;
+  fxRate?: number;
 }
 
 export default function ProductDetailClient({
@@ -54,6 +55,7 @@ export default function ProductDetailClient({
   vouchers,
   relatedBatches,
   soldKg,
+  fxRate: initialFxRate = 16250,
 }: Props) {
   const router = useRouter();
   const { lang, t } = useLang();
@@ -70,6 +72,7 @@ export default function ProductDetailClient({
   const [qty, setQty] = useState<number>(batch.minOrderKg);
   const [userId, setUserId] = useState<string>('guest');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [fxRate, setFxRate] = useState<number>(initialFxRate);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -77,6 +80,7 @@ export default function ProductDetailClient({
     fetch('/api/state', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
+        if (d?.fx?.rate) setFxRate(Number(d.fx.rate));
         if (d?.currentUser?.id) {
           setUserId(d.currentUser.id);
           setIsLoggedIn(true);
@@ -323,19 +327,27 @@ export default function ProductDetailClient({
               )}
             </div>
 
-            {/* Price box */}
+            {/* Dual Currency Price Box (IDR + USD) */}
             <div className="rounded-xl border border-caramel/30 bg-[#fdf6e7] p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <span className="font-mono text-2xl font-extrabold text-[#3f210e]">
-                    {formatUsd(unitPrice)}
-                  </span>
-                  <span className="ml-1 text-xs text-[#6d4525]">/ kg</span>
-                  {tierDiscountPct > 0 && (
-                    <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
-                      -{tierDiscountPct}% {t('Grosir', 'Wholesale')}
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-mono text-2xl font-extrabold text-[#3f210e]">
+                      {formatIdr(unitPrice * fxRate)}
                     </span>
-                  )}
+                    <span className="text-xs text-[#6d4525]">/ kg</span>
+                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-sm font-bold text-accent border border-caramel/30">
+                      {formatUsd(unitPrice)} / kg
+                    </span>
+                    {tierDiscountPct > 0 && (
+                      <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
+                        -{tierDiscountPct}% {t('Grosir', 'Wholesale')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] text-[#6d4525]">
+                    {t('Kurs live:', 'Live FX:')} $1 = {formatIdr(fxRate)}
+                  </p>
                 </div>
                 <span className="font-mono text-xs text-[#6d4525]">
                   {t('Stok tersedia:', 'Stock available:')} <strong>{formatKg(batch.availableKg)}</strong>
@@ -499,7 +511,8 @@ export default function ProductDetailClient({
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] text-ink-muted">{t('Estimasi subtotal kopi:', 'Estimated coffee subtotal:')}</p>
-                  <p className="font-mono text-lg font-extrabold text-ink">{formatUsd(subtotalUsd)}</p>
+                  <p className="font-mono text-lg font-extrabold text-ink">{formatIdr(subtotalUsd * fxRate)}</p>
+                  <p className="font-mono text-xs font-semibold text-accent">{formatUsd(subtotalUsd)}</p>
                 </div>
               </div>
 
@@ -636,8 +649,11 @@ export default function ProductDetailClient({
                   <div className="p-3 text-xs">
                     <p className="font-bold text-ink line-clamp-1">{rb.variety} {rb.region}</p>
                     <p className="text-[11px] text-ink-muted truncate">{rb.processorName}</p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="font-mono font-bold text-[#5c3318]">{formatUsd(rb.unitPriceUsd)}/kg</span>
+                    <div className="mt-2 flex items-center justify-between gap-1">
+                      <div>
+                        <p className="font-mono text-xs font-bold text-[#5c3318]">{formatIdr(rb.unitPriceUsd * fxRate)}/kg</p>
+                        <p className="font-mono text-[10px] font-semibold text-accent">{formatUsd(rb.unitPriceUsd)}/kg</p>
+                      </div>
                       <span className="font-mono text-[10px] text-accent">SCA {rb.cuppingScore}</span>
                     </div>
                   </div>

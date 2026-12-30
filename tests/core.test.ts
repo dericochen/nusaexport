@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { ADMIN_INITIAL_PASSWORD, createSeedData } from '../src/lib/seed.ts';
+import { REGIONAL_SELLERS_20 } from '../src/lib/catalog50.ts';
 import {
   buildOrderDigest,
   getComplianceRule,
@@ -83,13 +84,27 @@ assert.equal(getEffectiveWholesalePrice(gayoBatch, 150).discountPct, 6);
 assert.equal(getEffectiveWholesalePrice(gayoBatch, 600).discountPct, 12);
 
 // 3. Shopee-style multi-seller borongan marketplace checkout + Shipping & Tariff Agent
-const buyer = db.users.find((u) => u.role === 'buyer')!;
+const testBuyer = {
+  id: 'usr-test-buyer',
+  username: 'test_buyer',
+  email: 'test@buyer.example',
+  passwordHash: hashPassword('TestBuyer#2026'),
+  name: 'Test Buyer',
+  organization: 'Test Roastery',
+  role: 'buyer' as const,
+  region: 'Singapore',
+  bio: 'Synthetic test buyer',
+  preferredLang: 'en' as const,
+  verified: true,
+  verificationStatus: 'VERIFIED' as const,
+  createdAt: new Date().toISOString(),
+};
 const checkout = await runMarketplaceCheckoutAgent(
   db,
-  buyer,
+  testBuyer,
   [
     { batchId: 'pb-01', qtyKg: 500 },
-    { batchId: 'pb-02', qtyKg: 400 },
+    { batchId: 'pb-03', qtyKg: 400 },
   ],
   'SG',
   'CIF',
@@ -109,12 +124,47 @@ assert.ok(checkout.quote.exportHandlingUsd > 0);
 const intent = parseGoalIntent('Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman max budget $10000');
 assert.equal(intent.requestedKg, 2200);
 assert.equal(intent.maxBudgetUsd, 10000);
-const exporter = db.users.find((u) => u.id === 'usr-exp-1')!;
+const testExporter = {
+  ...testBuyer,
+  id: 'usr-test-exp',
+  username: 'test_exporter',
+  role: 'exporter' as const,
+  region: 'Jakarta',
+};
+const dbWithTestPartnerships = {
+  ...db,
+  partnerships: [
+    {
+      id: 'prt-test-1',
+      type: 'SUPPLIER_TO_EXPORTER' as const,
+      applicantId: 'usr-sel-01',
+      targetId: testExporter.id,
+      initiatedBy: 'applicant' as const,
+      status: 'APPROVED' as const,
+      pitch: 'Test partnership 1',
+      proposedRate: 'USD 8.60/kg FOB',
+      createdAt: new Date().toISOString(),
+      decidedAt: new Date().toISOString(),
+    },
+    {
+      id: 'prt-test-2',
+      type: 'SUPPLIER_TO_EXPORTER' as const,
+      applicantId: 'usr-sel-02',
+      targetId: testExporter.id,
+      initiatedBy: 'applicant' as const,
+      status: 'APPROVED' as const,
+      pitch: 'Test partnership 2',
+      proposedRate: 'USD 8.80/kg FOB',
+      createdAt: new Date().toISOString(),
+      decidedAt: new Date().toISOString(),
+    },
+  ],
+};
 const { run, stagedOrder } = await runProcurementAgent(
-  db,
-  exporter,
+  dbWithTestPartnerships,
+  testExporter,
   'Siapkan 2.2 ton Arabika cupping >= 85 CIF Jerman max budget $10000',
-  ['usr-sup-1', 'usr-sup-2']
+  ['usr-sel-01', 'usr-sel-02']
 );
 assert.ok(stagedOrder);
 assert.equal(run.status, 'WAITING_APPROVAL');
@@ -132,7 +182,7 @@ assert.ok(checkout.stagedOrder.logisticsBreakdown, 'Marketplace checkout must pe
 // 6. Sample order (1 kg Air Freight bypassing MOQ) + initial auditEvents
 const sampleCheckout = await runMarketplaceCheckoutAgent(
   db,
-  buyer,
+  testBuyer,
   [{ batchId: 'pb-01', qtyKg: 1, orderType: 'SAMPLE' }],
   'DE',
   'CIF',
@@ -361,17 +411,26 @@ if (multiVoucher.ok) {
   assert.equal(multiVoucher.discountUsd, 50, 'Discount must apply only to Seller A ($100 * 50% = $50), never Seller B');
 }
 
-// All seeded users must use random per-user salt (salt:hash) and only 1 admin exists
-assert.ok(db.users.every((u) => u.passwordHash.includes(':')), 'Every seeded user must use random salt:hash');
-assert.equal(db.users.filter((u) => u.role === 'admin').length, 1, 'Only one admin account should be seeded');
-
-// Easy buyer & seller demo accounts retained
-const easyBuyer = db.users.find((u) => u.username === 'buyer123');
-const easySeller = db.users.find((u) => u.username === 'seller123');
-assert.ok(easyBuyer && verifyPassword('Buyer123!', easyBuyer.passwordHash));
-assert.ok(easySeller && verifyPassword('Seller123!', easySeller.passwordHash));
-const sellerProducts = db.processedBatches.filter((b) => b.supplierId === easySeller.id);
-assert.ok(sellerProducts.length >= 10, `Expected seller123 to own >=10 products, got ${sellerProducts.length}`);
+// All seeded users must use random per-user salt (salt:hash), only 1 admin + exactly 20 regional sellers, zero stale history
+const freshSeed = createSeedData();
+assert.ok(freshSeed.users.every((u) => u.passwordHash.includes(':')), 'Every seeded user must use random salt:hash');
+assert.equal(freshSeed.users.filter((u) => u.role === 'admin').length, 1, 'Only one admin account should be seeded');
+const seededSellers = freshSeed.users.filter((u) => u.role === 'supplier');
+assert.equal(seededSellers.length, 20, `Expected exactly 20 regional seller accounts, got ${seededSellers.length}`);
+assert.equal(freshSeed.users.length, 21, 'Expected only 1 admin + 20 regional sellers (no leftover old accounts)');
+assert.equal(freshSeed.partnerships.length, 0, 'Partnerships history must start clean');
+assert.equal(freshSeed.purchaseOrders.length, 0, 'Orders history must start clean');
+assert.equal((freshSeed.chatMessages || []).length, 0, 'Chat history must start clean');
+assert.equal((freshSeed.reviews || []).length, 0, 'Reviews history must start clean');
+assert.equal((freshSeed.vouchers || []).length, 0, 'Vouchers history must start clean');
+assert.equal((freshSeed.contracts || []).length, 0, 'Contracts history must start clean');
+for (const spec of REGIONAL_SELLERS_20) {
+  const acc = seededSellers.find((u) => u.username === spec.username);
+  assert.ok(acc, `Missing seller ${spec.username}`);
+  assert.equal(verifyPassword(spec.initialPassword, acc.passwordHash), true, `Password mismatch for ${spec.username}`);
+  const owned = freshSeed.processedBatches.filter((b) => b.supplierId === acc.id);
+  assert.ok(owned.length >= 1, `Seller ${spec.username} (${spec.city}) must own at least 1 product in catalog`);
+}
 
 // Contract volume enforcement (BUG-16)
 assert.equal(findActiveContract(db.contracts, 'usr-buy-1', 'pb-01', 1000)?.fixedUnitPriceUsd, 7.5);
@@ -408,7 +467,7 @@ const rejectedPo = {
   allocatedKg: 50,
   allocations: [
     {
-      supplierId: 'usr-sel-easy',
+      supplierId: 'usr-sel-01',
       supplierName: 'Koperasi Gayo Takengon',
       batchId: 'pb-01',
       batchCode: 'BTC-ACH-01',
@@ -421,20 +480,20 @@ const rejectedPo = {
 };
 const fallback = buildFallbackReallocationProposal(
   rejectedPo,
-  'usr-sel-easy',
+  'usr-sel-01',
   'Koperasi Gayo Takengon',
   db.processedBatches
 );
 assert.ok(fallback, 'AI Recovery Agent must propose a verified fallback supplier when Gate 2 is rejected');
-assert.notEqual(fallback.alternativeSupplierId, 'usr-sel-easy', 'Fallback must select a different supplier');
+assert.notEqual(fallback.alternativeSupplierId, 'usr-sel-01', 'Fallback must select a different supplier');
 assert.ok(fallback.availableKg >= 50, 'Fallback batch must have sufficient stock');
 assert.equal(fallback.status, 'PROPOSED');
 
 // 17. Split-Order grouping guarantee: distinct sellers produce distinct groups
 const splitItems = [
-  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sel-easy')!, qtyKg: 25 },
-  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sup-1')!, qtyKg: 25 },
-  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sup-2')!, qtyKg: 25 },
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sel-01')!, qtyKg: 25 },
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sel-02')!, qtyKg: 25 },
+  { batch: db.processedBatches.find((b) => b.supplierId === 'usr-sel-19')!, qtyKg: 25 },
 ];
 const groupedSellers = new Set(splitItems.map((i) => i.batch.supplierId));
 assert.equal(groupedSellers.size, 3, '3 distinct sellers must split into 3 independent store orders');

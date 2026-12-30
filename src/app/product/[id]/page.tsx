@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ProductDetailClient from '@/components/ProductDetailClient';
+import { fetchUsdIdrRate } from '@/lib/agent';
 import { getDatabase } from '@/lib/store';
 import { getActiveSellerVouchers } from '@/lib/vouchers';
 
@@ -37,7 +38,7 @@ export default async function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await getDatabase();
+  const [db, fx] = await Promise.all([getDatabase(), fetchUsdIdrRate()]);
   const batch = db.processedBatches.find((b) => b.id === id && !b.archived);
   if (!batch) notFound();
 
@@ -123,6 +124,7 @@ export default async function ProductDetailPage({
         vouchers={sellerVouchers}
         relatedBatches={relatedBatches}
         soldKg={soldKg}
+        fxRate={fx.rate}
       />
     </>
   );

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import SellerStorefrontClient from '@/components/SellerStorefrontClient';
+import { fetchUsdIdrRate } from '@/lib/agent';
 import { getDatabase } from '@/lib/store';
 import { getActiveSellerVouchers } from '@/lib/vouchers';
 
@@ -11,7 +12,7 @@ export default async function SellerStorefrontPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const db = await getDatabase();
+  const [db, fx] = await Promise.all([getDatabase(), fetchUsdIdrRate()]);
   const seller = db.users.find(
     (u) => u.id === id && (u.role === 'farmer' || u.role === 'supplier' || u.role === 'exporter')
   );
@@ -43,6 +44,7 @@ export default async function SellerStorefrontPage({
       reviews={reviews}
       vouchers={vouchers}
       avgRating={avgRating}
+      fxRate={fx.rate}
     />
   );
 }

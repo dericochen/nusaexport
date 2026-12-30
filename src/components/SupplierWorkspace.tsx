@@ -1142,6 +1142,11 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   onChange={(e) => setBatchForm({ ...batchForm, unitPriceUsd: e.target.value })}
                   className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
                 />
+                {Number(batchForm.unitPriceUsd) > 0 && (
+                  <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                    ≈ {formatIdr(Number(batchForm.unitPriceUsd) * (state.fx.rate || 16250))}/kg
+                  </p>
+                )}
               </div>
               {editingBatchId && (
                 <div className="col-span-3">
@@ -1206,6 +1211,11 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   onChange={(e) => setBatchForm({ ...batchForm, samplePriceUsd: e.target.value })}
                   className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs tabular-nums focus:border-caramel focus:outline-none"
                 />
+                {Number(batchForm.samplePriceUsd) > 0 && (
+                  <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                    ≈ {formatIdr(Number(batchForm.samplePriceUsd) * (state.fx.rate || 16250))}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-[11px] text-ink-secondary">Screen / Defect Grade</label>

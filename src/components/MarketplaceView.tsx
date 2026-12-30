@@ -147,6 +147,9 @@ export default function MarketplaceView() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [currencyOverride, setCurrencyOverride] = useState<'IDR' | 'USD' | null>(null);
+  const primaryCurrency: 'IDR' | 'USD' = currencyOverride || (lang === 'en' ? 'USD' : 'IDR');
+  const fxRate = state?.fx?.rate || 16250;
   const [aiSearchLoading, setAiSearchLoading] = useState(false);
   const [aiSearchError, setAiSearchError] = useState<string | null>(null);
   const [aiSearchResult, setAiSearchResult] = useState<{
@@ -1211,6 +1214,27 @@ export default function MarketplaceView() {
                   <option value="Honey">Honey</option>
                 </select>
 
+                <div
+                  role="group"
+                  aria-label={t('Mata uang tampilan harga', 'Display currency')}
+                  className="inline-flex items-center rounded-lg border border-caramel/45 bg-[#fdf6e7] p-0.5 text-[11px] font-bold"
+                >
+                  {(['IDR', 'USD'] as const).map((cur) => (
+                    <button
+                      key={cur}
+                      type="button"
+                      onClick={() => setCurrencyOverride(cur)}
+                      className={`rounded-md px-2.5 py-1 transition-colors ${
+                        primaryCurrency === cur
+                          ? 'bg-[#3f210e] text-[#fffdf8]'
+                          : 'text-[#5c3318] hover:text-[#1c1009]'
+                      }`}
+                    >
+                      {cur === 'IDR' ? 'Rp (IDR)' : '$ (USD)'}
+                    </button>
+                  ))}
+                </div>
+
                 <select
                   aria-label={t('Filter harga maksimal', 'Filter max price')}
                   value={maxPriceUsd}
@@ -1221,9 +1245,9 @@ export default function MarketplaceView() {
                   className="rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
                 >
                   <option value="ALL">{t('Semua harga', 'Any price')}</option>
-                  <option value="7">≤ $7 / kg</option>
-                  <option value="10">≤ $10 / kg</option>
-                  <option value="15">≤ $15 / kg</option>
+                  <option value="7">≤ {formatIdr(7 * fxRate)} ($7)/kg</option>
+                  <option value="10">≤ {formatIdr(10 * fxRate)} ($10)/kg</option>
+                  <option value="15">≤ {formatIdr(15 * fxRate)} ($15)/kg</option>
                 </select>
 
                 <select
@@ -1315,7 +1339,6 @@ export default function MarketplaceView() {
           <section className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {paginatedBatches.map((batch, idx) => {
               const inCartQty = cart[batch.id] || 0;
-              const fxRate = state?.fx.rate || 16250;
               const isWished = wishlistIds.includes(batch.id);
               const soldKg = batchMetrics.soldKg[batch.id] || 0;
               const revCount = batchMetrics.ratingCount[batch.id] || 0;
@@ -1395,16 +1418,30 @@ export default function MarketplaceView() {
                         )}
                       </div>
 
-                      {/* Price */}
+                      {/* Dual Currency Price (IDR + USD) */}
                       <div className="mt-3 flex items-baseline justify-between gap-2">
                         <div>
-                          <p className="font-mono text-xl font-semibold text-ink tabular-nums">
-                            {formatUsd(batch.unitPriceUsd)}
-                            <span className="text-xs font-normal text-ink-muted"> /kg</span>
-                          </p>
-                          <p className="font-mono text-[11px] text-ink-muted tabular-nums">
-                            ≈ {formatIdr(batch.unitPriceUsd * fxRate)}/kg
-                          </p>
+                          {primaryCurrency === 'IDR' ? (
+                            <>
+                              <p className="font-mono text-lg font-bold text-ink tabular-nums">
+                                {formatIdr(batch.unitPriceUsd * fxRate)}
+                                <span className="text-xs font-normal text-ink-muted"> /kg</span>
+                              </p>
+                              <p className="font-mono text-xs font-semibold text-accent tabular-nums">
+                                {formatUsd(batch.unitPriceUsd)} /kg
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-mono text-xl font-bold text-ink tabular-nums">
+                                {formatUsd(batch.unitPriceUsd)}
+                                <span className="text-xs font-normal text-ink-muted"> /kg</span>
+                              </p>
+                              <p className="font-mono text-xs font-semibold text-[#6d4525] tabular-nums">
+                                {formatIdr(batch.unitPriceUsd * fxRate)} /kg
+                              </p>
+                            </>
+                          )}
                         </div>
                         <div className="text-right text-xs text-ink-secondary tabular-nums">
                           <p>{t('Stok', 'Stock')} {formatKg(batch.availableKg)}</p>
@@ -1446,7 +1483,12 @@ export default function MarketplaceView() {
                           onClick={() => addToCart(batch, 1, true, true)}
                           className="rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
                         >
-                          {t('Coba 1 kg', 'Sample 1 kg')} (${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
+                          {(() => {
+                            const sampleUsd = batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2));
+                            return primaryCurrency === 'IDR'
+                              ? `${t('Coba 1 kg', 'Sample 1 kg')} (${formatIdr(sampleUsd * fxRate)})`
+                              : `${t('Coba 1 kg', 'Sample 1 kg')} ($${sampleUsd})`;
+                          })()}
                         </button>
                         <Link
                           href={`/product/${batch.id}`}
@@ -1732,13 +1774,16 @@ export default function MarketplaceView() {
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-caramel/30 pt-2.5">
                       <div>
                         <p className="font-mono text-sm font-bold text-ink">
-                          {formatUsd(subUsd)}{' '}
+                          {primaryCurrency === 'IDR' ? formatIdr(subUsd * fxRate) : formatUsd(subUsd)}{' '}
                           <span className="text-[11px] font-normal text-ink-muted">
-                            ({formatUsd(unitPrice)}/kg{disc > 0 ? ` · -${disc}%` : ''})
+                            ({primaryCurrency === 'IDR' ? `${formatIdr(unitPrice * fxRate)}/kg` : `${formatUsd(unitPrice)}/kg`}
+                            {disc > 0 ? ` · -${disc}%` : ''})
                           </span>
                         </p>
-                        <p className="font-mono text-[10px] text-ink-muted">
-                          ≈ {formatIdr(subUsd * (state.fx.rate || 16250))}
+                        <p className="font-mono text-[11px] font-semibold text-accent">
+                          {primaryCurrency === 'IDR'
+                            ? `${formatUsd(subUsd)} (${formatUsd(unitPrice)}/kg)`
+                            : `${formatIdr(subUsd * fxRate)} (${formatIdr(unitPrice * fxRate)}/kg)`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1920,11 +1965,16 @@ export default function MarketplaceView() {
                               </div>
 
                               <div className="text-right">
-                                <p className="font-mono text-xs font-semibold text-ink tabular-nums">
-                                  {formatUsd(unitPriceUsd * qtyKg)}
+                                <p className="font-mono text-xs font-bold text-ink tabular-nums">
+                                  {primaryCurrency === 'IDR'
+                                    ? formatIdr(unitPriceUsd * qtyKg * fxRate)
+                                    : formatUsd(unitPriceUsd * qtyKg)}
                                 </p>
-                                <p className="font-mono text-[11px] text-accent">
-                                  {formatUsd(unitPriceUsd)}/kg {discountPct > 0 ? t(`(Hemat ${discountPct}%)`, `(Save ${discountPct}%)`) : ''}
+                                <p className="font-mono text-[11px] text-accent tabular-nums">
+                                  {primaryCurrency === 'IDR'
+                                    ? `${formatUsd(unitPriceUsd * qtyKg)} · ${formatIdr(unitPriceUsd * fxRate)}/kg`
+                                    : `${formatIdr(unitPriceUsd * qtyKg * fxRate)} · ${formatUsd(unitPriceUsd)}/kg`}
+                                  {discountPct > 0 ? t(` (-${discountPct}%)`, ` (-${discountPct}%)`) : ''}
                                 </p>
                               </div>
                             </div>
@@ -2603,13 +2653,19 @@ export default function MarketplaceView() {
                       </div>
                     </>
                   )}
-                  <div className="flex justify-between pt-2 text-sm font-semibold text-ink">
+                  <div className="flex justify-between pt-2 text-sm font-bold text-ink">
                     <span>{t('Total Tagihan', 'Total Payable')} ({incoterms})</span>
-                    <span className="font-mono tabular-nums">{formatUsd(quote?.totalPayableUsd ?? totals.grandTotalUsd)}</span>
+                    <span className="font-mono tabular-nums">
+                      {primaryCurrency === 'IDR'
+                        ? formatIdr(quote?.totalPayableIdr ?? totals.grandTotalIdr)
+                        : formatUsd(quote?.totalPayableUsd ?? totals.grandTotalUsd)}
+                    </span>
                   </div>
-                  <p className="text-right font-mono text-[11px] text-ink-muted tabular-nums">
-                    ≈ {formatIdr(quote?.totalPayableIdr ?? totals.grandTotalIdr)}
-                    {quote ? ` · Est. Landed: ${formatUsd(quote.estimatedLandedUsd)}` : ''}
+                  <p className="text-right font-mono text-xs font-semibold text-accent tabular-nums">
+                    {primaryCurrency === 'IDR'
+                      ? `${formatUsd(quote?.totalPayableUsd ?? totals.grandTotalUsd)}`
+                      : `${formatIdr(quote?.totalPayableIdr ?? totals.grandTotalIdr)}`}
+                    {quote ? ` · Est. Landed: ${formatUsd(quote.estimatedLandedUsd)} (${formatIdr(quote.estimatedLandedUsd * fxRate)})` : ''}
                   </p>
                 </div>
 

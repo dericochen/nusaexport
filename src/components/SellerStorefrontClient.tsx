@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Copy, MapPin, MessageSquare, ShieldCheck, Star, Ticke
 import type { ProcessedBatch, ProductReview, Voucher } from '@/lib/types';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
-import { formatUsd } from './ui';
+import { formatIdr, formatUsd } from './ui';
 
 interface StorefrontProps {
   seller: {
@@ -22,6 +22,7 @@ interface StorefrontProps {
   reviews: ProductReview[];
   vouchers?: Voucher[];
   avgRating: string | null;
+  fxRate?: number;
 }
 
 export default function SellerStorefrontClient({
@@ -30,6 +31,7 @@ export default function SellerStorefrontClient({
   reviews,
   vouchers = [],
   avgRating,
+  fxRate = 16250,
 }: StorefrontProps) {
   const { lang, t } = useLang();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -196,10 +198,19 @@ export default function SellerStorefrontClient({
                     <Link href={`/product/${b.id}`} className="mt-1 block text-base font-semibold text-ink hover:text-accent">
                       {b.variety} {b.region}
                     </Link>
-                    <p className="mt-2 font-mono text-sm font-bold text-accent">
-                      ${b.unitPriceUsd.toFixed(2)}/kg · {t('Stok', 'Stock')}{' '}
-                      {b.availableKg.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg
-                    </p>
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
+                      <div>
+                        <p className="font-mono text-sm font-bold text-ink">
+                          {formatIdr(b.unitPriceUsd * fxRate)}/kg
+                        </p>
+                        <p className="font-mono text-xs font-semibold text-accent">
+                          {formatUsd(b.unitPriceUsd)}/kg
+                        </p>
+                      </div>
+                      <span className="font-mono text-[11px] text-ink-muted">
+                        {t('Stok', 'Stock')} {b.availableKg.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg
+                      </span>
+                    </div>
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <Link
                         href={`/product/${b.id}`}
