@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Ban, CheckCircle2, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
+import { Ban, Check, CheckCircle2, Copy, KeyRound, ShieldAlert, ShieldCheck, Star, UserPlus } from 'lucide-react';
 import type { Role, VerificationStatus } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
@@ -26,6 +26,75 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
     () => state.users.filter((u) => u.role !== 'admin'),
     [state.users]
   );
+
+  const adminUsers = useMemo(
+    () => state.users.filter((u) => u.role === 'admin'),
+    [state.users]
+  );
+
+  const [adminForm, setAdminForm] = useState({
+    name: '',
+    username: '',
+    email: '',
+    password: '',
+    region: 'Jakarta, Indonesia',
+  });
+  const [createdCreds, setCreatedCreds] = useState<{
+    name: string;
+    username: string;
+    email: string;
+    password: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+
+  async function handleGenerateAdmin(e: React.FormEvent) {
+    e.preventDefault();
+    await onAction(async () => {
+      const res = await fetch('/api/admin/admins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(adminForm),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal membuat akun admin baru');
+      setCreatedCreds({
+        name: data.user.name,
+        username: data.user.username,
+        email: data.user.email,
+        password: data.generatedPassword,
+      });
+      setCopiedCreds(false);
+      setAdminForm({
+        name: '',
+        username: '',
+        email: '',
+        password: '',
+        region: 'Jakarta, Indonesia',
+      });
+      onFeedback('ok', `Akun Admin @${data.user.username} berhasil dibuat.`);
+    });
+  }
+
+  function handleRandomizePassword() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let pwd = 'Nusa#';
+    const arr = new Uint8Array(10);
+    crypto.getRandomValues(arr);
+    for (let i = 0; i < arr.length; i++) pwd += chars[arr[i] % chars.length];
+    setAdminForm((prev) => ({ ...prev, password: pwd }));
+  }
+
+  async function copyCredentials() {
+    if (!createdCreds) return;
+    const text = `Admin NusaExport\nNama: ${createdCreds.name}\nUsername: ${createdCreds.username}\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}\nLogin: https://nusaexport.vercel.app/login`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      setTimeout(() => setCopiedCreds(false), 2500);
+    } catch {
+      onFeedback('err', 'Gagal menyalin otomatis. Silakan salin manual dari kotak kredensial.');
+    }
+  }
 
   const filteredUsers = useMemo(() => {
     return nonAdminUsers.filter((u) => {
@@ -374,6 +443,222 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
             </div>
           )}
         </section>
+        </div>
+      )}
+
+      {/* TAB 4: Kelola & Generate Akun Admin */}
+      {tab === 'admins' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-5">
+            <div className="flex items-center gap-2">
+              <UserPlus className="h-4 w-4 text-accent" />
+              <h1 className="text-base font-semibold text-ink">
+                {t('Generate Akun Admin Baru', 'Generate New Admin Account')}
+              </h1>
+            </div>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {t(
+                'Akun admin baru langsung aktif dan dapat membuka Control Panel ini tanpa verifikasi email ulang.',
+                'Generated admin accounts are immediately active and can access this Control Panel without email confirmation.'
+              )}
+            </p>
+
+            <form onSubmit={handleGenerateAdmin} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  {t('Nama lengkap admin', 'Admin full name')}
+                  <span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                </label>
+                <input
+                  required
+                  value={adminForm.name}
+                  onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
+                  placeholder={t('Contoh: Admin Operasional Bali', 'e.g., Operations Admin Bali')}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  {t('Username login', 'Login username')}
+                  <span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                </label>
+                <input
+                  required
+                  minLength={4}
+                  value={adminForm.username}
+                  onChange={(e) => setAdminForm({ ...adminForm, username: e.target.value })}
+                  placeholder={t('Contoh: adminkopi_bali', 'e.g., adminkopi_bali')}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  {t('Email (kosongkan untuk otomatis)', 'Email (blank for auto)')}
+                </label>
+                <input
+                  type="email"
+                  value={adminForm.email}
+                  onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                  placeholder={t('nama@nusaexport.id', 'name@nusaexport.id')}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-ink-secondary">
+                    {t('Password (kosongkan = acak otomatis)', 'Password (blank = auto-random)')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRandomizePassword}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                  >
+                    <KeyRound className="h-3 w-3" /> {t('Acak Password', 'Randomize')}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  minLength={8}
+                  value={adminForm.password}
+                  onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                  placeholder={t('Kosongkan untuk generate otomatis', 'Leave blank to auto-generate')}
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-secondary">
+                  {t('Kota / Wilayah tugas', 'Region / City')}
+                </label>
+                <input
+                  value={adminForm.region}
+                  onChange={(e) => setAdminForm({ ...adminForm, region: e.target.value })}
+                  placeholder="Jakarta, Indonesia"
+                  className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+              >
+                <UserPlus className="h-4 w-4" />
+                {busy
+                  ? t('Membuat akun admin...', 'Generating admin...')
+                  : t('Generate Akun Admin', 'Generate Admin Account')}
+              </button>
+            </form>
+
+            {createdCreds && (
+              <div className="mt-5 rounded-xl border border-accent/35 bg-accent-soft p-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-accent">
+                    {t('Kredensial Admin Baru (Tampil Sekali)', 'New Admin Credentials (Shown Once)')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={copyCredentials}
+                    className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent-hover"
+                  >
+                    {copiedCreds ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedCreds ? t('Tersalin', 'Copied') : t('Salin', 'Copy')}
+                  </button>
+                </div>
+                <div className="mt-2.5 space-y-1 rounded-lg border border-border bg-surface p-3 font-mono text-[11px] text-ink">
+                  <p><span className="text-ink-muted">Nama:</span> {createdCreds.name}</p>
+                  <p><span className="text-ink-muted">Username:</span> <strong>{createdCreds.username}</strong></p>
+                  <p><span className="text-ink-muted">Email:</span> {createdCreds.email}</p>
+                  <p><span className="text-ink-muted">Password:</span> <strong className="text-[#8a2f22]">{createdCreds.password}</strong></p>
+                </div>
+                <p className="mt-2 text-[11px] text-ink-secondary">
+                  {t(
+                    'Simpan password ini sekarang. Demi keamanan, password disimpan terenkripsi dan tidak bisa ditampilkan ulang.',
+                    'Save this password now. For security, passwords are stored hashed and cannot be retrieved again.'
+                  )}
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-border bg-surface p-6 lg:col-span-7">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-ink">
+                  {t('Daftar Akun Admin Aktif', 'Admin Accounts Directory')}
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  {t(
+                    `Total ${adminUsers.length} akun admin terdaftar. Admin utama (adminkopi123) terlindungi dari penonaktifan.`,
+                    `${adminUsers.length} admin account(s) registered. Primary admin (adminkopi123) is protected.`
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {adminUsers.map((adm) => {
+                const isPrimary = adm.id === 'usr-adm-1' || adm.username === 'adminkopi123';
+                const isSelf = adm.id === state.currentUser?.id;
+                return (
+                  <div
+                    key={adm.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-canvas p-4 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-ink">{adm.name}</p>
+                        {isPrimary && (
+                          <span className="rounded bg-roast px-2 py-0.5 font-mono text-[10px] font-semibold text-crema">
+                            {t('Admin Utama', 'Primary')}
+                          </span>
+                        )}
+                        {isSelf && (
+                          <span className="rounded bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent">
+                            {t('Anda', 'You')}
+                          </span>
+                        )}
+                        <StatusBadge status={adm.verificationStatus} />
+                      </div>
+                      <p className="mt-1 font-mono text-[11px] text-ink-secondary">
+                        @{adm.username} · {adm.email}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        {adm.region} · {t('Dibuat', 'Created')} {adm.createdAt.slice(0, 10)}
+                      </p>
+                    </div>
+
+                    {!isPrimary && !isSelf && (
+                      <div className="flex items-center gap-2">
+                        {adm.verificationStatus === 'SUSPENDED' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setUserStatus(adm.id, 'VERIFIED')}
+                            className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {t('Aktifkan', 'Reactivate')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setUserStatus(adm.id, 'SUSPENDED')}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-1.5 text-xs font-medium text-[#8a2f22] hover:bg-[#f2dedb] disabled:opacity-50"
+                          >
+                            <Ban className="h-3.5 w-3.5" /> {t('Nonaktifkan', 'Suspend')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       )}
     </div>

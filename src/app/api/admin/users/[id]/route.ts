@@ -26,8 +26,11 @@ export async function POST(
 
   const target = db.users.find((u) => u.id === id);
   if (!target) return NextResponse.json({ error: 'Akun tidak ditemukan' }, { status: 404 });
-  if (target.role === 'admin') {
+  if (target.id === 'usr-adm-1' || target.username === 'adminkopi123') {
     return NextResponse.json({ error: 'Status akun Admin utama tidak dapat diubah' }, { status: 400 });
+  }
+  if (target.id === admin.id) {
+    return NextResponse.json({ error: 'Anda tidak dapat menonaktifkan akun sendiri' }, { status: 400 });
   }
 
   target.verificationStatus = body.verificationStatus;

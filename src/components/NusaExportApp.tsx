@@ -165,6 +165,12 @@ export default function NusaExportApp() {
           },
           { id: 'listings', label: t('Kurasi Katalog', 'Catalog Curation'), icon: Store },
           { id: 'orders', label: t('Monitoring & Sengketa', 'Orders & Disputes'), icon: ClipboardList },
+          {
+            id: 'admins',
+            label: t('Kelola Admin', 'Manage Admins'),
+            icon: Users,
+            badge: state.users.filter((u) => u.role === 'admin').length,
+          },
         ]
       : user.role === 'exporter'
       ? [
