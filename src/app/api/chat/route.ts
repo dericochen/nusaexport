@@ -1,11 +1,12 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
+import { fetchUsdIdrRate } from '@/lib/agent';
 import { getActiveSessionUser } from '@/lib/auth';
+import { generateStoreLockedAiReply } from '@/lib/local-ai';
 import {
   createNotification,
   getChatMessagesForUser,
   getDatabase,
-  getStorageMode,
   getUserById,
   insertChatMessageRow,
   markConversationReadInDb,
@@ -93,6 +94,8 @@ export async function GET(req: Request) {
   return NextResponse.json({
     myPreferredLang: user.preferredLang || 'id',
     activePartnerLang: activePartner?.preferredLang || 'id',
+    activePartnerStoreHours: activePartner?.storeHours || null,
+    activePartnerAiAutoReply: activePartner ? activePartner.aiAutoReply !== false : false,
     messages: filtered,
     threads: Array.from(threadMap.values()).sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
   });
@@ -123,9 +126,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Penerima dan isi pesan wajib diisi.' }, { status: 400 });
   }
 
-  const isSupabase = getStorageMode() === 'supabase';
-  const db = isSupabase ? null : await getDatabase();
-  const partner = isSupabase ? await getUserById(partnerId) : db!.users.find((u) => u.id === partnerId) || null;
+  const db = await getDatabase();
+  const partner = db.users.find((u) => u.id === partnerId) || (await getUserById(partnerId));
   if (!partner) {
     return NextResponse.json({ error: 'Akun tujuan tidak ditemukan.' }, { status: 404 });
   }
@@ -155,11 +157,69 @@ export async function POST(req: Request) {
     translatedText: tr.translatedText,
     translatedToLang: tr.translatedToLang,
     translationEngine: tr.engine,
+    isAiReply: false,
     readByRecipientAt: null,
     createdAt: new Date().toISOString(),
   };
 
-  await insertChatMessageRow(msg, db || undefined);
+  await insertChatMessageRow(msg, db);
+
+  // Store-locked NusaAI Auto-Reply when a Buyer messages a Seller with AI assistant enabled
+  let aiReplyMessage: ChatMessage | null = null;
+  const senderIsBuyer = sender.role === 'buyer' || sender.role === 'exporter';
+  const partnerIsSeller = partner.role === 'supplier' || partner.role === 'farmer';
+  if (senderIsBuyer && partnerIsSeller && partner.aiAutoReply !== false) {
+    try {
+      const fx = await fetchUsdIdrRate();
+      // STRICT STORE LOCK: pass ONLY this specific seller's products & vouchers
+      const sellerOnlyBatches = db.processedBatches.filter((b) => b.supplierId === partner.id);
+      const sellerOnlyVouchers = (db.vouchers || []).filter((v) => v.sellerId === partner.id);
+      const aiRes = await generateStoreLockedAiReply({
+        message: text,
+        buyerLang: sender.preferredLang === 'en' ? 'en' : 'id',
+        seller: partner,
+        sellerBatches: sellerOnlyBatches,
+        sellerVouchers: sellerOnlyVouchers,
+        fxRate: fx.rate,
+        activeBatchId: body.batchId ? String(body.batchId) : undefined,
+      });
+
+      if (aiRes.shouldReply && aiRes.replyText) {
+        const replyCreatedAt = new Date(Date.now() + 250).toISOString();
+        aiReplyMessage = {
+          id: `msg-ai-${crypto.randomBytes(5).toString('hex')}`,
+          threadId,
+          buyerId,
+          sellerId,
+          senderId: partner.id,
+          senderName: partner.organization || partner.name,
+          senderRole: partner.role,
+          batchId: body.batchId ? String(body.batchId) : undefined,
+          originalText: aiRes.replyText,
+          detectedLang: sender.preferredLang === 'en' ? 'en' : 'id',
+          translatedText: aiRes.replyText,
+          translatedToLang: sender.preferredLang === 'en' ? 'en' : 'id',
+          translationEngine: aiRes.engine,
+          isAiReply: true,
+          readByRecipientAt: null,
+          createdAt: replyCreatedAt,
+        };
+        await insertChatMessageRow(aiReplyMessage, db);
+
+        if (aiRes.escalatedToHuman) {
+          await createNotification({
+            userId: partner.id,
+            type: 'CHAT',
+            title: `Butuh Balasan Penjual: ${sender.organization || sender.name}`,
+            body: `NusaAI mengalihkan chat pembeli kepada Anda: "${text.slice(0, 90)}"`,
+            href: `/dashboard?tab=chat&partnerId=${encodeURIComponent(sender.id)}`,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('[chat-nusaai] Store assistant failed non-fatally:', err);
+    }
+  }
 
   await createNotification({
     userId: partner.id,
@@ -172,6 +232,7 @@ export async function POST(req: Request) {
   return NextResponse.json(
     {
       message: msg,
+      aiReplyMessage,
       translationError: tr.error || null,
     },
     { status: 201 }

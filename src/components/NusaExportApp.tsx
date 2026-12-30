@@ -90,6 +90,10 @@ export default function NusaExportApp() {
       const res = await fetch('/api/state', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok) {
+        if (data.needsEmailVerification) {
+          router.replace(`/verify-pending?email=${encodeURIComponent(data.pendingEmail || '')}`);
+          return;
+        }
         if (!data.currentUser) {
           router.replace(data.suspended ? '/login?suspended=1' : '/login');
           return;
@@ -186,35 +190,36 @@ export default function NusaExportApp() {
       ? [
           {
             id: 'main',
-            label: t('Produk & Pesanan', 'Products & Orders'),
-            icon: Factory,
+            label: t('Pesanan Masuk', 'Incoming Orders'),
+            icon: ClipboardList,
             badge: state.purchaseOrders.filter(
               (po) =>
                 po.status === 'AWAITING_SUPPLIERS' &&
                 po.allocations.some((a) => a.supplierId === user.id && !a.approvedAt && !a.rejectedAt)
             ).length,
           },
-          { id: 'analytics', label: t('Analitik & Laporan', 'Analytics & CSV'), icon: BarChart3 },
-          { id: 'harvest', label: t('Data Panen (EUDR)', 'Farm Harvests (EUDR)'), icon: Sprout },
+          { id: 'products', label: t('Produk & Stok', 'Products & Stock'), icon: Factory },
+          { id: 'analytics', label: t('Laporan Penjualan', 'Sales Report'), icon: BarChart3 },
+          { id: 'harvest', label: t('Catatan Panen', 'Harvest Notes'), icon: Sprout },
           { id: 'vouchers', label: t('Voucher Diskon', 'Promo Vouchers'), icon: TicketPercent },
           {
             id: 'chat',
-            label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'),
+            label: t('Chat & NusaAI', 'Chat & NusaAI'),
             icon: MessageSquare,
             badge: state.unreadChatCount || 0,
           },
-          { id: 'contracts', label: t('Kontrak Tahunan', 'Annual Contracts'), icon: Handshake },
-          { id: 'profile', label: t('Akun & Rekening', 'Account & Bank'), icon: Settings2 },
+          { id: 'contracts', label: t('Langganan Pasokan', 'Supply Plans'), icon: Handshake },
+          { id: 'profile', label: t('Profil Toko & NusaAI', 'Store & NusaAI'), icon: Settings2 },
         ]
       : [
           { id: 'main', label: t('Pesanan Saya', 'My Orders'), icon: ShoppingBag },
           {
             id: 'chat',
-            label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'),
+            label: t('Chat & NusaAI', 'Chat & NusaAI'),
             icon: MessageSquare,
             badge: state.unreadChatCount || 0,
           },
-          { id: 'contracts', label: t('Kontrak Tahunan', 'Annual Contracts'), icon: Handshake },
+          { id: 'contracts', label: t('Langganan Pasokan', 'Supply Plans'), icon: Handshake },
           { id: 'profile', label: t('Akun & Alamat', 'Account & Addresses'), icon: Settings2 },
         ];
 

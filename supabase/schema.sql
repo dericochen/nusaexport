@@ -20,6 +20,9 @@ create table if not exists public.nusa_users (
   bank_name text,
   bank_account_no text,
   bank_account_name text,
+  store_hours text,
+  ai_auto_reply boolean not null default true,
+  store_faq_notes text,
   preferred_lang text not null default 'id' check (preferred_lang in ('id', 'en')),
   use_consolidator_license boolean not null default false,
   saved_addresses jsonb not null default '[]'::jsonb,
@@ -210,6 +213,7 @@ create table if not exists public.chat_messages (
   translated_text text,
   translated_to_lang text,
   translation_engine text,
+  is_ai_reply boolean not null default false,
   read_by_recipient_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -256,6 +260,9 @@ create table if not exists public.supply_contracts (
   fixed_unit_price_usd numeric not null check (fixed_unit_price_usd > 0),
   committed_kg_per_year numeric not null check (committed_kg_per_year > 0),
   fulfilled_kg numeric not null default 0 check (fulfilled_kg >= 0),
+  delivery_schedule text,
+  qty_per_delivery_kg numeric,
+  payment_terms text,
   start_date timestamptz not null,
   end_date timestamptz not null,
   terms text not null default '',
@@ -279,6 +286,23 @@ create table if not exists public.webhook_events (
   digest text not null default ''
 );
 alter table public.webhook_events enable row level security;
+
+create table if not exists public.nusa_ai_knowledge (
+  id text primary key,
+  kind text not null,
+  input_key text not null,
+  target_lang text not null default '',
+  input_text text not null,
+  output_json jsonb not null,
+  confidence numeric not null default 0.9,
+  verified_by_cloud boolean not null default false,
+  correction_count integer not null default 0,
+  hits integer not null default 1,
+  updated_at timestamptz not null default now()
+);
+alter table public.nusa_ai_knowledge enable row level security;
+create unique index if not exists idx_nusa_ai_knowledge_unique on public.nusa_ai_knowledge (kind, input_key, target_lang);
+create index if not exists idx_nusa_ai_knowledge_kind on public.nusa_ai_knowledge (kind, updated_at desc);
 
 create index if not exists idx_agent_runs_exporter_id on public.agent_runs (exporter_id);
 create index if not exists idx_agent_runs_po_id on public.agent_runs (po_id);

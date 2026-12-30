@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
+  Clock,
   FileDown,
   Handshake,
   Languages,
@@ -12,12 +14,13 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  ShoppingCart,
   Star,
   TicketPercent,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { SUPPORTED_CHAT_LANGS } from '@/lib/translate';
+import { formatAiEngineLabel, SUPPORTED_CHAT_LANGS } from '@/lib/ai-labels';
 import type { ChatMessage, ComplaintCategory, PurchaseOrder, SupplyContract, Voucher } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import { AppState, formatIdr, formatUsd, StatusBadge } from './ui';
@@ -54,15 +57,23 @@ async function compressProofImage(file: File): Promise<string> {
 export function PdfGuideButton({ role }: { role: 'buyer' | 'seller' }) {
   const { t } = useLang();
   return (
-    <a
-      href={`/api/guides/${role}`}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg border border-caramel/50 bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#3f210e] hover:bg-[#e7d0ab]"
-    >
-      <FileDown className="h-3.5 w-3.5" />
-      {role === 'seller' ? t('Panduan Seller (PDF)', 'Seller Guide (PDF)') : t('Panduan Buyer (PDF)', 'Buyer Guide (PDF)')}
-    </a>
+    <div className="inline-flex flex-wrap items-center gap-1.5">
+      <a
+        href={`/guide?role=${role}`}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-accent/35 bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent hover:text-white transition-colors"
+      >
+        {role === 'seller' ? t('Panduan Bergambar Seller', 'Visual Seller Guide') : t('Panduan Bergambar Buyer', 'Visual Buyer Guide')}
+      </a>
+      <a
+        href={`/api/guides/${role}`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-caramel/50 bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#3f210e] hover:bg-[#e7d0ab]"
+      >
+        <FileDown className="h-3.5 w-3.5" />
+        {role === 'seller' ? t('Unduh PDF Seller', 'Download Seller PDF') : t('Unduh PDF Buyer', 'Download Buyer PDF')}
+      </a>
+    </div>
   );
 }
 
@@ -455,7 +466,7 @@ export function BuyerOrderExtras({
             >
               {unreviewedAllocs.map((a) => (
                 <option key={a.batchId} value={a.batchId}>
-                  {a.batchCode} — {a.supplierName} ({a.allocatedKg} kg)
+                  {a.supplierName} ({a.allocatedKg} kg)
                 </option>
               ))}
             </select>
@@ -878,8 +889,8 @@ export function VoucherManagerPanel({
       onFeedback(
         'ok',
         t(
-          `Voucher ${d.voucher.code} berhasil dibuat (anti-bentrok checkout bersamaan).`,
-          `Voucher ${d.voucher.code} created with atomic concurrent-checkout protection.`
+          `Voucher ${d.voucher.code} berhasil dibuat (aman dari pemakaian ganda bersamaan).`,
+          `Voucher ${d.voucher.code} created with simultaneous-checkout protection.`
         )
       );
       setForm({ ...form, code: '', description: '' });
@@ -905,7 +916,7 @@ export function VoucherManagerPanel({
         <p className="text-xs text-ink-secondary">
           {t(
             'Jika diset 1× pakai dan 2 pembeli checkout bersamaan, sistem otomatis menolak salah satunya.',
-            'If set to 1 use and 2 buyers check out simultaneously, atomic locks reject the second one.'
+            'If set to 1 use and 2 buyers check out at the exact same moment, the system automatically rejects the second one.'
           )}
         </p>
         <input
@@ -1055,6 +1066,8 @@ export function ChatTranslatePanel({
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [partnerId, setPartnerId] = useState(initialPartnerId || '');
   const [activePartnerLang, setActivePartnerLang] = useState<string>('id');
+  const [activePartnerStoreHours, setActivePartnerStoreHours] = useState<string | null>(null);
+  const [activePartnerAiAutoReply, setActivePartnerAiAutoReply] = useState<boolean>(false);
   const [attachedBatchId, setAttachedBatchId] = useState<string | undefined>(initialBatchId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState(initialDraft || '');
@@ -1088,12 +1101,12 @@ export function ChatTranslatePanel({
     ? [
         t('Stok siap kirim minggu ini.', 'Stock is ready to ship this week.'),
         t('Untuk order grosir tersedia diskon tambahan.', 'Extra bulk discounts are available for wholesale orders.'),
-        t('Silakan ajukan kontrak harga tetap jika rutin.', 'Feel free to propose a fixed-price annual contract.'),
+        t('Silakan ajukan langganan pasokan rutin jika ingin harga tetap.', 'Feel free to set up a recurring supply plan for steady pricing.'),
       ]
     : [
         t('Halo, apakah stok ini masih tersedia?', 'Hi, is this coffee stock still available?'),
-        t('Bisa nego harga untuk pembelian grosir?', 'Can we negotiate a wholesale bulk price?'),
-        t('Estimasi kirim ke alamat saya berapa hari?', 'How many days is delivery to my address?'),
+        t('Jam operasional & alamat toko di mana?', 'What are your store hours and address?'),
+        t('Apakah ada voucher atau diskon grosir?', 'Are there any active vouchers or wholesale discounts?'),
       ];
 
   // Only show users who already have real chat messages, plus an active deep-link target if opened from Marketplace/Store/Order.
@@ -1123,6 +1136,8 @@ export function ChatTranslatePanel({
       const d = await res.json();
       setThreads(d.threads || []);
       if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
+      setActivePartnerStoreHours(d.activePartnerStoreHours || null);
+      setActivePartnerAiAutoReply(Boolean(d.activePartnerAiAutoReply));
       if (activeId) {
         setMessages(d.messages || []);
       } else {
@@ -1226,6 +1241,8 @@ export function ChatTranslatePanel({
           const serverThreads = (d.threads || []) as typeof threads;
           setThreads(serverThreads);
           if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
+          setActivePartnerStoreHours(d.activePartnerStoreHours || null);
+          setActivePartnerAiAutoReply(Boolean(d.activePartnerAiAutoReply));
           if (partnerId) {
             setMessages(d.messages || []);
           } else if (serverThreads.length > 0) {
@@ -1302,8 +1319,6 @@ export function ChatTranslatePanel({
     }
   }
 
-  const activeThread = visibleThreads.find((th) => th.partnerId === partnerId);
-  const partnerLangCode = (activeThread?.partnerLang || activePartnerLang || 'id').toUpperCase();
   const isAnyTranslating = Object.keys(translatingIds).length > 0;
 
   return (
@@ -1311,14 +1326,26 @@ export function ChatTranslatePanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-            <MessageSquare className="h-4 w-4 text-accent" /> {t('Chat & Terjemahan AI Otomatis', 'Chat & Automatic AI Translation')}
+            <MessageSquare className="h-4 w-4 text-accent" /> {t('Chat Toko & Asisten NusaAI', 'Store Chat & NusaAI Assistant')}
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
             {t(
-              `AI otomatis mendeteksi bahasa (Indonesia, Inggris, Jerman, Jepang, Arab, dll.) lalu menerjemahkan langsung ke bahasa pilihan Anda (${targetLang.toUpperCase()}) & lawan bicara (${partnerLangCode}).`,
-              `AI automatically detects any language (Indonesian, English, German, Japanese, Arabic, etc.) and translates directly into your chosen language (${targetLang.toUpperCase()}) & partner's language (${partnerLangCode}).`
+              `NusaAI otomatis menerjemahkan pesan ke bahasa pilihan Anda (${targetLang.toUpperCase()}) & membantu menjawab info stok/harga khusus toko terkait.`,
+              `NusaAI automatically translates messages into your language (${targetLang.toUpperCase()}) & helps answer store-specific stock/price questions.`
             )}
           </p>
+          {!isSeller && activePartnerAiAutoReply && partnerId && (
+            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-accent/25 bg-accent-soft/60 px-2.5 py-1 text-[11px] text-accent">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <Bot className="h-3.5 w-3.5" /> {t('Asisten NusaAI Toko Aktif', 'Store NusaAI Assistant Active')}
+              </span>
+              {activePartnerStoreHours && (
+                <span className="inline-flex items-center gap-1 text-ink-secondary">
+                  <Clock className="h-3 w-3" /> {activePartnerStoreHours}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1554,7 +1581,7 @@ export function ChatTranslatePanel({
                           <span>
                             {m.senderName} · {effectiveDetected}
                             {hasRealDiff ? ` → ${effectiveToLang.toUpperCase()}` : ''}
-                            {effectiveEngine !== 'passthrough' ? ` (${effectiveEngine})` : ''}
+                            {effectiveEngine !== 'passthrough' ? ` (${formatAiEngineLabel(effectiveEngine, lang === 'en')})` : ''}
                             {mine ? (m.readByRecipientAt ? ' · ✓✓' : ' · ✓') : ''}
                           </span>
 
@@ -1585,6 +1612,21 @@ export function ChatTranslatePanel({
                             </button>
                           )}
                         </div>
+                        {m.isAiReply && (
+                          <div
+                            className={`mt-1.5 flex items-center gap-1 border-t pt-1 text-[10px] ${
+                              mine ? 'border-white/20 text-white/85' : 'border-border/60 text-accent'
+                            }`}
+                          >
+                            <Bot className="h-3 w-3 shrink-0" />
+                            <span>
+                              {t(
+                                'Dijawab otomatis oleh NusaAI (khusus info toko ini)',
+                                'Answered automatically by NusaAI (store-specific info)'
+                              )}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -1629,7 +1671,7 @@ export function ChatTranslatePanel({
   );
 }
 
-/** Annual Fixed-Price Supply Contracts (dual approval by BOTH Buyer & Seller) */
+/** Realistic Recurring Wholesale Supply Plans (dual approval by Buyer & Seller) */
 export function SupplyContractsPanel({
   state,
   onChanged,
@@ -1642,21 +1684,37 @@ export function SupplyContractsPanel({
   const { lang, t } = useLang();
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
+  const fxRate = state.fx?.rate || 16250;
   const [contracts, setContracts] = useState<SupplyContract[]>(state.contracts || []);
   const [busy, setBusy] = useState(false);
   const myBatches = isSeller
-    ? state.processedBatches.filter((b) => b.supplierId === me?.id)
-    : state.processedBatches.filter((b) => b.status === 'READY');
+    ? state.processedBatches.filter((b) => b.supplierId === me?.id && !b.archived)
+    : state.processedBatches.filter((b) => b.status === 'READY' && !b.archived);
   const buyers = state.users.filter((u) => u.role === 'buyer' || u.role === 'exporter');
 
+  const firstBatch = myBatches[0];
   const [form, setForm] = useState({
-    batchId: myBatches[0]?.id || '',
+    batchId: firstBatch?.id || '',
     counterpartyId: buyers[0]?.id || '',
-    fixedUnitPriceUsd: '8.20',
-    committedKgPerYear: '1000',
-    durationMonths: '12',
+    fixedUnitPriceUsd: firstBatch ? String(Number((firstBatch.unitPriceUsd * 0.95).toFixed(2))) : '8.20',
+    deliverySchedule: 'MONTHLY' as 'MONTHLY' | 'BI_MONTHLY' | 'HARVEST',
+    qtyPerDeliveryKg: String(Math.max(25, firstBatch?.minOrderKg || 25)),
+    durationMonths: '6',
+    paymentTerms: 'Transfer bank 100% sebelum barang dikirim',
     terms: '',
   });
+
+  const selectedBatch = myBatches.find((b) => b.id === form.batchId) || firstBatch;
+  const monthsNum = Number(form.durationMonths) || 6;
+  const deliveriesCount =
+    form.deliverySchedule === 'MONTHLY'
+      ? monthsNum
+      : form.deliverySchedule === 'BI_MONTHLY'
+      ? Math.max(1, Math.round(monthsNum / 2))
+      : Math.max(1, Math.round(monthsNum / 3));
+  const totalCommittedKg = Math.round((Number(form.qtyPerDeliveryKg) || 0) * deliveriesCount);
+  const fairMinUsd = selectedBatch ? Number((selectedBatch.unitPriceUsd * 0.75).toFixed(2)) : 1;
+  const fairMaxUsd = selectedBatch ? Number((selectedBatch.unitPriceUsd * 1.25).toFixed(2)) : 100;
 
   const load = useCallback(async () => {
     const res = await fetch('/api/contracts', { cache: 'no-store' });
@@ -1690,18 +1748,21 @@ export function SupplyContractsPanel({
           batchId: form.batchId,
           counterpartyId: isSeller ? form.counterpartyId : undefined,
           fixedUnitPriceUsd: Number(form.fixedUnitPriceUsd),
-          committedKgPerYear: Number(form.committedKgPerYear),
-          durationMonths: Number(form.durationMonths),
+          deliverySchedule: form.deliverySchedule,
+          qtyPerDeliveryKg: Number(form.qtyPerDeliveryKg),
+          committedKgPerYear: totalCommittedKg,
+          durationMonths: monthsNum,
+          paymentTerms: form.paymentTerms,
           terms: form.terms,
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || t('Gagal membuat kontrak', 'Failed to create contract'));
+      if (!res.ok) throw new Error(d.error || t('Gagal membuat rencana pasokan', 'Failed to create supply plan'));
       onFeedback(
         'ok',
         t(
-          `Draft kontrak ${d.contract.contractNumber} diajukan. Aktif setelah disetujui kedua pihak.`,
-          `Contract draft ${d.contract.contractNumber} submitted. Activates once both parties approve.`
+          `Rencana pasokan rutin ${d.contract.contractNumber} terkirim! Aktif setelah disetujui kedua pihak.`,
+          `Recurring supply plan ${d.contract.contractNumber} submitted! Activates once both sides approve.`
         )
       );
       await load();
@@ -1726,8 +1787,8 @@ export function SupplyContractsPanel({
       onFeedback(
         'ok',
         d.contract.status === 'ACTIVE'
-          ? t('Kontrak AKTIF! Harga terkunci 1 tahun penuh bagi kedua pihak.', 'Contract ACTIVE! Unit price is now locked for 1 full year.')
-          : t('Keputusan kontrak tersimpan.', 'Contract decision saved.')
+          ? t('Langganan Pasokan AKTIF! Harga kesepakatan kini berlaku otomatis saat checkout.', 'Supply Plan ACTIVE! Agreed pricing now applies automatically at checkout.')
+          : t('Keputusan tersimpan.', 'Decision saved.')
       );
       await load();
       await onChanged();
@@ -1738,143 +1799,269 @@ export function SupplyContractsPanel({
     }
   }
 
+  const scheduleLabel = (s?: SupplyContract['deliverySchedule']) =>
+    s === 'BI_MONTHLY'
+      ? t('Setiap 2 Bulan', 'Every 2 Months')
+      : s === 'HARVEST'
+      ? t('Per Musim Panen (3 Bln)', 'Per Harvest (3 Mo)')
+      : t('Setiap Bulan', 'Monthly');
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <form onSubmit={propose} className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Handshake className="h-4 w-4 text-accent" /> {t('Ajukan Kontrak Harga Tetap', 'Propose Fixed-Price Contract')}
+          <Handshake className="h-4 w-4 text-accent" />{' '}
+          {t('Langganan Pasokan Kopi Rutin', 'Recurring Coffee Supply Plan')}
         </h2>
-        <p className="text-xs text-ink-secondary">
+        <p className="text-xs leading-relaxed text-ink-secondary">
           {t(
-            'Bisa diajukan Buyer ke Seller atau sebaliknya. Jika disetujui keduanya, harga tetap terkunci 1 tahun meski harga katalog berubah.',
-            'Either Buyer or Seller can propose. Once both approve, the unit price stays locked even if catalog prices change.'
+            'Cocok untuk kedai kopi, roastery, atau eksportir yang butuh kiriman rutin tiap bulan/musim panen dengan harga terjaga (±25% dari katalog) dan jadwal kirim jelas.',
+            'Ideal for cafes, roasteries, or buyers needing regular monthly/harvest deliveries with fair locked pricing (±25% of catalog) and clear delivery terms.'
           )}
         </p>
-        <select
-          required
-          value={form.batchId}
-          onChange={(e) => setForm({ ...form, batchId: e.target.value })}
-          className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
-        >
-          {myBatches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.code} — {b.variety} {b.region} (${b.unitPriceUsd}/kg)
-            </option>
-          ))}
-        </select>
-        {isSeller && (
+
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
+            {t('Pilih Produk Kopi', 'Select Coffee Product')}
+          </label>
           <select
-            value={form.counterpartyId}
-            onChange={(e) => setForm({ ...form, counterpartyId: e.target.value })}
+            required
+            value={form.batchId}
+            onChange={(e) => {
+              const nextBatch = myBatches.find((b) => b.id === e.target.value);
+              setForm({
+                ...form,
+                batchId: e.target.value,
+                fixedUnitPriceUsd: nextBatch ? String(Number((nextBatch.unitPriceUsd * 0.95).toFixed(2))) : form.fixedUnitPriceUsd,
+                qtyPerDeliveryKg: nextBatch ? String(Math.max(25, nextBatch.minOrderKg)) : form.qtyPerDeliveryKg,
+              });
+            }}
             className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
           >
-            {buyers.map((b) => (
+            {myBatches.map((b) => (
               <option key={b.id} value={b.id}>
-                Buyer: {b.organization || b.name} ({b.region})
+                {b.variety} {b.region} — {formatIdr(Math.round(b.unitPriceUsd * fxRate))}/kg (${b.unitPriceUsd}/kg)
               </option>
             ))}
           </select>
-        )}
-        <div className="grid grid-cols-3 gap-2">
+        </div>
+
+        {isSeller && (
           <div>
-            <label className="text-[10px] text-ink-muted">{t('Harga tetap ($/kg)', 'Fixed price ($/kg)')}</label>
+            <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
+              {t('Pilih Pembeli Langganan', 'Select Buyer')}
+            </label>
+            <select
+              value={form.counterpartyId}
+              onChange={(e) => setForm({ ...form, counterpartyId: e.target.value })}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
+            >
+              {buyers.length === 0 ? (
+                <option value="">{t('Belum ada akun pembeli terdaftar', 'No registered buyers yet')}</option>
+              ) : (
+                buyers.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.organization || b.name} ({b.region})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="mb-1 block text-[10px] text-ink-muted">{t('Jadwal Pengiriman', 'Delivery Frequency')}</label>
+            <select
+              value={form.deliverySchedule}
+              onChange={(e) => setForm({ ...form, deliverySchedule: e.target.value as 'MONTHLY' | 'BI_MONTHLY' | 'HARVEST' })}
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+            >
+              <option value="MONTHLY">{t('Setiap Bulan', 'Monthly')}</option>
+              <option value="BI_MONTHLY">{t('Setiap 2 Bulan', 'Every 2 Months')}</option>
+              <option value="HARVEST">{t('Per Musim Panen (3 Bln)', 'Per Harvest (3 Mo)')}</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] text-ink-muted">{t('Durasi Langganan', 'Plan Duration')}</label>
+            <select
+              value={form.durationMonths}
+              onChange={(e) => setForm({ ...form, durationMonths: e.target.value })}
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+            >
+              <option value="3">{t('3 Bulan', '3 Months')}</option>
+              <option value="6">{t('6 Bulan (Populer)', '6 Months (Popular)')}</option>
+              <option value="12">{t('12 Bulan (1 Tahun)', '12 Months (1 Year)')}</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] text-ink-muted">
+              {t('Jumlah per Kirim (kg)', 'Qty per Shipment (kg)')}
+            </label>
+            <input
+              type="number"
+              min={selectedBatch?.minOrderKg || 20}
+              required
+              value={form.qtyPerDeliveryKg}
+              onChange={(e) => setForm({ ...form, qtyPerDeliveryKg: e.target.value })}
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[10px] text-ink-muted">
+              {t('Harga Kesepakatan ($/kg)', 'Agreed Price ($/kg)')}
+            </label>
             <input
               type="number"
               step="0.05"
+              min={fairMinUsd}
+              max={fairMaxUsd}
               required
               value={form.fixedUnitPriceUsd}
               onChange={(e) => setForm({ ...form, fixedUnitPriceUsd: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2 py-1.5 font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label className="text-[10px] text-ink-muted">{t('Volume (kg/thn)', 'Volume (kg/yr)')}</label>
-            <input
-              type="number"
-              min={50}
-              required
-              value={form.committedKgPerYear}
-              onChange={(e) => setForm({ ...form, committedKgPerYear: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2 py-1.5 font-mono text-xs"
-            />
-          </div>
-          <div>
-            <label className="text-[10px] text-ink-muted">{t('Durasi (bln)', 'Duration (mo)')}</label>
-            <input
-              type="number"
-              min={1}
-              max={36}
-              value={form.durationMonths}
-              onChange={(e) => setForm({ ...form, durationMonths: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2 py-1.5 font-mono text-xs"
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs"
             />
           </div>
         </div>
+
+        <div className="rounded-lg border border-border bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
+          <p>
+            {t('Setara:', 'Equivalent:')}{' '}
+            <strong className="font-mono text-ink">
+              {formatIdr(Math.round((Number(form.fixedUnitPriceUsd) || 0) * fxRate))}/kg
+            </strong>{' '}
+            · {t('Batas wajar:', 'Fair range:')} ${fairMinUsd} – ${fairMaxUsd}/kg
+          </p>
+          <p className="mt-0.5">
+            {t('Estimasi total pasokan:', 'Est. total volume:')}{' '}
+            <strong className="font-mono text-accent">
+              {totalCommittedKg.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg
+            </strong>{' '}
+            ({deliveriesCount}× {t('pengiriman', 'shipments')})
+          </p>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[10px] text-ink-muted">{t('Skema Pembayaran', 'Payment Terms')}</label>
+          <select
+            value={form.paymentTerms}
+            onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}
+            className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+          >
+            <option value="Transfer bank 100% sebelum barang dikirim">
+              {t('Transfer bank 100% sebelum barang dikirim', '100% Bank Transfer before shipment')}
+            </option>
+            <option value="DP 30% saat konfirmasi + 70% saat resi pengiriman terbit">
+              {t('DP 30% saat konfirmasi + 70% saat resi terbit', '30% Deposit + 70% upon tracking number')}
+            </option>
+          </select>
+        </div>
+
         <textarea
           rows={2}
           value={form.terms}
           onChange={(e) => setForm({ ...form, terms: e.target.value })}
-          placeholder={t('Syarat tambahan kontrak (jadwal pengiriman, kualitas, dll.)', 'Additional contract terms (delivery schedule, quality specs, etc.)')}
+          placeholder={t('Catatan tambahan (contoh: kemasan plastik kedap udara, tanggal kirim tiap tanggal 5)', 'Additional notes (e.g., vacuum bags, ship on the 5th of each month)')}
           className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
         />
+
         <button
           type="submit"
-          disabled={busy || !form.batchId}
-          className="w-full rounded-lg bg-accent py-2 text-xs font-semibold text-white"
+          disabled={busy || !form.batchId || (isSeller && !form.counterpartyId)}
+          className="w-full rounded-lg bg-accent py-2.5 text-xs font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
         >
-          {t('Kirim Proposal Kontrak', 'Send Contract Proposal')}
+          {t('Ajukan Langganan Pasokan', 'Submit Supply Plan Proposal')}
         </button>
       </form>
 
       <div className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-7">
         <h3 className="text-base font-semibold text-ink">
-          {t('Daftar Kontrak', 'Contracts')} ({contracts.length})
+          {t('Daftar Langganan Pasokan', 'Active & Pending Supply Plans')} ({contracts.length})
         </h3>
         {contracts.length === 0 ? (
           <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
-            {t('Belum ada kontrak harga tetap.', 'No fixed-price contracts yet.')}
+            {t(
+              'Belum ada langganan pasokan rutin. Ajukan rencana pasokan di samping untuk mengunci harga & jadwal kirim berkala.',
+              'No recurring supply plans yet. Create one on the left to lock pricing & regular delivery schedules.'
+            )}
           </p>
         ) : (
           contracts.map((c) => {
             const needMyApproval =
               (c.status === 'PENDING_SELLER' && me?.id === c.sellerId) ||
               (c.status === 'PENDING_BUYER' && me?.id === c.buyerId);
+            const pct = Math.min(100, Math.round(((c.fulfilledKg || 0) / Math.max(1, c.committedKgPerYear)) * 100));
             return (
               <div key={c.id} className="rounded-xl border border-border bg-canvas p-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-mono font-bold text-ink">{c.contractNumber} · {c.batchTitle}</p>
+                  <p className="font-semibold text-ink">
+                    {c.batchTitle} <span className="font-mono text-[11px] text-ink-muted">({c.contractNumber})</span>
+                  </p>
                   <StatusBadge status={c.status} />
                 </div>
                 <p className="mt-1 text-ink-secondary">
                   {c.buyerName} ↔ {c.sellerName}
                 </p>
-                <p className="mt-1 font-mono font-bold text-accent">
-                  {t('Harga Terkunci:', 'Locked Price:')} {formatUsd(c.fixedUnitPriceUsd)}/kg ·{' '}
-                  {c.committedKgPerYear.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} {t('kg/thn', 'kg/yr')}
-                </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  {t('Berlaku:', 'Valid:')} {c.startDate.slice(0, 10)} {t('s.d.', 'to')} {c.endDate.slice(0, 10)} · {c.terms}
-                </p>
-                {needMyApproval && (
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => decide(c.id, 'APPROVE')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> {t('Setujui & Kunci Harga', 'Approve & Lock Price')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => decide(c.id, 'REJECT')}
-                      className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22]"
-                    >
-                      {t('Tolak', 'Reject')}
-                    </button>
-                  </div>
+                <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                  <span className="font-bold text-accent">
+                    {formatIdr(Math.round(c.fixedUnitPriceUsd * fxRate))}/kg ({formatUsd(c.fixedUnitPriceUsd)}/kg)
+                  </span>
+                  <span className="text-ink-secondary">
+                    · {scheduleLabel(c.deliverySchedule)} ({c.qtyPerDeliveryKg || 25} kg/{t('kirim', 'drop')})
+                  </span>
+                </div>
+                {c.paymentTerms && (
+                  <p className="mt-1 text-[11px] text-ink-secondary">
+                    {t('Pembayaran:', 'Payment:')} {c.paymentTerms}
+                  </p>
                 )}
+                <div className="mt-2">
+                  <div className="flex justify-between text-[10px] text-ink-muted">
+                    <span>{t('Realisasi Pengiriman', 'Fulfillment Progress')}</span>
+                    <span className="font-mono">
+                      {(c.fulfilledKg || 0).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} /{' '}
+                      {c.committedKgPerYear.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg ({pct}%)
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] text-ink-muted">
+                  {t('Berlaku:', 'Valid:')} {c.startDate.slice(0, 10)} {t('s.d.', 'to')} {c.endDate.slice(0, 10)}
+                  {c.terms ? ` · ${c.terms}` : ''}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {needMyApproval && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => decide(c.id, 'APPROVE')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {t('Setujui & Aktifkan', 'Approve & Activate')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => decide(c.id, 'REJECT')}
+                        className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22]"
+                      >
+                        {t('Tolak', 'Reject')}
+                      </button>
+                    </>
+                  )}
+                  {c.status === 'ACTIVE' && !isSeller && (
+                    <a
+                      href={`/product/${c.batchId}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-accent-hover"
+                    >
+                      <ShoppingCart className="h-3.5 w-3.5" />{' '}
+                      {t(`Pesan Kiriman Berikutnya (${c.qtyPerDeliveryKg || 25} kg)`, `Order Next Delivery (${c.qtyPerDeliveryKg || 25} kg)`)}
+                    </a>
+                  )}
+                </div>
               </div>
             );
           })

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Building2, Landmark, MapPin, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { Bot, Building2, Clock, Landmark, MapPin, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import type { PublicUser, SavedAddress } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 
@@ -27,6 +27,9 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
     bankName: user.bankName || '',
     bankAccountNo: user.bankAccountNo || '',
     bankAccountName: user.bankAccountName || '',
+    storeHours: user.storeHours || 'Senin - Sabtu, 08:00 - 17:00 WIB',
+    aiAutoReply: user.aiAutoReply !== false,
+    storeFaqNotes: user.storeFaqNotes || '',
     preferredLang: (user.preferredLang || 'id') as 'id' | 'en',
     useConsolidatorLicense: Boolean(user.useConsolidatorLicense),
   });
@@ -164,19 +167,24 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-ink-secondary">
-            {t('Alamat lengkap gudang / kantor / kebun', 'Full warehouse / office / farm address')}
+          <label className="mb-1 block text-xs font-medium text-ink-secondary">
+            {isProducer
+              ? t('Alamat Lengkap Toko / Gudang (tampil di profil toko)', 'Full Store / Warehouse Address (shown on storefront)')
+              : t('Alamat lengkap rumah / kantor', 'Full home / office address')}
+            {isProducer && <span className="ml-0.5 font-bold text-[#b93222]">*</span>}
           </label>
-          <input
+          <textarea
+            rows={2}
+            required={isProducer}
             value={form.businessAddress}
             onChange={(e) => setForm({ ...form, businessAddress: e.target.value })}
-            placeholder={t('Jl. Raya Takengon, Aceh Tengah...', 'Street address, city, postal code...')}
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
+            placeholder={t('Contoh: Jl. Raya Takengon No. 48, Aceh Tengah, Aceh 24511', 'Street address, district, city, postal code...')}
+            className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-ink-secondary">{t('Deskripsi usaha', 'Business description')}</label>
+          <label className="mb-1 block text-xs text-ink-secondary">{t('Deskripsi usaha / toko', 'Business / store description')}</label>
           <textarea
             rows={3}
             value={form.bio}
@@ -184,13 +192,68 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
             className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
           />
         </div>
+
+        {isProducer && (
+          <div className="space-y-3 rounded-xl border border-accent/25 bg-accent-soft/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bot className="h-4 w-4 text-accent" />
+                <p className="text-xs font-semibold text-ink">
+                  {t('Pengaturan Asisten Chat NusaAI (Khusus Toko Ini)', 'NusaAI Store Chat Assistant Settings (Store-Locked)')}
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={form.aiAutoReply}
+                  onChange={(e) => setForm({ ...form, aiAutoReply: e.target.checked })}
+                  className="accent-accent"
+                />
+                {t('Aktifkan balasan otomatis NusaAI', 'Enable NusaAI auto-reply')}
+              </label>
+            </div>
+            <p className="text-[11px] leading-relaxed text-ink-secondary">
+              {t(
+                'NusaAI hanya menjawab pertanyaan pembeli tentang stok, harga, minimal beli, voucher, alamat, dan jam operasional toko Anda sendiri. Jika pertanyaan di luar data toko atau butuh negosiasi manual, NusaAI otomatis meminta pembeli menunggu balasan langsung dari Anda.',
+                'NusaAI only answers buyer questions about your own store stock, prices, minimum order, vouchers, address, and hours. For anything outside your store info or manual negotiation, NusaAI politely hands off to you.'
+              )}
+            </p>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-xs text-ink-secondary">
+                <Clock className="h-3.5 w-3.5 text-caramel" />
+                {t('Jam Operasional Toko', 'Store Operating Hours')}
+              </label>
+              <input
+                value={form.storeHours}
+                onChange={(e) => setForm({ ...form, storeHours: e.target.value })}
+                placeholder={t('Contoh: Senin - Sabtu, 08:00 - 17:00 WIB', 'e.g., Monday - Saturday, 08:00 - 17:00 WIB')}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-caramel focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-ink-secondary">
+                {t('Informasi Tambahan / FAQ Toko untuk NusaAI', 'Extra Store Info / FAQ for NusaAI')}
+              </label>
+              <textarea
+                rows={2}
+                value={form.storeFaqNotes}
+                onChange={(e) => setForm({ ...form, storeFaqNotes: e.target.value })}
+                placeholder={t(
+                  'Contoh: Pesanan sebelum jam 15:00 dikirim hari yang sama. Tersedia kemasan plastik vakum & karung goni.',
+                  'e.g., Orders before 3 PM ship same day. Vacuum bags and jute sacks available.'
+                )}
+                className="w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-caramel focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="space-y-4 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
         <div className="flex items-center gap-2">
           <Landmark className="h-4 w-4 text-caramel" />
           <h2 className="text-base font-semibold text-ink">
-            {t('Legalitas Ekspor & Rekening Escrow', 'Export Legality & Payout Bank')}
+            {t('Identitas Usaha & Rekening Bank', 'Business Details & Bank Account')}
           </h2>
         </div>
 
@@ -217,7 +280,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
 
         <div className="space-y-2.5 border-t border-border pt-3">
           <p className="text-xs font-medium text-ink">
-            {t('Rekening Bank Pencairan (Escrow Release)', 'Payout Bank Account (Escrow Release)')}
+            {t('Rekening Bank Penerima Transfer', 'Bank Account for Receiving Transfers')}
           </p>
           <input
             value={form.bankName}
@@ -250,11 +313,11 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
             <span>
               <strong className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-accent" />{' '}
-                {t('Gunakan Izin Ekspor Konsolidator (Undername)', 'Use Consolidator Export License (Undername)')}
+                {t('Gunakan Bantuan Izin Kirim Luar Negeri NusaExport', 'Use NusaExport International Shipping Assistance')}
               </strong>
               {t(
-                'Cocok untuk petani/koperasi yang belum memiliki PEB/SPEK sendiri saat mengirim ke pembeli luar negeri.',
-                'Ideal for farmers/cooperatives without their own export license when shipping internationally.'
+                'Cocok untuk penjual/petani yang belum memiliki dokumen ekspor sendiri saat mengirim ke pembeli luar negeri.',
+                'Ideal for sellers/farmers without their own export permit when shipping internationally.'
               )}
             </span>
           </label>

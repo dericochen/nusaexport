@@ -33,24 +33,32 @@ export async function POST(req: Request) {
   const role = String(body.role || '') as Role;
   const organization = rawOrg || (role === 'buyer' ? 'Pembeli Perorangan' : '');
   const region = String(body.region || '').trim();
+  const businessAddress = String(body.businessAddress || '').trim();
+  const storeHours = String(body.storeHours || '').trim();
   const bio = String(body.bio || '').trim();
   const phone = String(body.phone || '').trim();
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return NextResponse.json({ error: 'Email tidak valid' }, { status: 400 });
+    return NextResponse.json({ error: 'Alamat email tidak valid' }, { status: 400 });
   }
   if (password.length < 6) {
     return NextResponse.json({ error: 'Password minimal 6 karakter' }, { status: 400 });
   }
-  if (!name || !region || (!organization && role !== 'buyer')) {
+  if (!name || !region || !phone) {
     return NextResponse.json(
-      { error: 'Nama, nama usaha/kebun, dan lokasi wajib diisi' },
+      { error: 'Nama lengkap, kota/negara lokasi, dan nomor telepon/WhatsApp wajib diisi' },
+      { status: 400 }
+    );
+  }
+  if (role === 'farmer' && (!organization || businessAddress.length < 8)) {
+    return NextResponse.json(
+      { error: 'Penjual wajib mengisi Nama Toko/Usaha dan Alamat Lengkap Toko (minimal 8 karakter)' },
       { status: 400 }
     );
   }
   if (!REGISTERABLE_ROLES.includes(role)) {
     return NextResponse.json(
-      { error: 'Peran publik hanya mendukung Buyer (Pembeli) atau Seller/Petani (farmer).' },
+      { error: 'Peran publik hanya mendukung Pembeli (Buyer) atau Penjual (Seller).' },
       { status: 400 }
     );
   }
@@ -77,8 +85,11 @@ export async function POST(req: Request) {
     organization,
     role,
     region,
-    bio: bio || `Akun baru (${role}) dari ${region}.`,
-    phone: phone || undefined,
+    businessAddress: businessAddress || undefined,
+    storeHours: role === 'farmer' ? storeHours || 'Senin - Sabtu, 08:00 - 17:00 WIB' : undefined,
+    aiAutoReply: role === 'farmer' ? true : undefined,
+    bio: bio || `Akun ${role === 'farmer' ? 'Penjual Kopi' : 'Pembeli'} dari ${region}.`,
+    phone,
     preferredLang: body.preferredLang === 'en' ? 'en' : 'id',
     emailVerified: false,
     verified: false,
@@ -99,10 +110,12 @@ export async function POST(req: Request) {
     verificationEmailSent = sentRes.sent;
   }
 
+  // Session cookie is scoped to allow /verify-pending status checks & resend only until emailVerified === true
   const token = signSessionToken(user.id);
   const res = NextResponse.json(
     {
       user: toPublicUser(user),
+      requiresEmailVerification: true,
       storageMode: getStorageMode(),
       verificationEmailSent,
       ephemeralWarning:

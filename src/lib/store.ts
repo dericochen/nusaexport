@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { createSeedData } from './seed';
+import { createSeedData } from './seed.ts';
 import type {
   AgentRun,
+  AiKnowledgeEntry,
   ChatMessage,
   HarvestLot,
   NusaDatabase,
@@ -133,6 +134,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
     bankName: r.bank_name || undefined,
     bankAccountNo: r.bank_account_no || undefined,
     bankAccountName: r.bank_account_name || undefined,
+    storeHours: r.store_hours || undefined,
+    aiAutoReply: r.ai_auto_reply !== false,
+    storeFaqNotes: r.store_faq_notes || undefined,
     preferredLang: r.preferred_lang === 'en' ? 'en' : 'id',
     useConsolidatorLicense: Boolean(r.use_consolidator_license),
     savedAddresses: Array.isArray(r.saved_addresses) ? r.saved_addresses : [],
@@ -318,6 +322,7 @@ export async function getDatabase(): Promise<NusaDatabase> {
       translatedText: m.translated_text || undefined,
       translatedToLang: m.translated_to_lang || undefined,
       translationEngine: m.translation_engine || undefined,
+      isAiReply: Boolean(m.is_ai_reply),
       readByRecipientAt: m.read_by_recipient_at || null,
       createdAt: m.created_at,
     })),
@@ -349,6 +354,9 @@ export async function getDatabase(): Promise<NusaDatabase> {
       fixedUnitPriceUsd: Number(c.fixed_unit_price_usd),
       committedKgPerYear: Number(c.committed_kg_per_year),
       fulfilledKg: c.fulfilled_kg ? Number(c.fulfilled_kg) : 0,
+      deliverySchedule: c.delivery_schedule || 'MONTHLY',
+      qtyPerDeliveryKg: c.qty_per_delivery_kg ? Number(c.qty_per_delivery_kg) : undefined,
+      paymentTerms: c.payment_terms || undefined,
       startDate: c.start_date,
       endDate: c.end_date,
       terms: c.terms || '',
@@ -395,6 +403,9 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         bank_name: u.bankName || null,
         bank_account_no: u.bankAccountNo || null,
         bank_account_name: u.bankAccountName || null,
+        store_hours: u.storeHours || null,
+        ai_auto_reply: u.aiAutoReply !== false,
+        store_faq_notes: u.storeFaqNotes || null,
         preferred_lang: u.preferredLang === 'en' ? 'en' : 'id',
         use_consolidator_license: Boolean(u.useConsolidatorLicense),
         saved_addresses: u.savedAddresses || [],
@@ -612,6 +623,7 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         translated_text: m.translatedText || null,
         translated_to_lang: m.translatedToLang || null,
         translation_engine: m.translationEngine || null,
+        is_ai_reply: Boolean(m.isAiReply),
         read_by_recipient_at: m.readByRecipientAt || null,
         created_at: m.createdAt,
       }))
@@ -655,6 +667,9 @@ export async function saveDatabase(db: NusaDatabase): Promise<void> {
         fixed_unit_price_usd: c.fixedUnitPriceUsd,
         committed_kg_per_year: c.committedKgPerYear,
         fulfilled_kg: c.fulfilledKg ?? 0,
+        delivery_schedule: c.deliverySchedule || 'MONTHLY',
+        qty_per_delivery_kg: c.qtyPerDeliveryKg ?? null,
+        payment_terms: c.paymentTerms || null,
         start_date: c.startDate,
         end_date: c.endDate,
         terms: c.terms,
@@ -809,6 +824,9 @@ function toUserRow(u: UserAccount) {
     bank_name: u.bankName || null,
     bank_account_no: u.bankAccountNo || null,
     bank_account_name: u.bankAccountName || null,
+    store_hours: u.storeHours || null,
+    ai_auto_reply: u.aiAutoReply !== false,
+    store_faq_notes: u.storeFaqNotes || null,
     preferred_lang: u.preferredLang === 'en' ? 'en' : 'id',
     use_consolidator_license: Boolean(u.useConsolidatorLicense),
     saved_addresses: u.savedAddresses || [],
@@ -838,6 +856,9 @@ function fromUserRow(r: Record<string, unknown>): UserAccount {
     bankName: (r.bank_name as string) || undefined,
     bankAccountNo: (r.bank_account_no as string) || undefined,
     bankAccountName: (r.bank_account_name as string) || undefined,
+    storeHours: (r.store_hours as string) || undefined,
+    aiAutoReply: r.ai_auto_reply !== false,
+    storeFaqNotes: (r.store_faq_notes as string) || undefined,
     preferredLang: r.preferred_lang === 'en' ? 'en' : 'id',
     useConsolidatorLicense: Boolean(r.use_consolidator_license),
     savedAddresses: Array.isArray(r.saved_addresses) ? r.saved_addresses : [],
@@ -1151,6 +1172,7 @@ export async function insertChatMessageRow(msg: ChatMessage, localDb?: NusaDatab
     translated_text: msg.translatedText || null,
     translated_to_lang: msg.translatedToLang || null,
     translation_engine: msg.translationEngine || null,
+    is_ai_reply: Boolean(msg.isAiReply),
     read_by_recipient_at: msg.readByRecipientAt || null,
     created_at: msg.createdAt,
   });
@@ -1183,6 +1205,7 @@ export async function getChatMessagesForUser(userId: string): Promise<ChatMessag
     translatedText: m.translated_text || undefined,
     translatedToLang: m.translated_to_lang || undefined,
     translationEngine: m.translation_engine || undefined,
+    isAiReply: Boolean(m.is_ai_reply),
     readByRecipientAt: m.read_by_recipient_at || null,
     createdAt: m.created_at,
   }));
@@ -1381,6 +1404,9 @@ export async function upsertContractRow(contract: SupplyContract, localDb?: Nusa
     fixed_unit_price_usd: contract.fixedUnitPriceUsd,
     committed_kg_per_year: contract.committedKgPerYear,
     fulfilled_kg: contract.fulfilledKg ?? 0,
+    delivery_schedule: contract.deliverySchedule || 'MONTHLY',
+    qty_per_delivery_kg: contract.qtyPerDeliveryKg ?? null,
+    payment_terms: contract.paymentTerms || null,
     start_date: contract.startDate,
     end_date: contract.endDate,
     terms: contract.terms,
@@ -1527,4 +1553,130 @@ export async function resetAndReseedDatabase(): Promise<{
     batches: fresh.processedBatches.length,
     harvestLots: fresh.harvestLots.length,
   };
+}
+
+// ─── Local NusaAI Self-Training Knowledge Store ───
+const localAiKnowledge = new Map<string, AiKnowledgeEntry>();
+
+function aiKnowledgeCompositeKey(kind: AiKnowledgeEntry['kind'], inputKey: string, targetLang: string): string {
+  return `${kind}::${inputKey}::${targetLang}`;
+}
+
+export async function getAiKnowledge(
+  kind: AiKnowledgeEntry['kind'],
+  inputKey: string,
+  targetLang = ''
+): Promise<AiKnowledgeEntry | null> {
+  const composite = aiKnowledgeCompositeKey(kind, inputKey, targetLang);
+  const cached = localAiKnowledge.get(composite);
+  const sb = getSupabase();
+  if (!sb) return cached || null;
+  try {
+    const { data, error } = await sb
+      .from('nusa_ai_knowledge')
+      .select('*')
+      .eq('kind', kind)
+      .eq('input_key', inputKey)
+      .eq('target_lang', targetLang)
+      .maybeSingle();
+    if (error || !data) return cached || null;
+    const entry: AiKnowledgeEntry = {
+      id: String(data.id),
+      kind: data.kind as AiKnowledgeEntry['kind'],
+      inputKey: String(data.input_key),
+      targetLang: String(data.target_lang || ''),
+      inputText: String(data.input_text || ''),
+      outputJson: (data.output_json as Record<string, unknown>) || {},
+      confidence: Number(data.confidence ?? 0.9),
+      verifiedByCloud: Boolean(data.verified_by_cloud),
+      correctionCount: Number(data.correction_count ?? 0),
+      hits: Number(data.hits ?? 1),
+      updatedAt: String(data.updated_at),
+    };
+    localAiKnowledge.set(composite, entry);
+    return entry;
+  } catch {
+    return cached || null;
+  }
+}
+
+export async function upsertAiKnowledge(input: {
+  kind: AiKnowledgeEntry['kind'];
+  inputKey: string;
+  targetLang?: string;
+  inputText: string;
+  outputJson: Record<string, unknown>;
+  confidence: number;
+  verifiedByCloud: boolean;
+  wasCorrected?: boolean;
+}): Promise<AiKnowledgeEntry> {
+  const targetLang = input.targetLang || '';
+  const composite = aiKnowledgeCompositeKey(input.kind, input.inputKey, targetLang);
+  const existing = await getAiKnowledge(input.kind, input.inputKey, targetLang);
+  const nowIso = new Date().toISOString();
+  const entry: AiKnowledgeEntry = {
+    id: existing?.id || `aik-${crypto.createHash('sha256').update(composite).digest('hex').slice(0, 16)}`,
+    kind: input.kind,
+    inputKey: input.inputKey,
+    targetLang,
+    inputText: input.inputText.slice(0, 500),
+    outputJson: input.outputJson,
+    confidence: Math.min(0.99, Math.max(0.1, Number(input.confidence.toFixed(2)))),
+    verifiedByCloud: Boolean(input.verifiedByCloud || existing?.verifiedByCloud),
+    correctionCount: (existing?.correctionCount || 0) + (input.wasCorrected ? 1 : 0),
+    hits: (existing?.hits || 0) + 1,
+    updatedAt: nowIso,
+  };
+  localAiKnowledge.set(composite, entry);
+  const sb = getSupabase();
+  if (sb) {
+    try {
+      await sb.from('nusa_ai_knowledge').upsert(
+        {
+          id: entry.id,
+          kind: entry.kind,
+          input_key: entry.inputKey,
+          target_lang: entry.targetLang,
+          input_text: entry.inputText,
+          output_json: entry.outputJson,
+          confidence: entry.confidence,
+          verified_by_cloud: entry.verifiedByCloud,
+          correction_count: entry.correctionCount,
+          hits: entry.hits,
+          updated_at: entry.updatedAt,
+        },
+        { onConflict: 'kind,input_key,target_lang' }
+      );
+    } catch {
+      // Non-fatal: keep in-memory cache working even if knowledge write hiccups
+    }
+  }
+  return entry;
+}
+
+export async function getAiKnowledgeStats(): Promise<{
+  totalLearned: number;
+  verifiedCount: number;
+  correctionsApplied: number;
+}> {
+  const sb = getSupabase();
+  if (!sb) {
+    const entries = [...localAiKnowledge.values()];
+    return {
+      totalLearned: entries.length,
+      verifiedCount: entries.filter((e) => e.verifiedByCloud).length,
+      correctionsApplied: entries.reduce((sum, e) => sum + e.correctionCount, 0),
+    };
+  }
+  try {
+    const { data } = await sb.from('nusa_ai_knowledge').select('verified_by_cloud, correction_count');
+    const rows = data || [];
+    return {
+      totalLearned: rows.length,
+      verifiedCount: rows.filter((r) => Boolean(r.verified_by_cloud)).length,
+      correctionsApplied: rows.reduce((sum, r) => sum + Number(r.correction_count || 0), 0),
+    };
+  } catch {
+    return { totalLearned: localAiKnowledge.size, verifiedCount: 0, correctionsApplied: 0 };
+  }
 }

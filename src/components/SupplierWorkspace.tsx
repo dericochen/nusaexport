@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Archive, BarChart3, Check, CheckCircle2, Download, ExternalLink, ImagePlus, MessageSquare, Pencil, Printer, Send, Ship, Star, Trash2, UserPlus, X } from 'lucide-react';
+import { getProductStarRating } from '@/lib/ai-labels';
 import type { ProcessMethod, ProcessedBatch, PublicUser } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
@@ -431,9 +432,9 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-xl border border-border bg-surface p-4">
-            <p className="text-[11px] text-ink-muted">{t('Total Omzet (GMV)', 'Total Revenue (GMV)')}</p>
-            <p className="mt-1 font-mono text-xl font-extrabold text-ink">{formatUsd(totalGmvUsd)}</p>
-            <p className="font-mono text-[11px] text-ink-secondary">{formatIdr(totalGmvIdr)}</p>
+            <p className="text-[11px] text-ink-muted">{t('Total Penjualan', 'Total Sales')}</p>
+            <p className="mt-1 font-mono text-xl font-extrabold text-ink">{formatIdr(totalGmvIdr)}</p>
+            <p className="font-mono text-[11px] text-ink-secondary">{formatUsd(totalGmvUsd)}</p>
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
             <p className="text-[11px] text-ink-muted">{t('Total Volume Terjual', 'Total Coffee Sold')}</p>
@@ -461,7 +462,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
             {byProduct.slice(0, 8).map((item) => (
               <div key={item.code} className="space-y-1 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium text-ink">{item.code} · {item.label}</span>
+                  <span className="truncate font-medium text-ink">{item.label}</span>
                   <span className="shrink-0 font-mono text-ink-secondary">
                     {formatKg(item.kg)} · <strong>{formatUsd(item.rev)}</strong>
                   </span>
@@ -733,12 +734,349 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
     );
   }
 
+  if (tab === 'products') {
+    const fxRate = state.fx.rate || 16250;
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-roast px-5 py-4 text-[#fffdf8]">
+          <div>
+            <p className="font-mono text-[11px] text-caramel">{t('Kelola Etalase Toko', 'Manage Store Catalog')}</p>
+            <p className="text-base font-semibold">{user.organization || user.name}</p>
+          </div>
+          <Link
+            href={`/seller/${user.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-caramel px-3.5 py-2 text-xs font-semibold text-roast hover:bg-crema"
+          >
+            {t('Lihat Halaman Toko Saya', 'Preview My Storefront')} <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <section className="rounded-xl border border-border bg-surface p-6">
+              <h2 className="text-base font-semibold text-ink">
+                {t('Daftar Produk Kopi Anda', 'Your Active Coffee Listings')} ({myBatches.length})
+              </h2>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-ink-muted">
+                      <th className="pb-2.5 font-medium">{t('Produk Kopi', 'Coffee Product')}</th>
+                      <th className="pb-2.5 text-right font-medium">{t('Rating', 'Rating')}</th>
+                      <th className="pb-2.5 text-right font-medium">{t('Stok', 'Stock')}</th>
+                      <th className="pb-2.5 text-right font-medium">{t('Harga /kg', 'Price /kg')}</th>
+                      <th className="pb-2.5 text-right font-medium">Status</th>
+                      <th className="pb-2.5 text-right font-medium">{t('Aksi', 'Action')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {myBatches.map((b) => {
+                      const starInfo = getProductStarRating(b, state.reviews);
+                      return (
+                        <tr key={b.id}>
+                          <td className="py-3">
+                            <p className="font-semibold text-ink">{b.variety} {b.region}</p>
+                            <p className="text-[11px] text-ink-secondary">{b.processMethod} · Min. {b.minOrderKg} kg</p>
+                          </td>
+                          <td className="py-3 text-right font-mono tabular-nums">
+                            <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                              <Star className="h-3 w-3 fill-caramel text-caramel" />
+                              {starInfo.formatted}
+                            </span>
+                          </td>
+                          <td className="py-3 text-right font-mono tabular-nums">{formatKg(b.availableKg)}</td>
+                          <td className="py-3 text-right font-mono tabular-nums">
+                            <p className="font-semibold text-ink">{formatIdr(b.unitPriceUsd * fxRate)}</p>
+                            <p className="text-[10px] text-ink-muted">{formatUsd(b.unitPriceUsd)}</p>
+                          </td>
+                          <td className="py-3 text-right">
+                            {b.archived ? (
+                              <span className="rounded border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                {t('Diarsipkan', 'Archived')}
+                              </span>
+                            ) : (
+                              <StatusBadge status={b.status} />
+                            )}
+                          </td>
+                          <td className="py-3 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                title={b.archived ? t('Aktifkan kembali', 'Unarchive') : t('Arsipkan sementara', 'Archive / Pause')}
+                                disabled={busy}
+                                onClick={() => handleToggleArchive(b)}
+                                className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                              >
+                                <Archive className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Ubah produk', 'Edit product')}
+                                onClick={() => startEditBatch(b)}
+                                className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={t('Hapus produk', 'Delete product')}
+                                disabled={busy}
+                                onClick={() => handleDeleteBatch(b)}
+                                className="rounded p-1 text-ink-muted hover:bg-[#f7ebe9] hover:text-[#8a2f22]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <div className="lg:col-span-5">
+            <section className="rounded-xl border border-border bg-surface p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-ink">
+                  {editingBatchId
+                    ? t('Ubah Detail Produk Kopi', 'Edit Coffee Listing')
+                    : t('Tambah Produk Kopi ke Etalase', 'Publish New Coffee Product')}
+                </h2>
+                {editingBatchId && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingBatchId(null)}
+                    className="text-xs text-ink-muted hover:text-ink"
+                  >
+                    {t('Batal ubah', 'Cancel edit')}
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-ink-secondary">
+                {editingBatchId
+                  ? t('Perbarui harga, stok, harga sampel, catatan rasa, atau foto produk.', 'Update price, stock, sample rate, tasting notes, or cover photo.')
+                  : t('Pilih stok hasil panen yang ingin Anda tampilkan di katalog marketplace.', 'Select recorded harvest stock to publish onto the coffee marketplace.')}
+              </p>
+              <form onSubmit={handleCreateBatch} className="mt-4 space-y-4">
+                {!editingBatchId && (
+                <div className="space-y-2">
+                  {partnerAvailableLots.length === 0 ? (
+                    <p className="rounded-lg bg-canvas p-3 text-xs text-ink-secondary">
+                      {t(
+                        'Belum ada catatan panen tersedia. Tambahkan dulu di menu Catatan Panen.',
+                        'No harvest stock recorded yet. Add one first in Harvest Notes.'
+                      )}
+                    </p>
+                  ) : (
+                    partnerAvailableLots.map((lot) => {
+                      const checked = selectedLotIds.includes(lot.id);
+                      return (
+                        <label
+                          key={lot.id}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+                            checked ? 'border-accent bg-accent-soft' : 'border-border bg-canvas'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleLot(lot.id)}
+                              className="accent-accent"
+                            />
+                            <div>
+                              <p className="font-medium text-ink">{lot.variety} · {lot.region}</p>
+                              <p className="text-ink-secondary">{lot.farmerName} · {formatIdr(lot.farmGateIdrPerKg)}/kg</p>
+                            </div>
+                          </div>
+                          <span className="font-mono text-ink tabular-nums">{formatKg(lot.weightKg)}</span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs text-ink-secondary">{t('Proses Pengolahan', 'Process')}</label>
+                    <select
+                      value={batchForm.processMethod}
+                      onChange={(e) => setBatchForm({ ...batchForm, processMethod: e.target.value as ProcessMethod })}
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
+                    >
+                      <option value="Washed">Washed</option>
+                      <option value="Wet-Hulled">Wet-Hulled</option>
+                      <option value="Natural">Natural</option>
+                      <option value="Honey">Honey</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs text-ink-secondary">{t('Harga Jual (USD/kg)', 'Price (USD/kg)')}</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={batchForm.unitPriceUsd}
+                      onChange={(e) => setBatchForm({ ...batchForm, unitPriceUsd: e.target.value })}
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
+                    />
+                    {Number(batchForm.unitPriceUsd) > 0 && (
+                      <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                        ≈ {formatIdr(Number(batchForm.unitPriceUsd) * fxRate)}/kg
+                      </p>
+                    )}
+                  </div>
+                  {editingBatchId && (
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-xs text-ink-secondary">
+                        {t('Stok Tersedia (kg)', 'Available Stock (kg)')}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        value={batchForm.availableKg}
+                        onChange={(e) => setBatchForm({ ...batchForm, availableKg: e.target.value })}
+                        className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 rounded-lg border border-border bg-canvas p-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Min. Beli (kg)', 'Min. Order')}</label>
+                    <input
+                      type="number"
+                      min={10}
+                      value={batchForm.minOrderKg}
+                      onChange={(e) => setBatchForm({ ...batchForm, minOrderKg: e.target.value })}
+                      className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Grosir 1 (%)', 'Bulk 1 (%)')} ≥{batchForm.tier1MinKg}kg</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={batchForm.tier1Pct}
+                      onChange={(e) => setBatchForm({ ...batchForm, tier1Pct: e.target.value })}
+                      className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Grosir 2 (%)', 'Bulk 2 (%)')} ≥{batchForm.tier2MinKg}kg</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={35}
+                      value={batchForm.tier2Pct}
+                      onChange={(e) => setBatchForm({ ...batchForm, tier2Pct: e.target.value })}
+                      className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Harga Sampel 1 kg (USD)', '1 kg Sample Price (USD)')}</label>
+                    <input
+                      type="number"
+                      min={5}
+                      value={batchForm.samplePriceUsd}
+                      onChange={(e) => setBatchForm({ ...batchForm, samplePriceUsd: e.target.value })}
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs tabular-nums focus:border-caramel focus:outline-none"
+                    />
+                    {Number(batchForm.samplePriceUsd) > 0 && (
+                      <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                        ≈ {formatIdr(Number(batchForm.samplePriceUsd) * fxRate)}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Ukuran Biji / Mutu', 'Bean Size / Grade')}</label>
+                    <input
+                      value={batchForm.screenSize}
+                      onChange={(e) => setBatchForm({ ...batchForm, screenSize: e.target.value })}
+                      placeholder="Grade 1 / Biji Besar"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="mb-1 block text-[11px] text-ink-secondary">{t('Catatan Rasa & Aroma', 'Flavor & Aroma Notes')}</label>
+                    <input
+                      value={batchForm.tastingNotes}
+                      onChange={(e) => setBatchForm({ ...batchForm, tastingNotes: e.target.value })}
+                      placeholder={t('Contoh: Cokelat hitam, gula aren, jeruk segar', 'e.g., Dark chocolate, brown sugar, bright citrus')}
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[11px] text-ink-secondary">{t('Foto Produk Etalase', 'Product Cover Photo')}</label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {PRESET_IMAGES.map((img) => (
+                      <button
+                        key={img.url}
+                        type="button"
+                        onClick={() => setBatchForm({ ...batchForm, imageUrl: img.url })}
+                        className={`rounded-md border px-2 py-1 text-[11px] ${
+                          batchForm.imageUrl === img.url
+                            ? 'border-accent bg-accent-soft text-accent'
+                            : 'border-border bg-canvas text-ink-secondary'
+                        }`}
+                      >
+                        {lang === 'en'
+                          ? img.url.includes('harvest')
+                            ? 'Red Cherry Farm'
+                            : img.url.includes('export')
+                            ? 'Export Bags'
+                            : 'Mill / Green Bean'
+                          : img.label}
+                      </button>
+                    ))}
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-dashed border-border bg-canvas px-2 py-1 text-[11px] text-ink-secondary hover:border-caramel">
+                      <ImagePlus className="h-3 w-3" /> {t('Unggah foto', 'Upload photo')}
+                      <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                    </label>
+                  </div>
+                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border bg-[#2e1a10]">
+                    <img
+                      src={batchForm.imageUrl || '/images/slide-mill.jpg'}
+                      alt={t('Pratinjau foto etalase', 'Listing photo preview')}
+                      width={960}
+                      height={540}
+                      className="block h-full w-full object-cover object-center"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy || (!editingBatchId && selectedLotIds.length === 0)}
+                  className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {editingBatchId ? t('Simpan Perubahan Produk', 'Save Product Changes') : t('Tayangkan Produk Kopi', 'Publish Coffee Product')}
+                </button>
+              </form>
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Default Seller Homepage (tab === 'main'): Incoming Orders & Active Fulfillment FIRST!
   return (
     <div className="space-y-6">
-      {/* Shopee Seller Center Quick Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-roast px-5 py-4 text-[#fffdf8]">
         <div>
-          <p className="font-mono text-[11px] text-caramel">{t('Seller Center NusaExport', 'NusaExport Seller Center')}</p>
+          <p className="font-mono text-[11px] text-caramel">{t('Pesanan Masuk Toko', 'Store Incoming Orders')}</p>
           <p className="text-base font-semibold">{user.organization || user.name}</p>
         </div>
         <Link
@@ -749,20 +1087,19 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
         </Link>
       </div>
 
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <div className="space-y-6 lg:col-span-7">
+      <div className="space-y-6">
         <section className="rounded-xl border border-border bg-surface p-6">
           <div className="flex items-center justify-between">
             <h1 className="text-base font-semibold text-ink">
-              {t('Gate 2 · PO menunggu konfirmasi Anda', 'Gate 2 · Orders Awaiting Your Stock Confirmation')}
+              {t('Pesanan Baru Menunggu Konfirmasi Stok Anda', 'New Orders Awaiting Your Stock Confirmation')}
             </h1>
-            <span className="font-mono text-xs text-ink-muted">{pendingGate2.length} PO</span>
+            <span className="font-mono text-xs text-ink-muted">{pendingGate2.length} {t('pesanan', 'orders')}</span>
           </div>
           {pendingGate2.length === 0 ? (
             <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-5 text-center text-xs text-ink-secondary">
               {t(
-                `Belum ada PO yang dialokasikan ke ${user.organization} untuk dikonfirmasi saat ini.`,
-                `No orders allocated to ${user.organization} awaiting confirmation right now.`
+                `Belum ada pesanan baru untuk ${user.organization} yang menunggu konfirmasi stok saat ini.`,
+                `No new orders for ${user.organization} awaiting stock confirmation right now.`
               )}
             </p>
           ) : (
@@ -776,14 +1113,12 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       <StatusBadge status={po.status} />
                     </div>
                     <p className="mt-1 text-xs text-ink-secondary">
-                      {t('Dari', 'From')} {po.exporterName} ({t('Tujuan', 'Dest.')} {po.destinationCountry}) · {t('Alokasi Anda:', 'Your Allocation:')}{' '}
-                      <span className="font-mono font-medium text-ink">
-                        {myAlloc?.batchCode} · {formatKg(myAlloc?.allocatedKg || 0)}
-                      </span>
+                      {t('Pembeli:', 'Buyer:')} <strong>{po.exporterName}</strong> ({t('Tujuan', 'Dest.')} {po.destinationCountry}) · {po.variety}{' '}
+                      <span className="font-mono font-medium text-ink">{formatKg(myAlloc?.allocatedKg || 0)}</span>
                     </p>
                     {po.buyerNote && (
                       <p className="mt-1.5 rounded bg-[#fdf8f0] px-2.5 py-1 text-[11px] text-[#5c3318]">
-                        <strong>{t('Catatan Buyer:', 'Buyer Note:')}</strong> {po.buyerNote}
+                        <strong>{t('Catatan Pembeli:', 'Buyer Note:')}</strong> {po.buyerNote}
                       </p>
                     )}
                     <div className="mt-3 flex justify-end gap-2">
@@ -793,7 +1128,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                         onClick={() => handleGate2(po.id, 'reject')}
                         className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
                       >
-                        {t('Tolak alokasi', 'Reject Allocation')}
+                        {t('Tolak Pesanan', 'Reject Order')}
                       </button>
                       <button
                         type="button"
@@ -801,7 +1136,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                         onClick={() => handleGate2(po.id, 'approve')}
                         className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> {t('Konfirmasi & Kunci Stok', 'Confirm & Lock Stock')}
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {t('Konfirmasi Stok Siap', 'Confirm Stock Ready')}
                       </button>
                     </div>
                   </div>
@@ -813,8 +1148,8 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
 
         <section className="rounded-xl border border-border bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-ink">{t('Pengiriman & Pembayaran Aktif', 'Active Orders & Fulfillment')}</h2>
-            <span className="font-mono text-xs text-ink-muted">{activeShipments.length} PO</span>
+            <h2 className="text-base font-semibold text-ink">{t('Pesanan Berjalan & Pengiriman', 'Active Orders & Shipping')}</h2>
+            <span className="font-mono text-xs text-ink-muted">{activeShipments.length} {t('pesanan', 'orders')}</span>
           </div>
           {activeShipments.length > 0 && (
             <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
@@ -845,8 +1180,8 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
           {filteredShipments.length === 0 ? (
             <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-4 text-center text-xs text-ink-secondary">
               {t(
-                'Belum ada pengiriman di status ini. Setelah Gate 2 selesai, perbarui progres kargo di sini.',
-                'No shipments in this tab yet. Once Gate 2 is approved, update cargo & tracking progress here.'
+                'Belum ada pesanan di tahap ini. Setelah stok dikonfirmasi, cek bukti transfer dan update pengiriman di sini.',
+                'No orders in this stage yet. Once stock is confirmed, verify transfer proof and update shipping here.'
               )}
             </p>
           ) : (
@@ -856,12 +1191,12 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <StatusBadge status={po.escrowStatus || 'UNPAID'} />
+                      <StatusBadge status={po.paymentStatus || 'UNPAID'} />
                       <StatusBadge status={po.shipmentStage || 'PREPARING'} />
                     </div>
                   </div>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    {t('Tujuan', 'Destination')} {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} · {formatUsd(po.totalUsd)}
+                    {t('Tujuan', 'Destination')} {po.destinationCountry} · {formatKg(po.allocatedKg)} · {formatIdr(po.totalIdr)} ({formatUsd(po.totalUsd)})
                   </p>
                   {po.shippingAddress && (
                     <p className="mt-0.5 text-[11px] text-ink-secondary">
@@ -870,15 +1205,13 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   )}
                   {po.buyerNote && (
                     <p className="mt-1 rounded bg-[#fdf8f0] px-2 py-1 text-[11px] text-[#5c3318]">
-                      <strong>{t('Catatan Buyer:', 'Buyer Note:')}</strong> {po.buyerNote}
+                      <strong>{t('Catatan Pembeli:', 'Buyer Note:')}</strong> {po.buyerNote}
                     </p>
                   )}
-                  <p className="mt-0.5 text-[11px] text-ink-muted">{po.note}</p>
 
-                  {/* B/L / AWB / Vessel / Container Tracking Input */}
                   <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface p-3 sm:grid-cols-3">
                     <input
-                      placeholder={t('No. B/L / AWB / Resi', 'B/L / AWB / Tracking #')}
+                      placeholder={t('Nomor Resi / Pengiriman', 'Tracking Number')}
                       value={trackingDrafts[po.id]?.trackingNumber ?? po.shipmentMeta?.trackingNumber ?? ''}
                       onChange={(e) =>
                         setTrackingDrafts((prev) => ({
@@ -893,7 +1226,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       className="rounded border border-border bg-canvas px-2.5 py-1.5 font-mono text-[11px] focus:border-caramel focus:outline-none"
                     />
                     <input
-                      placeholder={t('Nama Kapal / Kurir', 'Vessel / Carrier Name')}
+                      placeholder={t('Nama Ekspedisi / Kapal', 'Courier / Vessel Name')}
                       value={trackingDrafts[po.id]?.vesselName ?? po.shipmentMeta?.vesselName ?? ''}
                       onChange={(e) =>
                         setTrackingDrafts((prev) => ({
@@ -908,7 +1241,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       className="rounded border border-border bg-canvas px-2.5 py-1.5 text-[11px] focus:border-caramel focus:outline-none"
                     />
                     <input
-                      placeholder={t('No. Kontainer (opsional)', 'Container # (optional)')}
+                      placeholder={t('Nomor Kontainer / Koli', 'Container / Package #')}
                       value={trackingDrafts[po.id]?.containerNumber ?? po.shipmentMeta?.containerNumber ?? ''}
                       onChange={(e) =>
                         setTrackingDrafts((prev) => ({
@@ -946,11 +1279,11 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       onClick={() => handleSaveTracking(po.id)}
                       className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-caramel disabled:opacity-50"
                     >
-                      <Ship className="h-3.5 w-3.5" /> {t('Simpan B/L / Resi', 'Save Tracking')}
+                      <Ship className="h-3.5 w-3.5" /> {t('Simpan Resi', 'Save Tracking')}
                     </button>
                     {po.shipmentStage === 'IN_TRANSIT' ? (
                       <span className="rounded-md bg-accent-soft px-2.5 py-1.5 text-[11px] font-medium text-accent">
-                        {t('Menunggu Buyer klik "Pesanan Diterima"', 'Awaiting Buyer "Order Received"')}
+                        {t('Menunggu Pembeli klik "Pesanan Diterima"', 'Awaiting Buyer "Order Received"')}
                       </span>
                     ) : po.shipmentStage !== 'DELIVERED' ? (
                       <button
@@ -966,7 +1299,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                       >
                         {po.paymentStatus !== 'VERIFIED'
                           ? t('Verifikasi Bayar Dahulu', 'Verify Payment First')
-                          : t('Lanjut tahap pengiriman →', 'Advance Shipment Stage →')}
+                          : t('Lanjut Tahap Pengiriman →', 'Advance Shipping Stage →')}
                       </button>
                     ) : null}
                   </div>
@@ -975,333 +1308,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
             </div>
           )}
         </section>
-
-        <section className="rounded-xl border border-border bg-surface p-6">
-          <h2 className="text-base font-semibold text-ink">{t('Batch siap ekspor milik Anda', 'Your Active Coffee Listings')}</h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-border text-ink-muted">
-                  <th className="pb-2.5 font-medium">Batch</th>
-                  <th className="pb-2.5 font-medium">{t('Varietas', 'Variety')}</th>
-                  <th className="pb-2.5 text-right font-medium">Cupping</th>
-                  <th className="pb-2.5 text-right font-medium">{t('Tersedia', 'Available')}</th>
-                  <th className="pb-2.5 text-right font-medium">FOB/kg</th>
-                  <th className="pb-2.5 text-right font-medium">Status</th>
-                  <th className="pb-2.5 text-right font-medium">{t('Aksi', 'Action')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {myBatches.map((b) => (
-                  <tr key={b.id}>
-                    <td className="py-3 font-mono text-ink">{b.code}</td>
-                    <td className="py-3 text-ink-secondary">{b.variety} · {b.processMethod}</td>
-                    <td className="py-3 text-right font-mono tabular-nums">{b.cuppingScore}</td>
-                    <td className="py-3 text-right font-mono tabular-nums">{formatKg(b.availableKg)}</td>
-                    <td className="py-3 text-right font-mono tabular-nums">{formatUsd(b.unitPriceUsd)}</td>
-                    <td className="py-3 text-right">
-                      {b.archived ? (
-                        <span className="rounded border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                          {t('Diarsipkan', 'Archived')}
-                        </span>
-                      ) : (
-                        <StatusBadge status={b.status} />
-                      )}
-                    </td>
-                    <td className="py-3 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          title={b.archived ? t('Aktifkan kembali', 'Unarchive') : t('Arsipkan sementara', 'Archive / Pause')}
-                          disabled={busy}
-                          onClick={() => handleToggleArchive(b)}
-                          className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
-                        >
-                          <Archive className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t('Edit batch', 'Edit batch')}
-                          onClick={() => startEditBatch(b)}
-                          className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t('Hapus batch', 'Delete batch')}
-                          disabled={busy}
-                          onClick={() => handleDeleteBatch(b)}
-                          className="rounded p-1 text-ink-muted hover:bg-[#f7ebe9] hover:text-[#8a2f22]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
       </div>
-
-      <div className="lg:col-span-5">
-        <section className="rounded-xl border border-border bg-surface p-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-ink">
-              {editingBatchId
-                ? t('Edit detail batch katalog', 'Edit Catalog Listing')
-                : t('Gabungkan lot panen jadi batch siap ekspor', 'Combine Harvest Lots into Export Batch')}
-            </h2>
-            {editingBatchId && (
-              <button
-                type="button"
-                onClick={() => setEditingBatchId(null)}
-                className="text-xs text-ink-muted hover:text-ink"
-              >
-                {t('Batal edit', 'Cancel edit')}
-              </button>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-ink-secondary">
-            {editingBatchId
-              ? t('Perbarui harga, sampel, catatan rasa, sertifikat, atau foto etalase.', 'Update price, sample fee, tasting notes, lab cert, or cover image.')
-              : t('Pilih lot panen Anda atau petani mitra, lalu lengkapi detail etalase.', 'Select harvest lots from your farm or partners, then fill in listing specs.')}
-          </p>
-          <form onSubmit={handleCreateBatch} className="mt-4 space-y-4">
-            {!editingBatchId && (
-            <div className="space-y-2">
-              {partnerAvailableLots.length === 0 ? (
-                <p className="rounded-lg bg-canvas p-3 text-xs text-ink-secondary">
-                  {t(
-                    'Belum ada lot tersedia dari petani mitra. Tambahkan lot di tab Data Panen Kebun atau terima pengajuan petani.',
-                    'No harvest lots available yet. Record a harvest lot in Farm Harvests or approve partner farmers.'
-                  )}
-                </p>
-              ) : (
-                partnerAvailableLots.map((lot) => {
-                  const checked = selectedLotIds.includes(lot.id);
-                  return (
-                    <label
-                      key={lot.id}
-                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs ${
-                        checked ? 'border-accent bg-accent-soft' : 'border-border bg-canvas'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleLot(lot.id)}
-                          className="accent-accent"
-                        />
-                        <div>
-                          <p className="font-mono font-medium text-ink">{lot.code} · {lot.variety}</p>
-                          <p className="text-ink-secondary">{lot.farmerName} · {formatIdr(lot.farmGateIdrPerKg)}/kg</p>
-                        </div>
-                      </div>
-                      <span className="font-mono text-ink tabular-nums">{formatKg(lot.weightKg)}</span>
-                    </label>
-                  );
-                })
-              )}
-            </div>
-            )}
-
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">{t('Proses', 'Process')}</label>
-                <select
-                  value={batchForm.processMethod}
-                  onChange={(e) => setBatchForm({ ...batchForm, processMethod: e.target.value as ProcessMethod })}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
-                >
-                  <option value="Washed">Washed</option>
-                  <option value="Wet-Hulled">Wet-Hulled</option>
-                  <option value="Natural">Natural</option>
-                  <option value="Honey">Honey</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">Cupping</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={batchForm.cuppingScore}
-                  onChange={(e) => setBatchForm({ ...batchForm, cuppingScore: e.target.value })}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-ink-secondary">FOB (USD)</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={batchForm.unitPriceUsd}
-                  onChange={(e) => setBatchForm({ ...batchForm, unitPriceUsd: e.target.value })}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
-                />
-                {Number(batchForm.unitPriceUsd) > 0 && (
-                  <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                    ≈ {formatIdr(Number(batchForm.unitPriceUsd) * (state.fx.rate || 16250))}/kg
-                  </p>
-                )}
-              </div>
-              {editingBatchId && (
-                <div className="col-span-3">
-                  <label className="mb-1 block text-xs text-ink-secondary">
-                    {t('Stok Tersedia (kg)', 'Available Stock (kg)')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000}
-                    value={batchForm.availableKg}
-                    onChange={(e) => setBatchForm({ ...batchForm, availableKg: e.target.value })}
-                    className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs tabular-nums focus:border-accent focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 rounded-lg border border-border bg-canvas p-3">
-              <div>
-                <label className="mb-1 block text-[11px] text-ink-secondary">MOQ (kg)</label>
-                <input
-                  type="number"
-                  min={10}
-                  value={batchForm.minOrderKg}
-                  onChange={(e) => setBatchForm({ ...batchForm, minOrderKg: e.target.value })}
-                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-ink-secondary">{t('Grosir 1 (%)', 'Bulk 1 (%)')} ≥{batchForm.tier1MinKg}kg</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={batchForm.tier1Pct}
-                  onChange={(e) => setBatchForm({ ...batchForm, tier1Pct: e.target.value })}
-                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-ink-secondary">{t('Grosir 2 (%)', 'Bulk 2 (%)')} ≥{batchForm.tier2MinKg}kg</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={35}
-                  value={batchForm.tier2Pct}
-                  onChange={(e) => setBatchForm({ ...batchForm, tier2Pct: e.target.value })}
-                  className="w-full rounded-md border border-border bg-surface px-2 py-1.5 text-xs tabular-nums"
-                />
-              </div>
-            </div>
-
-            {/* Real-world Specialty Metadata */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="mb-1 block text-[11px] text-ink-secondary">{t('Harga Sampel 1 kg (USD)', '1 kg Sample Price (USD)')}</label>
-                <input
-                  type="number"
-                  min={5}
-                  value={batchForm.samplePriceUsd}
-                  onChange={(e) => setBatchForm({ ...batchForm, samplePriceUsd: e.target.value })}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs tabular-nums focus:border-caramel focus:outline-none"
-                />
-                {Number(batchForm.samplePriceUsd) > 0 && (
-                  <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                    ≈ {formatIdr(Number(batchForm.samplePriceUsd) * (state.fx.rate || 16250))}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-ink-secondary">Screen / Defect Grade</label>
-                <input
-                  value={batchForm.screenSize}
-                  onChange={(e) => setBatchForm({ ...batchForm, screenSize: e.target.value })}
-                  placeholder="Screen 16-18"
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                />
-              </div>
-              <div className="col-span-2">
-                <label className="mb-1 block text-[11px] text-ink-secondary">{t('Tasting Notes (catatan rasa)', 'Tasting Notes')}</label>
-                <input
-                  value={batchForm.tastingNotes}
-                  onChange={(e) => setBatchForm({ ...batchForm, tastingNotes: e.target.value })}
-                  placeholder={t('Contoh: Dark chocolate, brown sugar, bright citrus', 'e.g., Dark chocolate, brown sugar, bright citrus')}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                />
-              </div>
-              <div className="col-span-2">
-                <label className="mb-1 block text-[11px] text-ink-secondary">{t('Nama Sertifikat Lab / Q-Grader (opsional)', 'Lab / Q-Grader Certificate Name (optional)')}</label>
-                <input
-                  value={batchForm.certificateName}
-                  onChange={(e) => setBatchForm({ ...batchForm, certificateName: e.target.value })}
-                  placeholder={t('Contoh: SCA-Cupping-Gayo-2026.pdf / Sucofindo Phytosanitary', 'e.g., SCA-Cupping-Gayo-2026.pdf / Phytosanitary')}
-                  className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-[11px] text-ink-secondary">{t('Foto Produk Etalase', 'Product Cover Photo')}</label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {PRESET_IMAGES.map((img) => (
-                  <button
-                    key={img.url}
-                    type="button"
-                    onClick={() => setBatchForm({ ...batchForm, imageUrl: img.url })}
-                    className={`rounded-md border px-2 py-1 text-[11px] ${
-                      batchForm.imageUrl === img.url
-                        ? 'border-accent bg-accent-soft text-accent'
-                        : 'border-border bg-canvas text-ink-secondary'
-                    }`}
-                  >
-                    {lang === 'en'
-                      ? img.url.includes('harvest')
-                        ? 'Red Cherry Farm'
-                        : img.url.includes('export')
-                        ? 'Export Bags'
-                        : 'Mill / Green Bean'
-                      : img.label}
-                  </button>
-                ))}
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-dashed border-border bg-canvas px-2 py-1 text-[11px] text-ink-secondary hover:border-caramel">
-                  <ImagePlus className="h-3 w-3" /> {t('Unggah foto (otomatis 16:9)', 'Upload photo (auto 16:9)')}
-                  <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-                </label>
-              </div>
-              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-border bg-[#2e1a10]">
-                <img
-                  src={batchForm.imageUrl || '/images/slide-mill.jpg'}
-                  alt={t('Pratinjau foto etalase', 'Listing photo preview')}
-                  width={960}
-                  height={540}
-                  onError={(e) => {
-                    const el = e.currentTarget;
-                    if (!el.src.endsWith('/images/slide-mill.jpg')) {
-                      el.src = '/images/slide-mill.jpg';
-                    }
-                  }}
-                  className="block h-full w-full object-cover object-center"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy || (!editingBatchId && selectedLotIds.length === 0)}
-              className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
-            >
-              {editingBatchId ? t('Simpan perubahan batch', 'Save Listing Changes') : t('Rilis batch siap ekspor', 'Publish Export Batch')}
-            </button>
-          </form>
-        </section>
-      </div>
-    </div>
     </div>
   );
 }

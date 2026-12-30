@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Check,
+  Clock,
   Copy,
   MapPin,
   MessageSquare,
@@ -20,6 +21,7 @@ import {
   TicketPercent,
   Zap,
 } from 'lucide-react';
+import { getProductStarRating } from '@/lib/ai-labels';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
 import { formatIdr, formatKg, formatUsd } from './ui';
@@ -38,6 +40,9 @@ interface Props {
     name: string;
     organization: string;
     region: string;
+    businessAddress?: string;
+    storeHours?: string;
+    aiAutoReply?: boolean;
     bio: string;
     verified: boolean;
   };
@@ -122,10 +127,8 @@ export default function ProductDetailClient({
     return counts;
   }, [reviews]);
 
-  const avgRating =
-    reviews.length > 0
-      ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
-      : null;
+  const starInfo = useMemo(() => getProductStarRating(batch, reviews), [batch, reviews]);
+  const avgRating = starInfo.formatted;
 
   function addToUserCart(openCartImmediately: boolean) {
     if (!isLoggedIn) {
@@ -245,9 +248,6 @@ export default function ProductDetailClient({
                 alt={`${batch.variety} ${batch.region}`}
                 className="h-full w-full object-cover"
               />
-              <span className="absolute left-3 top-3 rounded-full bg-[#2e1a10]/85 px-2.5 py-1 font-mono text-[11px] font-bold text-[#f2e4d0]">
-                {batch.code}
-              </span>
               {batch.verifiedListing && (
                 <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white">
                   <ShieldCheck className="h-3.5 w-3.5" /> {t('Terverifikasi', 'Verified')}
@@ -271,31 +271,43 @@ export default function ProductDetailClient({
               </div>
             )}
 
-            {/* Seller mini card */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-canvas p-3.5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                  <Store className="h-3.5 w-3.5 shrink-0 text-caramel" />
-                  <span className="truncate">{seller.organization}</span>
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-secondary">
-                  <MapPin className="h-3 w-3 shrink-0" /> {seller.region}
-                </p>
+            {/* Seller mini card with full Store Address & Operating Hours */}
+            <div className="space-y-2 rounded-xl border border-border bg-canvas p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                    <Store className="h-3.5 w-3.5 shrink-0 text-caramel" />
+                    <span className="truncate">{seller.organization}</span>
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-secondary">
+                    <MapPin className="h-3 w-3 shrink-0" /> {seller.region}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  <Link
+                    href={`/seller/${seller.id}`}
+                    className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-caramel"
+                  >
+                    {t('Kunjungi Toko', 'Visit Store')}
+                  </Link>
+                  <Link
+                    href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(seller.id)}&batchId=${encodeURIComponent(batch.id)}`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#3f210e] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#5c3318]"
+                  >
+                    <MessageSquare className="h-3 w-3" /> {t('Chat', 'Chat')}
+                  </Link>
+                </div>
               </div>
-              <div className="flex shrink-0 gap-1.5">
-                <Link
-                  href={`/seller/${seller.id}`}
-                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-caramel"
-                >
-                  {t('Kunjungi Toko', 'Visit Store')}
-                </Link>
-                <Link
-                  href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(seller.id)}&batchId=${encodeURIComponent(batch.id)}`}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#3f210e] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#5c3318]"
-                >
-                  <MessageSquare className="h-3 w-3" /> {t('Chat', 'Chat')}
-                </Link>
-              </div>
+              {seller.businessAddress && (
+                <p className="border-t border-border/70 pt-2 text-[11px] leading-relaxed text-ink-secondary">
+                  <strong className="text-ink">{t('Alamat Toko:', 'Store Address:')}</strong> {seller.businessAddress}
+                </p>
+              )}
+              {seller.storeHours && (
+                <p className="flex items-center gap-1 text-[11px] text-ink-muted">
+                  <Clock className="h-3 w-3 text-caramel" /> {seller.storeHours}
+                </p>
+              )}
             </div>
           </div>
 
@@ -309,12 +321,10 @@ export default function ProductDetailClient({
                 <span className="rounded-md bg-accent-soft px-2 py-0.5 font-semibold text-accent">
                   {batch.processMethod}
                 </span>
-                <span className="font-mono text-ink-secondary">SCA {batch.cuppingScore}</span>
-                {avgRating && (
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#8a5512]">
-                    <Star className="h-3.5 w-3.5 fill-caramel text-caramel" /> {avgRating} ({reviews.length})
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-1 font-mono font-bold text-[#8a5512]">
+                  <Star className="h-3.5 w-3.5 fill-caramel text-caramel" /> {avgRating}
+                  {reviews.length > 0 ? ` (${reviews.length})` : ''}
+                </span>
                 {soldKg > 0 && (
                   <span className="text-ink-muted">· {formatKg(soldKg)} {t('terjual', 'sold')}</span>
                 )}
@@ -547,12 +557,12 @@ export default function ProductDetailClient({
                 <p className="mt-0.5 font-mono font-bold">{batch.screenSize || 'Screen 16–18'}</p>
               </div>
               <div className="rounded-lg border border-border bg-canvas p-2.5">
-                <p className="text-[10px] text-ink-muted">{t('Grade Defect', 'Defect Grade')}</p>
-                <p className="mt-0.5 font-mono font-bold">{batch.defectGrade || 'Grade 1 Specialty'}</p>
+                <p className="text-[10px] text-ink-muted">{t('Mutu Biji', 'Bean Grade')}</p>
+                <p className="mt-0.5 font-mono font-bold">{batch.defectGrade || 'Grade 1 Pilihan'}</p>
               </div>
               <div className="rounded-lg border border-border bg-canvas p-2.5">
-                <p className="text-[10px] text-ink-muted">{t('Sertifikasi', 'Certification')}</p>
-                <p className="mt-0.5 font-semibold truncate">{batch.certificateName || 'EUDR Traceable'}</p>
+                <p className="text-[10px] text-ink-muted">{t('Jaminan Asal', 'Origin Guarantee')}</p>
+                <p className="mt-0.5 font-semibold truncate">{batch.certificateName || t('Asal Kebun Terverifikasi', 'Verified Farm Origin')}</p>
               </div>
             </div>
           </div>
@@ -654,7 +664,10 @@ export default function ProductDetailClient({
                         <p className="font-mono text-xs font-bold text-[#5c3318]">{formatIdr(rb.unitPriceUsd * fxRate)}/kg</p>
                         <p className="font-mono text-[10px] font-semibold text-accent">{formatUsd(rb.unitPriceUsd)}/kg</p>
                       </div>
-                      <span className="font-mono text-[10px] text-accent">SCA {rb.cuppingScore}</span>
+                      <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-bold text-ink">
+                        <Star className="h-3 w-3 fill-caramel text-caramel" />
+                        {getProductStarRating(rb).formatted}
+                      </span>
                     </div>
                   </div>
                 </Link>

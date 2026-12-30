@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { verifyEmailVerifyToken } from '@/lib/auth';
-import { getDatabase, saveDatabase } from '@/lib/store';
+import { isHttpsRequest, SESSION_COOKIE, signSessionToken, verifyEmailVerifyToken } from '@/lib/auth';
+import { getDatabase, upsertUserRow } from '@/lib/store';
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { token?: string };
@@ -22,6 +22,16 @@ export async function POST(req: Request) {
   }
 
   user.emailVerified = true;
-  await saveDatabase(db);
-  return NextResponse.json({ ok: true, email: user.email });
+  await upsertUserRow(user, db);
+
+  const sessionToken = signSessionToken(user.id);
+  const res = NextResponse.json({ ok: true, email: user.email, role: user.role });
+  res.cookies.set(SESSION_COOKIE, sessionToken, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(req),
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7,
+  });
+  return res;
 }

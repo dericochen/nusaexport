@@ -40,6 +40,7 @@ import type {
   SavedAddress,
   ShippingPriority,
 } from '@/lib/types';
+import { formatAiEngineLabel, getProductStarRating } from '@/lib/ai-labels';
 import { AppState, formatIdr, formatKg, formatUsd } from './ui';
 import { validateFullShippingAddress } from '@/lib/validation';
 
@@ -1029,8 +1030,12 @@ export default function MarketplaceView() {
           <div className="flex items-center gap-1.5 sm:gap-3">
             <LanguageToggle compact />
             {state && (
-              <span className="hidden rounded-lg border border-[#d99a4e]/40 bg-[#3a2214] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline">
+              <span
+                title={state.fx.rateDate ? `Kurs harian ${state.fx.rateDate}` : undefined}
+                className="hidden rounded-lg border border-[#d99a4e]/40 bg-[#3a2214] px-2.5 py-1.5 font-mono text-xs text-crema tabular-nums lg:inline"
+              >
                 USD/IDR {state.fx.rate.toLocaleString('id-ID')}
+                {state.fx.rateDate ? ` · ${state.fx.rateDate}` : ''}
               </span>
             )}
 
@@ -1341,8 +1346,7 @@ export default function MarketplaceView() {
               const inCartQty = cart[batch.id] || 0;
               const isWished = wishlistIds.includes(batch.id);
               const soldKg = batchMetrics.soldKg[batch.id] || 0;
-              const revCount = batchMetrics.ratingCount[batch.id] || 0;
-              const avgRev = revCount > 0 ? (batchMetrics.ratingSum[batch.id] / revCount).toFixed(1) : null;
+              const starInfo = getProductStarRating(batch, state?.reviews);
               return (
                 <ScrollReveal key={batch.id} delayMs={Math.min(idx % 3, 2) * 70}>
                 <article
@@ -1386,10 +1390,6 @@ export default function MarketplaceView() {
                     >
                       <Heart className={`h-4 w-4 ${isWished ? 'fill-[#e05246] text-[#e05246]' : ''}`} />
                     </button>
-                    <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-roast/85 px-2 py-0.5 font-mono text-[11px] text-crema">
-                      <Star className="h-3 w-3 fill-crema text-crema" />
-                      SCA {batch.cuppingScore}
-                    </span>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-5">
@@ -1401,7 +1401,7 @@ export default function MarketplaceView() {
                       >
                         {batch.variety} {batch.region}
                       </button>
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+                      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-secondary">
                         <Link
                           href={`/seller/${batch.supplierId}`}
                           className="flex min-w-0 items-center gap-1 hover:text-accent hover:underline"
@@ -1409,14 +1409,16 @@ export default function MarketplaceView() {
                           <MapPin className="h-3.5 w-3.5 shrink-0 text-caramel" />
                           <span className="truncate">{batch.processorName}</span>
                         </Link>
-                        {(avgRev || soldKg > 0) && (
-                          <span className="shrink-0 font-mono text-[10px] text-ink-muted">
-                            {avgRev ? `★ ${avgRev} (${revCount})` : ''}
-                            {avgRev && soldKg > 0 ? ' · ' : ''}
-                            {soldKg > 0 ? `${t('Terjual', 'Sold')} ${formatKg(soldKg)}` : ''}
-                          </span>
-                        )}
+                        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-ink">
+                          <Star className="h-3.5 w-3.5 fill-caramel text-caramel" />
+                          <span>{starInfo.formatted}</span>
+                        </span>
                       </div>
+                      {soldKg > 0 && (
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          {t('Terjual', 'Sold')} {formatKg(soldKg)}
+                        </p>
+                      )}
 
                       {/* Dual Currency Price (IDR + USD) */}
                       <div className="mt-3 flex items-baseline justify-between gap-2">
@@ -1574,9 +1576,10 @@ export default function MarketplaceView() {
             </div>
             <div className="p-6">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs text-caramel">{detailBatch.code}</span>
-                <span className="font-mono text-xs text-accent">
-                  SCA {detailBatch.cuppingScore} · {t('Kadar air', 'Moisture')} {detailBatch.moisturePct}%
+                <span className="rounded bg-[#f2e4d0] px-2 py-0.5 text-xs font-semibold text-[#5c3318]">{detailBatch.variety}</span>
+                <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-ink">
+                  <Star className="h-3.5 w-3.5 fill-caramel text-caramel" />
+                  {getProductStarRating(detailBatch, state.reviews).formatted} · {t('Kadar air', 'Moisture')} {detailBatch.moisturePct}%
                 </span>
               </div>
               <h2 className="mt-1 text-xl font-semibold text-ink">
@@ -1642,7 +1645,7 @@ export default function MarketplaceView() {
 
               <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
                 <p className="text-xs font-semibold text-ink">
-                  {t('Jejak Kebun Petani Asal (Traceability & EUDR)', 'Origin Farm Traceability & EUDR')}
+                  {t('Asal Kebun & Petani', 'Origin Farm & Producer')}
                 </p>
                 <div className="mt-3 space-y-2 border-l-2 border-accent/40 pl-3.5">
                   {detailBatch.links.map((link) => {
@@ -1651,15 +1654,12 @@ export default function MarketplaceView() {
                     return (
                       <div key={lot.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div>
-                          <p className="font-medium text-ink">
-                            <span className="font-mono">{lot.code}</span> · {lot.farmerName}
-                          </p>
+                          <p className="font-medium text-ink">{lot.farmerName}</p>
                           <p className="text-[11px] text-ink-secondary">{lot.cooperative} · {lot.region}</p>
                         </div>
-                        <div className="text-right font-mono text-[11px]">
-                          <p className="text-ink-muted">{lot.latitude.toFixed(4)}, {lot.longitude.toFixed(4)}</p>
-                          <p className={lot.eudrVerified ? 'text-accent' : 'text-caramel'}>
-                            {lot.eudrVerified ? 'EUDR Verified' : 'EUDR Pending'}
+                        <div className="text-right text-[11px]">
+                          <p className={lot.eudrVerified ? 'font-medium text-accent' : 'text-caramel'}>
+                            {lot.eudrVerified ? t('Asal Terverifikasi', 'Verified Origin') : t('Menunggu Cek', 'Pending Check')}
                           </p>
                         </div>
                       </div>
@@ -1927,7 +1927,7 @@ export default function MarketplaceView() {
                                       </span>
                                     )}
                                   </p>
-                                  <p className="text-[11px] text-ink-secondary">{batch.code}</p>
+                                  <p className="text-[11px] text-ink-secondary">{batch.processMethod}</p>
                                 </div>
                               </div>
                               <button
@@ -2118,14 +2118,14 @@ export default function MarketplaceView() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] text-ink-secondary">Incoterms</label>
+                      <label className="mb-1 block text-[11px] text-ink-secondary">{t('Skema Pengiriman', 'Shipping Terms')}</label>
                       <select
                         value={incoterms}
                         onChange={(e) => setIncoterms(e.target.value as Incoterms)}
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
                       >
-                        <option value="CIF">{t('CIF (Termasuk ongkir & asuransi)', 'CIF (Freight & insurance included)')}</option>
-                        <option value="FOB">{t('FOB (Pelabuhan Indonesia)', 'FOB (Indonesian Origin Port)')}</option>
+                        <option value="CIF">{t('Terima Beres (Ongkir & Asuransi)', 'All-in (Freight & Insurance)')}</option>
+                        <option value="FOB">{t('Pelabuhan Indonesia saja', 'Indonesian Port Only')}</option>
                       </select>
                     </div>
                     <div className="col-span-2">
@@ -2167,27 +2167,38 @@ export default function MarketplaceView() {
                   <div className="space-y-2 border-t border-border pt-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[11px] font-semibold text-ink">
-                        {t('Alamat Lengkap Pengiriman *', 'Full Shipping Address *')}
+                        {t('Alamat Lengkap Pengiriman', 'Full Shipping Address')}
+                        <span className="ml-0.5 font-bold text-[#b93222]">*</span>
                       </p>
-                      <span className="text-[10px] font-medium text-[#9b2c20]">
-                        {t('Wajib diisi', 'Required')}
+                      <span className="text-[10px] font-medium text-[#b93222]">
+                        <span className="font-bold">*</span> {t('Wajib diisi', 'Required')}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <input
-                        required
-                        placeholder={t('Nama penerima *', 'Recipient name *')}
-                        value={address.recipientName}
-                        onChange={(e) => setAddress({ ...address, recipientName: e.target.value })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                      />
-                      <input
-                        required
-                        placeholder={t('No. telepon / WA *', 'Phone / WhatsApp *')}
-                        value={address.phone}
-                        onChange={(e) => setAddress({ ...address, phone: e.target.value })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                      />
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-ink-secondary">
+                          {t('Nama penerima', 'Recipient name')}<span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                        </label>
+                        <input
+                          required
+                          placeholder={t('Nama lengkap penerima', 'Recipient full name')}
+                          value={address.recipientName}
+                          onChange={(e) => setAddress({ ...address, recipientName: e.target.value })}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-ink-secondary">
+                          {t('No. telepon / WA', 'Phone / WhatsApp')}<span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                        </label>
+                        <input
+                          required
+                          placeholder="+62 812..."
+                          value={address.phone}
+                          onChange={(e) => setAddress({ ...address, phone: e.target.value })}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        />
+                      </div>
 
                       {states.length > 0 ? (
                         <select
@@ -2268,7 +2279,7 @@ export default function MarketplaceView() {
                         <>
                           <input
                             list="nusa-districts"
-                            placeholder={t('Kecamatan / Distrik (opsional)', 'District / Suburb (optional)')}
+                            placeholder={t('Kecamatan / Distrik', 'District / Suburb')}
                             value={address.district}
                             onChange={(e) => setAddress({ ...address, district: e.target.value, districtId: '' })}
                             className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -2295,13 +2306,18 @@ export default function MarketplaceView() {
                         </select>
                       )}
 
-                      <input
-                        required
-                        placeholder={t('Kode pos *', 'Postal code *')}
-                        value={address.postalCode}
-                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs focus:border-caramel focus:outline-none"
-                      />
+                      <div>
+                        <label className="mb-0.5 block text-[10px] text-ink-secondary">
+                          {t('Kode pos', 'Postal code')}<span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                        </label>
+                        <input
+                          required
+                          placeholder="40111"
+                          value={address.postalCode}
+                          onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs focus:border-caramel focus:outline-none"
+                        />
+                      </div>
 
                       <input
                         placeholder={t('Label alamat (cth: Rumah / Gudang)', 'Address label (e.g. Home / Warehouse)')}
@@ -2309,15 +2325,21 @@ export default function MarketplaceView() {
                         onChange={(e) => setAddrLabel(e.target.value)}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
+                      <div className="col-span-2">
+                        <label className="mb-0.5 block text-[10px] text-ink-secondary">
+                          {t('Alamat lengkap: nama jalan, nomor gedung/rumah', 'Full street address, building/house no.')}
+                          <span className="ml-0.5 font-bold text-[#b93222]">*</span>
+                        </label>
+                        <input
+                          required
+                          placeholder={t('Jl. Braga No. 12, RT 02/RW 04', 'Street name, house/building number')}
+                          value={address.streetAddress}
+                          onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                        />
+                      </div>
                       <input
-                        required
-                        placeholder={t('Alamat lengkap: nama jalan, nomor gedung/rumah *', 'Full street address, building/house no. *')}
-                        value={address.streetAddress}
-                        onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
-                        className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
-                      />
-                      <input
-                        placeholder={t('Detail alamat / patokan (opsional: lantai, blok, unit)', 'Address detail / landmark (optional: floor, suite, unit)')}
+                        placeholder={t('Detail patokan alamat (lantai, blok, unit, warna pagar)', 'Address landmark (floor, block, unit, gate color)')}
                         value={address.addressDetail}
                         onChange={(e) => setAddress({ ...address, addressDetail: e.target.value })}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -2331,17 +2353,14 @@ export default function MarketplaceView() {
                         >
                           {savingAddr
                             ? t('Menyimpan & menghitung...', 'Saving & calculating...')
-                            : t('Simpan Alamat & Hitung Rute AI', 'Save Address & Calculate AI Route')}
+                            : t('Simpan Alamat & Hitung Rute NusaAI', 'Save Address & Calculate NusaAI Route')}
                         </button>
                       )}
                     </div>
                     {!fullAddressCheck.valid && (
-                      <p className="rounded-md border border-caramel/40 bg-[#fdf6e7] px-2.5 py-1.5 text-[11px] text-[#5c3318]">
+                      <p className="rounded-md border border-[#e7cbc6] bg-[#fdf5f4] px-2.5 py-1.5 text-[11px] text-[#8a2f22]">
                         {t('Wajib dilengkapi agar bisa memesan:', 'Required before ordering:')}{' '}
                         <strong>{fullAddressCheck.missing.join(', ')}</strong>
-                        <span className="block text-[10px] text-ink-muted">
-                          {t('Detail alamat / patokan bersifat opsional.', 'Address detail / landmark is optional.')}
-                        </span>
                       </p>
                     )}
                     {quoteError && (
@@ -2436,22 +2455,13 @@ export default function MarketplaceView() {
                             {quote.shippingMode} · ETA {quote.etaDays} {t('hari', 'days')} · {quote.bagCount} {t('karung', 'bags')}
                           </p>
                           <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-                            {quote.estimationSource === 'gemini-3.5-flash-lite-live-search'
-                              ? 'Gemini 3.5 + Live Search'
-                              : quote.estimationSource === 'gemini-3.5-flash-lite'
-                              ? 'Gemini 3.5 Flash Lite'
-                              : t('Jarak Koordinat', 'Coordinate Distance')}
+                            {formatAiEngineLabel(quote.estimationSource, lang === 'en')}
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] text-ink-secondary">
                           {quote.originPort} → {quote.destinationPort}
                           {quote.distanceKm ? ` (${quote.distanceKm.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} km)` : ''}
                         </p>
-                        {quote.destinationCoords && (
-                          <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                            {t('Titik tujuan:', 'Destination coords:')} {quote.destinationCoords.lat.toFixed(4)}, {quote.destinationCoords.lng.toFixed(4)}
-                          </p>
-                        )}
                         <p className="mt-0.5 text-[11px] text-ink-muted">{quote.carrierLabel}</p>
                         {quote.rationale && (
                           <p className="mt-1.5 border-t border-border pt-1.5 text-[11px] leading-relaxed text-ink-secondary">
@@ -2487,7 +2497,7 @@ export default function MarketplaceView() {
 
                       <div className="rounded-lg bg-surface p-2.5 text-[11px]">
                         <p className="font-medium text-ink">
-                          {t('Skema Tarif & Bea', 'Tariff & Duty Scheme')} ({quote.hsCode}):
+                          {t('Rincian Pajak & Bea Pengiriman:', 'Estimated Taxes & Duties:')}
                         </p>
                         <p className="mt-0.5 text-ink-secondary">{quote.tariffScheme}</p>
                         <p className="mt-1 font-mono text-ink-muted">
@@ -2580,7 +2590,7 @@ export default function MarketplaceView() {
                         setVoucherInfo(null);
                         setVoucherError(null);
                       }}
-                      placeholder={t('Kode voucher nego (opsional)', 'Promo / negotiation voucher (optional)')}
+                      placeholder={t('Kode voucher diskon (jika ada)', 'Discount voucher code (if any)')}
                       className="flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] uppercase"
                     />
                     <button

@@ -767,12 +767,21 @@ async function decomposeWithGeminiOrFallback(
   return { intent: parseGoalIntent(goal), aiEngine: 'deterministic-fallback' };
 }
 
+function getTodayWibDateKey(): string {
+  // Daily WIB (UTC+7) calendar date key YYYY-MM-DD so USD/IDR rate refreshes cleanly once per day
+  const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
+
 let cachedFx: FxRate | null = null;
 
 export async function fetchUsdIdrRate(): Promise<FxRate> {
-  if (cachedFx && Date.now() - Date.parse(cachedFx.fetchedAt) < 15 * 60_000) {
+  const todayKey = getTodayWibDateKey();
+  if (cachedFx && cachedFx.mode === 'LIVE' && cachedFx.rateDate === todayKey) {
     return cachedFx;
   }
+
+  // Primary daily live FX source: open.er-api.com
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -782,14 +791,52 @@ export async function fetchUsdIdrRate(): Promise<FxRate> {
       const json = (await res.json()) as { rates?: { IDR?: number } };
       const idr = json?.rates?.IDR;
       if (typeof idr === 'number' && idr > 10_000) {
-        cachedFx = { rate: Math.round(idr), source: 'open.er-api.com', mode: 'LIVE', fetchedAt: new Date().toISOString() };
+        cachedFx = {
+          rate: Math.round(idr),
+          source: 'Kurs Harian Live',
+          mode: 'LIVE',
+          fetchedAt: new Date().toISOString(),
+          rateDate: todayKey,
+        };
+        return cachedFx;
+      }
+    }
+  } catch {
+    // Try secondary daily FX provider
+  }
+
+  // Secondary daily live FX source: api.frankfurter.app
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch('https://api.frankfurter.app/latest?from=USD&to=IDR', { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = (await res.json()) as { rates?: { IDR?: number } };
+      const idr = json?.rates?.IDR;
+      if (typeof idr === 'number' && idr > 10_000) {
+        cachedFx = {
+          rate: Math.round(idr),
+          source: 'Kurs Harian Live',
+          mode: 'LIVE',
+          fetchedAt: new Date().toISOString(),
+          rateDate: todayKey,
+        };
         return cachedFx;
       }
     }
   } catch {
     // Offline/timeout fallback
   }
-  return { rate: 16250, source: 'fallback-cache', mode: 'FALLBACK', fetchedAt: new Date().toISOString() };
+
+  if (cachedFx) return cachedFx;
+  return {
+    rate: 16250,
+    source: 'Kurs Acuan Harian',
+    mode: 'FALLBACK',
+    fetchedAt: new Date().toISOString(),
+    rateDate: todayKey,
+  };
 }
 
 export function buildOrderDigest(po: PurchaseOrder): string {

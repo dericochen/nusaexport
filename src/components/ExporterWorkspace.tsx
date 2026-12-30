@@ -99,7 +99,7 @@ export default function ExporterWorkspace({
         body: JSON.stringify({ decision }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memproses Gate 1');
+      if (!res.ok) throw new Error(data.error || 'Gagal memproses persetujuan pesanan');
       onFeedback('ok', data.order.note);
     });
   }
@@ -112,7 +112,7 @@ export default function ExporterWorkspace({
         body: JSON.stringify({ action: 'fund_escrow' }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal mendanai escrow');
+      if (!res.ok) throw new Error(data.error || 'Gagal mengonfirmasi pembayaran');
       onFeedback('ok', data.order.note);
     });
   }
@@ -473,7 +473,7 @@ export default function ExporterWorkspace({
                             onClick={() => handleGate1(po.id, 'approve')}
                             className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                           >
-                            <Check className="h-3.5 w-3.5" /> {t('Setujui Gate 1', 'Approve Gate 1')}
+                            <Check className="h-3.5 w-3.5" /> {t('Setujui Pesanan', 'Approve Order')}
                           </button>
                         </>
                       )}
@@ -485,7 +485,7 @@ export default function ExporterWorkspace({
                             onClick={() => handleFundEscrow(po.id)}
                             className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                           >
-                            <CreditCard className="h-3.5 w-3.5" /> {t('Danai Escrow', 'Fund Escrow')}
+                            <CreditCard className="h-3.5 w-3.5" /> {t('Konfirmasi Pembayaran', 'Confirm Payment')}
                           </button>
                         )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (

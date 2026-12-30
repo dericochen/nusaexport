@@ -202,6 +202,7 @@ export async function getActiveSessionUser(): Promise<
   | { status: 'OK'; user: UserAccount }
   | { status: 'UNAUTHENTICATED'; error: string; httpStatus: 401 }
   | { status: 'SUSPENDED'; error: string; httpStatus: 403 }
+  | { status: 'EMAIL_UNVERIFIED'; error: string; httpStatus: 403 }
 > {
   const uid = await getSessionUserId();
   if (!uid) {
@@ -216,6 +217,13 @@ export async function getActiveSessionUser(): Promise<
     return {
       status: 'SUSPENDED',
       error: 'Akun Anda sedang dinonaktifkan oleh Admin. Hubungi tim NusaExport untuk informasi lanjut.',
+      httpStatus: 403,
+    };
+  }
+  if (user.role !== 'admin' && !user.emailVerified) {
+    return {
+      status: 'EMAIL_UNVERIFIED',
+      error: 'Email Anda belum dikonfirmasi. Cek kotak masuk email untuk mengaktifkan akun terlebih dahulu.',
       httpStatus: 403,
     };
   }

@@ -49,8 +49,18 @@ export default function LoginPage() {
         body: JSON.stringify({ identifier, password }),
       });
       const data = await res.json();
+      if (res.status === 403 && data.code === 'EMAIL_NOT_VERIFIED') {
+        router.push(`/verify-pending?email=${encodeURIComponent(data.email || identifier)}`);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || t('Username/email atau password tidak sesuai', 'Invalid username/email or password'));
-      router.push('/dashboard');
+      const role = data.user?.role;
+      // Buyers land directly on the coffee marketplace; Sellers & Admin land directly on their dashboard (incoming orders / panel)
+      if (role === 'buyer' || role === 'exporter') {
+        router.push('/marketplace');
+      } else {
+        router.push('/dashboard');
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Login gagal', 'Sign in failed'));

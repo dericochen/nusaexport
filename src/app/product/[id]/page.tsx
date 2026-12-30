@@ -18,7 +18,7 @@ export async function generateMetadata({
   if (!batch) {
     return { title: 'Produk Tidak Ditemukan — NusaExport' };
   }
-  const title = `${batch.variety} ${batch.region} (${batch.processMethod}, SCA ${batch.cuppingScore}) — NusaExport`;
+  const title = `${batch.variety} ${batch.region} (${batch.processMethod}) — NusaExport`;
   const description = `${batch.variety} langsung dari ${batch.processorName} (${batch.region}). Harga mulai $${batch.unitPriceUsd}/kg · Min. order ${batch.minOrderKg} kg · Stok ${batch.availableKg} kg. ${batch.tastingNotes || ''}`.trim();
   return {
     title,
@@ -108,6 +108,9 @@ export default async function ProductDetailPage({
                 name: seller.name,
                 organization: seller.organization,
                 region: seller.region,
+                businessAddress: seller.businessAddress,
+                storeHours: seller.storeHours,
+                aiAutoReply: seller.aiAutoReply !== false,
                 bio: seller.bio,
                 verified: seller.verified,
               }
@@ -116,6 +119,9 @@ export default async function ProductDetailPage({
                 name: batch.processorName,
                 organization: batch.processorName,
                 region: batch.region,
+                businessAddress: undefined,
+                storeHours: undefined,
+                aiAutoReply: true,
                 bio: '',
                 verified: batch.verifiedListing,
               }

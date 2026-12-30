@@ -15,6 +15,7 @@ import {
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
+import { formatAiEngineLabel } from '@/lib/ai-labels';
 import type { PublicUser, PurchaseOrder } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
@@ -654,11 +655,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
           ) : (
             <details className="mt-5 border-t border-border pt-4">
               <summary className="cursor-pointer text-xs font-semibold text-accent hover:underline">
-                {t(`Lihat rincian proses AI (${myRuns[0].steps.length} langkah)`, `View AI technical trace (${myRuns[0].steps.length} steps)`)}
+                {t(`Lihat ringkasan langkah NusaAI (${myRuns[0].steps.length} langkah)`, `View NusaAI step summary (${myRuns[0].steps.length} steps)`)}
               </summary>
               <div className="mt-3 space-y-3">
                 <span className="inline-block rounded bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-                  Engine: {myRuns[0].aiEngine || 'deterministic-fallback'}
+                  {formatAiEngineLabel(myRuns[0].aiEngine, lang === 'en')}
                 </span>
                 <ol className="relative space-y-3 border-l border-border pl-4">
                   {myRuns[0].steps.map((s) => (

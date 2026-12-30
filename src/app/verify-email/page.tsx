@@ -14,6 +14,7 @@ function VerifyEmailInner() {
   const token = params.get('token') || '';
   const [status, setStatus] = useState<'loading' | 'ok' | 'err'>(token ? 'loading' : 'err');
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [verifiedRole, setVerifiedRole] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ function VerifyEmailInner() {
         if (!cancelled) {
           setStatus('ok');
           setVerifiedEmail(data.email || null);
+          setVerifiedRole(data.role || null);
         }
       })
       .catch((err) => {
@@ -76,16 +78,18 @@ function VerifyEmailInner() {
       <p className="mt-2 text-xs leading-relaxed text-ink-secondary">{message}</p>
       <div className="mt-6 flex items-center justify-center gap-3">
         <Link
-          href="/login"
+          href={verifiedRole === 'buyer' || verifiedRole === 'exporter' ? '/marketplace' : '/dashboard'}
           className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
         >
-          {t('Masuk ke Akun', 'Sign In')}
+          {verifiedRole === 'buyer' || verifiedRole === 'exporter'
+            ? t('Mulai Belanja di Marketplace', 'Go to Coffee Marketplace')
+            : t('Buka Dashboard Pesanan', 'Open Seller Dashboard')}
         </Link>
         <Link
-          href="/dashboard"
+          href="/login"
           className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink hover:border-caramel"
         >
-          {t('Buka Dashboard', 'Open Dashboard')}
+          {t('Halaman Masuk', 'Sign In Page')}
         </Link>
       </div>
     </div>

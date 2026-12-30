@@ -31,7 +31,13 @@ const HERO_PHOTOS = [
   '/images/hero-cherries.jpg',
 ];
 
-export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean }) {
+export default function LandingShowcase({
+  isLoggedIn,
+  userRole = null,
+}: {
+  isLoggedIn: boolean;
+  userRole?: string | null;
+}) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const { t } = useLang();
 
@@ -48,8 +54,8 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
     t('50 KOPI DARI 38 PROVINSI', '50 COFFEES ACROSS 38 PROVINCES'),
     t('BANDINGKAN PELABUHAN & BANDARA', 'COMPARE SEAPORTS & AIRPORTS'),
     t('ONGKIR & PAJAK DIHITUNG OTOMATIS', 'AUTO SHIPPING & TAX ESTIMATES'),
-    t('CHAT TERJEMAHAN AI OTOMATIS', 'AUTO-TRANSLATED AI CHAT'),
-    t('KONTRAK HARGA TETAP 1 TAHUN', '1-YEAR FIXED-PRICE CONTRACTS'),
+    t('CHAT & ASISTEN TOKO NUSAAI', 'NUSAAI CHAT & STORE ASSISTANT'),
+    t('LANGGANAN PASOKAN KOPI RUTIN', 'RECURRING COFFEE SUPPLY PLANS'),
   ];
 
   const problems = [
@@ -185,10 +191,15 @@ export default function LandingShowcase({ isLoggedIn }: { isLoggedIn: boolean })
             {isLoggedIn ? (
               <MagneticWrap strength={0.16}>
                 <Link
-                  href="/dashboard"
+                  href={userRole === 'buyer' || userRole === 'exporter' ? '/marketplace' : '/dashboard'}
                   className="mom-card-sm inline-flex items-center gap-1.5 rounded-lg bg-[#d99a4e] px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#1c1009] transition-colors hover:bg-[#f0c674] sm:px-4 sm:py-2 sm:text-xs"
                 >
-                  Dashboard <ArrowRight className="h-3.5 w-3.5" />
+                  {userRole === 'buyer' || userRole === 'exporter'
+                    ? t('Marketplace', 'Marketplace')
+                    : userRole === 'admin'
+                    ? 'Control Panel'
+                    : t('Pesanan Masuk', 'Incoming Orders')}{' '}
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </MagneticWrap>
             ) : (

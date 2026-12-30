@@ -49,6 +49,25 @@ export async function POST(req: Request) {
   }
 
   const token = signSessionToken(user.id);
+  if (user.role !== 'admin' && !user.emailVerified) {
+    const pendingRes = NextResponse.json(
+      {
+        error: 'Email Anda belum diverifikasi. Silakan buka email konfirmasi di kotak masuk Anda terlebih dahulu.',
+        code: 'EMAIL_NOT_VERIFIED',
+        email: user.email,
+      },
+      { status: 403 }
+    );
+    pendingRes.cookies.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isHttpsRequest(req),
+      path: '/',
+      maxAge: 60 * 60 * 24,
+    });
+    return pendingRes;
+  }
+
   const res = NextResponse.json({ user: toPublicUser(user) });
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,

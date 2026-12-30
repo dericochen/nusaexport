@@ -14,6 +14,7 @@ function sanitizeDirectoryUser(
 ): PublicUser {
   if (isAdmin || u.id === viewerId) return u;
   const canSeeBank = Boolean(allowedBankSellerIds?.has(u.id));
+  const isSeller = u.role === 'supplier' || u.role === 'farmer';
   return {
     id: u.id,
     username: u.username,
@@ -23,6 +24,9 @@ function sanitizeDirectoryUser(
     role: u.role,
     region: u.region,
     bio: u.bio,
+    businessAddress: isSeller ? u.businessAddress : undefined,
+    storeHours: isSeller ? u.storeHours : undefined,
+    aiAutoReply: isSeller ? u.aiAutoReply : undefined,
     preferredLang: u.preferredLang,
     bankName: canSeeBank ? u.bankName : undefined,
     bankAccountNo: canSeeBank ? u.bankAccountNo : undefined,
@@ -68,9 +72,10 @@ export async function GET() {
   ]);
 
   const rawAcc = sessionUserId ? db.users.find((u) => u.id === sessionUserId) || null : null;
-  // Immediate server-side suspension revocation: suspended users cannot hold an active workspace session
+  // Immediate server-side suspension & email-verification gate
   const isSuspended = rawAcc?.verificationStatus === 'SUSPENDED';
-  const currentUserAcc = rawAcc && !isSuspended ? rawAcc : null;
+  const needsEmailVerification = Boolean(rawAcc && !isSuspended && rawAcc.role !== 'admin' && !rawAcc.emailVerified);
+  const currentUserAcc = rawAcc && !isSuspended && !needsEmailVerification ? rawAcc : null;
   const currentUser = currentUserAcc ? toPublicUser(currentUserAcc) : null;
   const isAdmin = currentUser?.role === 'admin';
 
@@ -99,7 +104,9 @@ export async function GET() {
     return NextResponse.json({
       currentUser: null,
       suspended: isSuspended || undefined,
-      users: users.filter((u) => u.role === 'supplier' || u.role === 'exporter'),
+      needsEmailVerification: needsEmailVerification || undefined,
+      pendingEmail: needsEmailVerification ? rawAcc?.email : undefined,
+      users: users.filter((u) => u.role === 'supplier' || u.role === 'farmer' || u.role === 'exporter'),
       partnerships: [],
       harvestLots: db.harvestLots
         .filter((h) => publicBatchLotIds.has(h.id))

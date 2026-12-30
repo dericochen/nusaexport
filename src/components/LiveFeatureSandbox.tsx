@@ -12,6 +12,7 @@ import {
   Minus,
   Search,
   Sparkles,
+  Star,
   Truck,
   X,
 } from 'lucide-react';
@@ -349,8 +350,8 @@ export default function LiveFeatureSandbox() {
                       <AlertTriangle className="h-4 w-4 shrink-0 text-[#9b2c20]" />
                       <span>{t('Arabika Aceh Tengah, Gayo — Koperasi Gayo', 'Aceh Tengah Gayo Arabica — Gayo Co-op')}</span>
                     </p>
-                    <span className="rounded bg-[#f2e4d0] px-2 py-0.5 font-mono text-[10px] font-bold text-[#5c3318]">
-                      SCA 86.8
+                    <span className="inline-flex items-center gap-1 rounded bg-[#f2e4d0] px-2 py-0.5 font-mono text-[10px] font-bold text-[#5c3318]">
+                      <Star className="h-3 w-3 fill-[#d99a4e] text-[#d99a4e]" /> 4,8
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] font-medium text-[#7a5d47]">

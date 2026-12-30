@@ -73,7 +73,7 @@ export interface LogisticsQuote {
   hsCode: string;
   requiredDocs: string[];
   eudrCompliant: boolean;
-  estimationSource?: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
+  estimationSource?: 'nusaai-local' | 'nusaai' | 'nusaai-verified' | 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
   rationale?: string;
   routeLegs?: RouteLeg[];
   sources?: Array<{ title: string; url: string }>;
@@ -116,6 +116,9 @@ export interface UserAccount {
   bankName?: string;
   bankAccountNo?: string;
   bankAccountName?: string;
+  storeHours?: string;
+  aiAutoReply?: boolean;
+  storeFaqNotes?: string;
   preferredLang?: AppLanguage;
   useConsolidatorLicense?: boolean;
   savedAddresses?: SavedAddress[];
@@ -433,7 +436,7 @@ export interface ParsedIntent {
 export interface AgentRun {
   id: string;
   exporterId: string;
-  aiEngine: 'gemini-3.5-flash-lite' | 'gemini-2.5-flash' | 'deterministic-fallback' | 'deterministic-shipping-agent';
+  aiEngine: 'nusaai-local' | 'nusaai' | 'nusaai-verified' | 'gemini-3.5-flash-lite' | 'gemini-2.5-flash' | 'deterministic-fallback' | 'deterministic-shipping-agent';
   goal: string;
   selectedSupplierIds: string[];
   parsedIntent: ParsedIntent;
@@ -475,7 +478,8 @@ export interface ChatMessage {
   detectedLang: string;
   translatedText?: string;
   translatedToLang?: string;
-  translationEngine?: 'gemini-3.5-flash-lite' | 'gemini-3.1-flash-lite' | 'gemini-3.5-flash' | 'passthrough';
+  translationEngine?: 'nusaai-local' | 'nusaai' | 'nusaai-verified' | 'gemini-3.5-flash-lite' | 'gemini-3.1-flash-lite' | 'gemini-3.5-flash' | 'passthrough';
+  isAiReply?: boolean;
   readByRecipientAt?: string | null;
   createdAt: string;
 }
@@ -527,6 +531,9 @@ export interface SupplyContract {
   fixedUnitPriceUsd: number;
   committedKgPerYear: number;
   fulfilledKg?: number;
+  deliverySchedule?: 'MONTHLY' | 'BI_MONTHLY' | 'HARVEST';
+  qtyPerDeliveryKg?: number;
+  paymentTerms?: string;
   startDate: string;
   endDate: string;
   terms: string;
@@ -550,9 +557,24 @@ export interface NusaDatabase {
   contracts?: SupplyContract[];
 }
 
+export interface AiKnowledgeEntry {
+  id: string;
+  kind: 'translate' | 'search' | 'store_faq';
+  inputKey: string;
+  targetLang: string;
+  inputText: string;
+  outputJson: Record<string, unknown>;
+  confidence: number;
+  verifiedByCloud: boolean;
+  correctionCount: number;
+  hits: number;
+  updatedAt: string;
+}
+
 export interface FxRate {
   rate: number;
   source: string;
   mode: 'LIVE' | 'FALLBACK';
   fetchedAt: string;
+  rateDate?: string;
 }

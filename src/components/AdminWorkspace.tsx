@@ -6,6 +6,7 @@ import type { Role, VerificationStatus } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
 import { AdminDisputePanel } from './TradeExtrasPanels';
+import { getProductStarRating } from '@/lib/ai-labels';
 import { AppState, StatusBadge, formatKg, formatUsd, roleLabel } from './ui';
 
 interface Props {
@@ -273,11 +274,11 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                 </div>
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-medium text-ink">{b.code}</span>
+                    <span className="text-xs font-medium text-ink-secondary">{b.processMethod}</span>
                     <StatusBadge status={b.status} />
                   </div>
                   <p className="mt-1 text-sm font-semibold text-ink">{b.variety} {b.region}</p>
-                  <p className="text-xs text-ink-secondary">{b.processorName} · {b.processMethod} · SCA {b.cuppingScore}</p>
+                  <p className="text-xs text-ink-secondary">{b.processorName} · ★ {getProductStarRating(b, state.reviews).formatted}</p>
                   <p className="mt-1.5 font-mono text-xs text-ink tabular-nums">
                     {formatUsd(b.unitPriceUsd)}/kg · {t('Stok', 'Stock')} {formatKg(b.availableKg)}
                   </p>

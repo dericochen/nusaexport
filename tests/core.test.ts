@@ -26,6 +26,13 @@ import {
 import { escapeHtml, isSafeHttpsUrl, mergeCartItems, validateFullShippingAddress } from '../src/lib/validation.ts';
 import { AUTHORITATIVE_TARIFFS } from '../src/lib/shipping.ts';
 import { buildFallbackReallocationProposal } from '../src/lib/recovery.ts';
+import { formatAiEngineLabel, getProductStarRating } from '../src/lib/ai-labels.ts';
+import {
+  detectLanguageLocally,
+  generateStoreLockedAiReply,
+  parseCoffeeSearchLocal,
+  tryLocalRuleTranslate,
+} from '../src/lib/local-ai.ts';
 import {
   canonicalThreadId,
   extractJsonObject,
@@ -531,4 +538,81 @@ const tSellerAToB = canonicalThreadId({ id: 'usr-sup-2', role: 'supplier' }, { i
 const tSellerBToA = canonicalThreadId({ id: 'usr-frm-1', role: 'farmer' }, { id: 'usr-sup-2', role: 'supplier' });
 assert.equal(tSellerAToB.threadId, tSellerBToA.threadId, 'Same-role Seller<->Seller chats must share one threadId');
 
-console.log('PASS: All 19 suites passed — Security, Chat Auto-Translate, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');
+// 20. NusaAI brand labels & 1–5 Star Rating helper (zero Gemini/SCA leaks)
+assert.equal(formatAiEngineLabel('gemini-3.5-flash-lite', false), 'NusaAI');
+assert.equal(formatAiEngineLabel('nusaai-local', false), 'NusaAI Lokal');
+assert.equal(formatAiEngineLabel('deterministic-fallback', true), 'NusaAI Local');
+assert.ok(!/gemini/i.test(formatAiEngineLabel('gemini-3.5-flash-lite', false)));
+const star = getProductStarRating(gayoBatch, []);
+assert.ok(star.rating >= 4.0 && star.rating <= 5.0, 'Star rating must stay in 1–5 scale');
+assert.ok(/^[1-5],\d$/.test(star.formatted), `Expected Indonesian comma decimal rating, got ${star.formatted}`);
+
+// 21. Local-First NusaAI Search Parser & Local Phrasebook Translator (0 API calls)
+const parsedLocal = parseCoffeeSearchLocal('carikan kopi termurah di sumatera utara');
+assert.equal(parsedLocal.criteria.regionHint, 'sumatera utara');
+assert.equal(parsedLocal.criteria.sortBy, 'PRICE_ASC');
+assert.equal(parsedLocal.criteria.topOnly, true);
+assert.ok(parsedLocal.confidence >= 0.9, 'Clear search queries must resolve locally at high confidence');
+
+const localTr = tryLocalRuleTranslate('Apakah stok masih tersedia?', 'en');
+assert.equal(localTr.hit, true);
+assert.equal(localTr.detectedLang, 'id');
+assert.equal(localTr.translatedText, 'Is the stock still available?');
+assert.equal(detectLanguageLocally('Hello, how much is the shipping price?').lang, 'en');
+
+// 22. Store-Locked Seller AI Chat Assistant (strictly isolated to Store A only)
+const sellerA = db.users.find((u) => u.id === 'usr-sel-01')!;
+const sellerABatches = db.processedBatches.filter((b) => b.supplierId === 'usr-sel-01');
+const sellerBBatches = db.processedBatches.filter((b) => b.supplierId === 'usr-sel-13');
+assert.ok(sellerA.businessAddress && sellerA.businessAddress.length > 10, 'Seeded sellers must have complete store addresses');
+assert.ok(sellerA.storeHours && sellerA.storeHours.includes('WIB'), 'Seeded sellers must have operating hours');
+
+// Ask Store A about operating hours -> answered locally at 0 API quota
+const hoursReply = await generateStoreLockedAiReply({
+  message: 'Jam operasional toko buka jam berapa?',
+  buyerLang: 'id',
+  seller: sellerA,
+  sellerBatches: [...sellerABatches, ...sellerBBatches], // Even if caller passes Store B, Store A MUST filter out Store B!
+  sellerVouchers: [],
+  fxRate: 16250,
+});
+assert.equal(hoursReply.shouldReply, true);
+assert.equal(hoursReply.engine, 'nusaai-local');
+assert.ok(hoursReply.replyText.includes('08:00'), 'Must answer using Store A operating hours');
+
+// Ask Store A about stock -> must ONLY mention Store A's Gayo/Aceh coffee, NEVER Store B's Bali coffee
+const stockReply = await generateStoreLockedAiReply({
+  message: 'Apakah stok kopi masih tersedia dan berapa harganya?',
+  buyerLang: 'id',
+  seller: sellerA,
+  sellerBatches: [...sellerABatches, ...sellerBBatches],
+  sellerVouchers: [],
+  fxRate: 16250,
+});
+assert.equal(stockReply.shouldReply, true);
+assert.ok(!stockReply.replyText.toLowerCase().includes('kintamani'), 'Store A assistant must NEVER leak Store B products');
+
+// Ask Store A about other stores or refund -> must hand off to human seller politely
+const crossStoreReply = await generateStoreLockedAiReply({
+  message: 'Bandingkan harga dengan toko lain dong',
+  buyerLang: 'id',
+  seller: sellerA,
+  sellerBatches: sellerABatches,
+  sellerVouchers: [],
+  fxRate: 16250,
+});
+assert.equal(crossStoreReply.escalatedToHuman, true);
+assert.ok(crossStoreReply.replyText.includes(sellerA.organization));
+
+const refundHandoff = await generateStoreLockedAiReply({
+  message: 'Saya mau komplain barang rusak dan minta refund',
+  buyerLang: 'id',
+  seller: sellerA,
+  sellerBatches: sellerABatches,
+  sellerVouchers: [],
+  fxRate: 16250,
+});
+assert.equal(refundHandoff.escalatedToHuman, true);
+assert.ok(/sabar|penjual/i.test(refundHandoff.replyText));
+
+console.log('PASS: All 22 suites passed — Security, Hybrid Local NusaAI, Store-Locked Seller Assistant, Star Ratings, Chat Auto-Translate, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');

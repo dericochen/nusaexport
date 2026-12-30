@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Copy, MapPin, MessageSquare, ShieldCheck, Star, TicketPercent } from 'lucide-react';
+import { ArrowLeft, Bot, Check, Clock, Copy, MapPin, MessageSquare, ShieldCheck, Star, TicketPercent } from 'lucide-react';
+import { getProductStarRating } from '@/lib/ai-labels';
 import type { ProcessedBatch, ProductReview, Voucher } from '@/lib/types';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
@@ -14,6 +15,9 @@ interface StorefrontProps {
     name: string;
     organization: string;
     region: string;
+    businessAddress?: string;
+    storeHours?: string;
+    aiAutoReply?: boolean;
     bio?: string;
     verified?: boolean;
     bankName?: string;
@@ -83,9 +87,27 @@ export default function SellerStorefrontClient({
                 )}
               </div>
               <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-ink-secondary">
-                <MapPin className="h-4 w-4 text-caramel" />
-                {seller.region} · {t('Penanggung jawab:', 'Contact:')} {seller.name}
+                <MapPin className="h-4 w-4 shrink-0 text-caramel" />
+                <span>{seller.region} · {t('Penanggung jawab:', 'Contact:')} {seller.name}</span>
               </p>
+              {seller.businessAddress && (
+                <p className="mt-1.5 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink">
+                  <strong className="text-ink-secondary">{t('Alamat Lengkap Toko:', 'Full Store Address:')}</strong>{' '}
+                  {seller.businessAddress}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+                {seller.storeHours && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas px-2.5 py-1">
+                    <Clock className="h-3.5 w-3.5 text-caramel" /> {seller.storeHours}
+                  </span>
+                )}
+                {seller.aiAutoReply !== false && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-accent/25 bg-accent-soft px-2.5 py-1 font-medium text-accent">
+                    <Bot className="h-3.5 w-3.5" /> {t('Didukung Asisten Chat NusaAI', 'NusaAI Store Assistant Active')}
+                  </span>
+                )}
+              </div>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary">
                 {seller.bio ||
                   t(
@@ -182,7 +204,9 @@ export default function SellerStorefrontClient({
             </p>
           ) : (
             <div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {batches.map((b) => (
+              {batches.map((b) => {
+                const starInfo = getProductStarRating(b, reviews);
+                return (
                 <article key={b.id} className="overflow-hidden rounded-2xl border border-border bg-surface">
                   <Link href={`/product/${b.id}`} className="block relative aspect-[16/9] w-full overflow-hidden bg-[#2e1a10]">
                     <img
@@ -192,12 +216,16 @@ export default function SellerStorefrontClient({
                     />
                   </Link>
                   <div className="p-4">
-                    <p className="font-mono text-[11px] text-ink-muted">
-                      {b.code} · {b.processMethod} · SCA {b.cuppingScore}
-                    </p>
-                    <Link href={`/product/${b.id}`} className="mt-1 block text-base font-semibold text-ink hover:text-accent">
+                    <Link href={`/product/${b.id}`} className="block text-base font-semibold text-ink hover:text-accent">
                       {b.variety} {b.region}
                     </Link>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-secondary">
+                      <span className="truncate">{seller.organization} · {b.processMethod}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-ink">
+                        <Star className="h-3.5 w-3.5 fill-caramel text-caramel" />
+                        {starInfo.formatted}
+                      </span>
+                    </div>
                     <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
                       <div>
                         <p className="font-mono text-sm font-bold text-ink">
@@ -219,7 +247,7 @@ export default function SellerStorefrontClient({
                         {t('Detail Produk', 'Product Page')}
                       </Link>
                       <Link
-                        href={`/marketplace?search=${encodeURIComponent(b.code)}`}
+                        href={`/marketplace?search=${encodeURIComponent(`${b.variety} ${b.region}`)}`}
                         className="rounded-lg border border-border bg-canvas py-2 text-center text-xs font-semibold text-ink hover:border-caramel"
                       >
                         {t('Buka di Katalog', 'In Catalog')}
@@ -227,7 +255,8 @@ export default function SellerStorefrontClient({
                     </div>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
