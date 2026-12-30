@@ -41,6 +41,7 @@ import type {
   ShippingPriority,
 } from '@/lib/types';
 import { AppState, formatIdr, formatKg, formatUsd } from './ui';
+import { validateFullShippingAddress } from '@/lib/validation';
 
 const WORLD_COUNTRIES = [
   'Germany',
@@ -111,6 +112,7 @@ export default function MarketplaceView() {
     recipientName: '',
     phone: '',
     streetAddress: '',
+    addressDetail: '',
     province: '',
     provinceId: '',
     city: '',
@@ -708,6 +710,11 @@ export default function MarketplaceView() {
     await requestLiveQuoteFor(destination, address, overridePortId);
   }, [requestLiveQuoteFor, destination, address]);
 
+  const fullAddressCheck = useMemo(
+    () => validateFullShippingAddress({ ...address, country: destination }, lang),
+    [address, destination, lang]
+  );
+
   async function handleSelectSavedAddress(saved: SavedAddress) {
     setSelectedAddrId(saved.id);
     setShowNewAddrForm(false);
@@ -716,6 +723,7 @@ export default function MarketplaceView() {
       recipientName: saved.recipientName,
       phone: saved.phone,
       streetAddress: saved.streetAddress,
+      addressDetail: saved.addressDetail || '',
       province: saved.province || '',
       provinceId: '',
       city: saved.city,
@@ -730,6 +738,10 @@ export default function MarketplaceView() {
 
   async function handleSaveNewAddress() {
     if (!state?.currentUser) return;
+    if (!fullAddressCheck.valid) {
+      setQuoteError(fullAddressCheck.error);
+      return;
+    }
     setSavingAddr(true);
     setQuoteError(null);
     try {
@@ -747,6 +759,7 @@ export default function MarketplaceView() {
           village: address.village,
           postalCode: address.postalCode,
           streetAddress: address.streetAddress,
+          addressDetail: address.addressDetail.trim() || undefined,
           isDefault: savedAddresses.length === 0,
         }),
       });
@@ -832,6 +845,7 @@ export default function MarketplaceView() {
         recipientName: chosen.recipientName,
         phone: chosen.phone,
         streetAddress: chosen.streetAddress,
+        addressDetail: chosen.addressDetail || '',
         province: chosen.province || '',
         provinceId: '',
         city: chosen.city,
@@ -873,19 +887,11 @@ export default function MarketplaceView() {
       router.push('/login');
       return;
     }
-    if (
-      address.recipientName.trim().length < 2 ||
-      address.phone.trim().length < 7 ||
-      address.streetAddress.trim().length < 6 ||
-      address.city.trim().length < 2 ||
-      address.postalCode.trim().length < 3
-    ) {
+    if (!fullAddressCheck.valid) {
+      setQuoteError(fullAddressCheck.error);
       setNotice({
         type: 'err',
-        text: t(
-          'Mohon lengkapi nama penerima, telepon, alamat lengkap, kota, dan kode pos sebelum checkout.',
-          'Please complete recipient name, phone, street address, city, and postal code before checkout.'
-        ),
+        text: fullAddressCheck.error,
       });
       return;
     }
@@ -1856,7 +1862,7 @@ export default function MarketplaceView() {
                                 </button>
                               </div>
                               <p className="mt-0.5 text-ink-secondary">
-                                {sa.streetAddress}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
+                                {sa.streetAddress}{sa.addressDetail ? ` (${sa.addressDetail})` : ''}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
                               </p>
                             </div>
                           );
@@ -1956,18 +1962,25 @@ export default function MarketplaceView() {
 
                   {/* Cascading Full Shipping Address Form (Country -> Province/State -> City -> District) */}
                   <div className="space-y-2 border-t border-border pt-3">
-                    <p className="text-[11px] font-medium text-ink">
-                      {t('Alamat Lengkap Pengiriman / Gudang Tujuan', 'Full Shipping / Warehouse Address')}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-ink">
+                        {t('Alamat Lengkap Pengiriman *', 'Full Shipping Address *')}
+                      </p>
+                      <span className="text-[10px] font-medium text-[#9b2c20]">
+                        {t('Wajib diisi', 'Required')}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <input
-                        placeholder={t('Nama penerima', 'Recipient name')}
+                        required
+                        placeholder={t('Nama penerima *', 'Recipient name *')}
                         value={address.recipientName}
                         onChange={(e) => setAddress({ ...address, recipientName: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       <input
-                        placeholder={t('No. telepon / WA', 'Phone / WhatsApp')}
+                        required
+                        placeholder={t('No. telepon / WA *', 'Phone / WhatsApp *')}
                         value={address.phone}
                         onChange={(e) => setAddress({ ...address, phone: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -2080,7 +2093,8 @@ export default function MarketplaceView() {
                       )}
 
                       <input
-                        placeholder={t('Kode pos', 'Postal code')}
+                        required
+                        placeholder={t('Kode pos *', 'Postal code *')}
                         value={address.postalCode}
                         onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs focus:border-caramel focus:outline-none"
@@ -2093,9 +2107,16 @@ export default function MarketplaceView() {
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       <input
-                        placeholder={t('Alamat jalan, gedung, atau gudang', 'Street address, building, or warehouse')}
+                        required
+                        placeholder={t('Alamat lengkap: nama jalan, nomor gedung/rumah *', 'Full street address, building/house no. *')}
                         value={address.streetAddress}
                         onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
+                        className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                      />
+                      <input
+                        placeholder={t('Detail alamat / patokan (opsional: lantai, blok, unit)', 'Address detail / landmark (optional: floor, suite, unit)')}
+                        value={address.addressDetail}
+                        onChange={(e) => setAddress({ ...address, addressDetail: e.target.value })}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       {showNewAddrForm && (
@@ -2111,6 +2132,15 @@ export default function MarketplaceView() {
                         </button>
                       )}
                     </div>
+                    {!fullAddressCheck.valid && (
+                      <p className="rounded-md border border-caramel/40 bg-[#fdf6e7] px-2.5 py-1.5 text-[11px] text-[#5c3318]">
+                        {t('Wajib dilengkapi agar bisa memesan:', 'Required before ordering:')}{' '}
+                        <strong>{fullAddressCheck.missing.join(', ')}</strong>
+                        <span className="block text-[10px] text-ink-muted">
+                          {t('Detail alamat / patokan bersifat opsional.', 'Address detail / landmark is optional.')}
+                        </span>
+                      </p>
+                    )}
                     {quoteError && (
                       <p className="rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-2.5 py-1.5 text-[11px] text-[#8a2f22]">
                         {quoteError}
@@ -2422,7 +2452,12 @@ export default function MarketplaceView() {
                 <MagneticWrap className="mt-2.5 w-full" strength={0.12}>
                   <button
                     type="button"
-                    disabled={busy || quoteLoading || selectedCartItems.length === 0}
+                    disabled={
+                      busy ||
+                      quoteLoading ||
+                      selectedCartItems.length === 0 ||
+                      (Boolean(quote) && !quoteStale && !fullAddressCheck.valid)
+                    }
                     onClick={handlePrimaryDrawerAction}
                     className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-all disabled:opacity-50 ${
                       !quote || quoteStale
@@ -2437,6 +2472,8 @@ export default function MarketplaceView() {
                         ? t('Menjalankan Agen Kepatuhan...', 'Running Compliance Agent...')
                         : !quote || quoteStale
                         ? t('Hitung Ongkir & Cek Rute AI', 'Calculate Shipping & AI Route')
+                        : !fullAddressCheck.valid
+                        ? t('Lengkapi Alamat Lengkap Dahulu', 'Complete Full Address First')
                         : state?.currentUser
                         ? t('Cocok, Checkout & Jalankan Agen', 'Looks Good — Checkout & Run Agent')
                         : t('Masuk untuk Checkout', 'Sign In to Checkout')}

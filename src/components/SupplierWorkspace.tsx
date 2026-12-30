@@ -643,7 +643,7 @@ export default function SupplierWorkspace({ user, state, tab, busy, onAction, on
                   </p>
                   {po.shippingAddress && (
                     <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      {t('Alamat:', 'Address:')} {po.shippingAddress.recipientName} ({po.shippingAddress.phone}) — {po.shippingAddress.streetAddress}, {po.shippingAddress.city} {po.shippingAddress.postalCode}
+                      {t('Alamat:', 'Address:')} {po.shippingAddress.recipientName} ({po.shippingAddress.phone}) — {po.shippingAddress.streetAddress}{po.shippingAddress.addressDetail ? ` (${po.shippingAddress.addressDetail})` : ''}, {po.shippingAddress.city} {po.shippingAddress.postalCode}
                     </p>
                   )}
                   {po.buyerNote && (

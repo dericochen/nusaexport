@@ -6,7 +6,7 @@ import {
 } from '@/lib/agent';
 import { getSessionUserId } from '@/lib/auth';
 import { getDatabase, saveDatabase } from '@/lib/store';
-import { checkRateLimit } from '@/lib/validation';
+import { checkRateLimit, validateFullShippingAddress } from '@/lib/validation';
 
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
@@ -59,6 +59,18 @@ export async function POST(req: Request) {
   const addrGuard = validateBuyerGoalDestination(goal, exporter);
   if (!addrGuard.allowed) {
     return NextResponse.json({ error: addrGuard.error }, { status: 400 });
+  }
+
+  if (exporter.role === 'buyer') {
+    const defaultAddr =
+      exporter.savedAddresses?.find((a) => a.isDefault) || exporter.savedAddresses?.[0];
+    const fullCheck = validateFullShippingAddress(defaultAddr, 'id');
+    if (!fullCheck.valid) {
+      return NextResponse.json(
+        { error: fullCheck.error, missing: fullCheck.missing },
+        { status: 400 }
+      );
+    }
   }
 
   const result = await runProcurementAgent(db, exporter, goal, selectedSupplierIds);

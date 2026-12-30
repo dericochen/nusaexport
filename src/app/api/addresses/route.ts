@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth';
 import { validateAddressMatchesCountry } from '@/lib/shipping';
 import { getDatabase, saveDatabase } from '@/lib/store';
+import { validateFullShippingAddress } from '@/lib/validation';
 import type { SavedAddress } from '@/lib/types';
 
 export async function GET() {
@@ -32,19 +33,20 @@ export async function POST(req: Request) {
   const village = String(body.village || '').trim() || undefined;
   const postalCode = String(body.postalCode || '').trim();
   const streetAddress = String(body.streetAddress || '').trim();
+  const addressDetail = String(body.addressDetail || '').trim().slice(0, 200) || undefined;
 
-  if (
-    recipientName.length < 2 ||
-    phone.length < 7 ||
-    country.length < 2 ||
-    city.length < 2 ||
-    postalCode.length < 3 ||
-    streetAddress.length < 5
-  ) {
-    return NextResponse.json(
-      { error: 'Lengkapi label, penerima, nomor telepon, negara, kota, kode pos, dan alamat jalan.' },
-      { status: 400 }
-    );
+  const fullAddrCheck = validateFullShippingAddress({
+    recipientName,
+    phone,
+    country,
+    province,
+    city,
+    postalCode,
+    streetAddress,
+    addressDetail,
+  });
+  if (!fullAddrCheck.valid) {
+    return NextResponse.json({ error: fullAddrCheck.error, missing: fullAddrCheck.missing }, { status: 400 });
   }
 
   const check = await validateAddressMatchesCountry(country, { city, province, district });
@@ -65,6 +67,7 @@ export async function POST(req: Request) {
     village,
     postalCode,
     streetAddress,
+    addressDetail,
     isDefault: list.length === 0 || Boolean(body.isDefault),
   };
 

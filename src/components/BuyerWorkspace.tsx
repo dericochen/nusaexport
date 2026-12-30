@@ -355,6 +355,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                           <br />
                           {[
                             po.shippingAddress.streetAddress,
+                            po.shippingAddress.addressDetail ? `(${po.shippingAddress.addressDetail})` : null,
                             po.shippingAddress.village,
                             po.shippingAddress.district,
                             po.shippingAddress.city,

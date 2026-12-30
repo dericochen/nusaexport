@@ -17,7 +17,7 @@ import {
   validateAddressMatchesCountry,
 } from '@/lib/shipping';
 import { getDatabase, getStorageMode, redeemVoucherInDb, saveDatabase } from '@/lib/store';
-import { mergeCartItems } from '@/lib/validation';
+import { mergeCartItems, validateFullShippingAddress } from '@/lib/validation';
 import {
   computeDiscountForSeller,
   evaluateVoucher,
@@ -83,6 +83,7 @@ export async function POST(req: Request) {
     recipientName: String(rawAddr.recipientName || '').trim(),
     phone: String(rawAddr.phone || '').trim(),
     streetAddress: String(rawAddr.streetAddress || '').trim(),
+    addressDetail: String(rawAddr.addressDetail || '').trim().slice(0, 200) || undefined,
     village: String(rawAddr.village || '').trim() || undefined,
     district: String(rawAddr.district || '').trim() || undefined,
     city: String(rawAddr.city || '').trim(),
@@ -92,20 +93,21 @@ export async function POST(req: Request) {
   };
 
   if (items.length === 0) {
-    return NextResponse.json({ error: 'Keranjang masih kosong' }, { status: 400 });
+    return NextResponse.json(
+      { error: lang === 'en' ? 'Your cart is empty' : 'Keranjang masih kosong' },
+      { status: 400 }
+    );
   }
   if (destinationCountry.length < 2 || destinationCountry.length > 60) {
-    return NextResponse.json({ error: 'Negara tujuan tidak valid' }, { status: 400 });
-  }
-  if (
-    shippingAddress.recipientName.length < 2 ||
-    shippingAddress.phone.length < 7 ||
-    shippingAddress.streetAddress.length < 6 ||
-    shippingAddress.city.length < 2 ||
-    shippingAddress.postalCode.length < 3
-  ) {
     return NextResponse.json(
-      { error: 'Lengkapi alamat pengiriman: nama penerima, nomor telepon, alamat jalan, kota, dan kode pos.' },
+      { error: lang === 'en' ? 'Invalid destination country' : 'Negara tujuan tidak valid' },
+      { status: 400 }
+    );
+  }
+  const addrCheck = validateFullShippingAddress(shippingAddress, lang);
+  if (!addrCheck.valid) {
+    return NextResponse.json(
+      { error: addrCheck.error, missing: addrCheck.missing },
       { status: 400 }
     );
   }

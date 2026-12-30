@@ -92,6 +92,8 @@ export interface SavedAddress {
   village?: string;
   postalCode: string;
   streetAddress: string;
+  /** Optional landmark, floor, unit, block, or delivery note */
+  addressDetail?: string;
   isDefault?: boolean;
 }
 
@@ -299,6 +301,8 @@ export interface ShippingAddress {
   province?: string;
   postalCode: string;
   country?: string;
+  /** Optional landmark, floor, unit, block, or delivery note */
+  addressDetail?: string;
 }
 
 export interface ShipmentMeta {

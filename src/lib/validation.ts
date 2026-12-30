@@ -43,6 +43,61 @@ export function stripPromptDelimiters(text: string): string {
   return text.replace(/"""/g, "'''").replace(/```/g, "'''").trim();
 }
 
+export interface FullAddressInput {
+  recipientName?: string | null;
+  phone?: string | null;
+  country?: string | null;
+  province?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+  streetAddress?: string | null;
+  /** Optional: floor, unit, block, landmark / patokan */
+  addressDetail?: string | null;
+}
+
+/**
+ * Validates that all mandatory full-address fields are present.
+ * `addressDetail` (landmark, floor, unit, block) is strictly optional.
+ */
+export function validateFullShippingAddress(
+  addr: FullAddressInput | null | undefined,
+  lang: 'id' | 'en' = 'id'
+): { valid: true } | { valid: false; missing: string[]; error: string } {
+  const en = lang === 'en';
+  const missing: string[] = [];
+  if (!addr || String(addr.recipientName || '').trim().length < 2) {
+    missing.push(en ? 'Recipient name' : 'Nama penerima');
+  }
+  if (!addr || String(addr.phone || '').trim().length < 7) {
+    missing.push(en ? 'Phone number' : 'No. telepon');
+  }
+  if (!addr || String(addr.country || '').trim().length < 2) {
+    missing.push(en ? 'Country' : 'Negara');
+  }
+  if (!addr || String(addr.province || '').trim().length < 2) {
+    missing.push(en ? 'Province / State' : 'Provinsi / Negara bagian');
+  }
+  if (!addr || String(addr.city || '').trim().length < 2) {
+    missing.push(en ? 'City' : 'Kota / Kabupaten');
+  }
+  if (!addr || String(addr.postalCode || '').trim().length < 3) {
+    missing.push(en ? 'Postal code' : 'Kode pos');
+  }
+  if (!addr || String(addr.streetAddress || '').trim().length < 8) {
+    missing.push(en ? 'Full street address' : 'Alamat lengkap (nama jalan & nomor)');
+  }
+  if (missing.length > 0) {
+    return {
+      valid: false,
+      missing,
+      error: en
+        ? `Full shipping address is required before ordering. Missing: ${missing.join(', ')}. (Address detail / landmark is optional.)`
+        : `Alamat lengkap wajib diisi sebelum dapat memesan. Belum lengkap: ${missing.join(', ')}. (Detail alamat / patokan bersifat opsional.)`,
+    };
+  }
+  return { valid: true };
+}
+
 export function getClientIp(req: Request): string {
   const xff = req.headers.get('x-forwarded-for');
   if (xff) return xff.split(',')[0].trim();

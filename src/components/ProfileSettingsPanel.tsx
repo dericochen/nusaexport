@@ -307,7 +307,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
                   </div>
                 </div>
                 <p className="mt-1 text-[11px] text-ink-secondary">
-                  {sa.streetAddress}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
+                  {sa.streetAddress}{sa.addressDetail ? ` (${sa.addressDetail})` : ''}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
                 </p>
               </div>
             ))}

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { buildOrderDigest } from '@/lib/agent';
 import { getSessionUserId, signWebhookSignature } from '@/lib/auth';
 import { adjustBatchStockInDb, getDatabase, getStorageMode, saveDatabase } from '@/lib/store';
+import { validateFullShippingAddress } from '@/lib/validation';
 
 export async function POST(
   req: Request,
@@ -46,6 +47,15 @@ export async function POST(
         detail: po.note,
       });
     } else {
+      if (user.role === 'buyer') {
+        const addrCheck = validateFullShippingAddress(po.shippingAddress, 'id');
+        if (!addrCheck.valid) {
+          return NextResponse.json(
+            { error: addrCheck.error, missing: addrCheck.missing },
+            { status: 400 }
+          );
+        }
+      }
       po.exporterApprovedAt = now;
       po.status = 'AWAITING_SUPPLIERS';
       po.note = `Gate 1 disetujui oleh ${user.name}. Menunggu konfirmasi Gate 2 dari ${po.allocations.length} petani/koperasi terpilih.`;

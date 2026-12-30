@@ -22,7 +22,7 @@ import {
   redeemVoucherAtomic,
   withVoucherLock,
 } from '../src/lib/vouchers.ts';
-import { escapeHtml, isSafeHttpsUrl, mergeCartItems } from '../src/lib/validation.ts';
+import { escapeHtml, isSafeHttpsUrl, mergeCartItems, validateFullShippingAddress } from '../src/lib/validation.ts';
 import { AUTHORITATIVE_TARIFFS } from '../src/lib/shipping.ts';
 import {
   hashPassword,
@@ -370,4 +370,28 @@ assert.ok(sellerProducts.length >= 10, `Expected seller123 to own >=10 products,
 assert.equal(findActiveContract(db.contracts, 'usr-buy-1', 'pb-01', 1000)?.fixedUnitPriceUsd, 7.5);
 assert.equal(findActiveContract(db.contracts, 'usr-buy-1', 'pb-01', 1001), undefined, 'Must not apply contract past committedKgPerYear');
 
-console.log('PASS: Security, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, and guardrail checks passed.');
+// 15. Mandatory full address validation (addressDetail strictly optional)
+const missingFullAddr = validateFullShippingAddress({
+  recipientName: 'Raka',
+  phone: '08123456789',
+  country: 'Indonesia',
+  city: 'Bandung',
+  postalCode: '40135',
+  streetAddress: 'Jl 1', // too short + missing province
+});
+assert.equal(missingFullAddr.valid, false, 'Incomplete full address must be blocked from ordering');
+if (!missingFullAddr.valid) {
+  assert.ok(missingFullAddr.missing.length >= 2);
+}
+const validWithoutDetail = validateFullShippingAddress({
+  recipientName: 'Raka',
+  phone: '08123456789',
+  country: 'Indonesia',
+  province: 'Jawa Barat',
+  city: 'Kota Bandung',
+  postalCode: '40135',
+  streetAddress: 'Jl. Ir. H. Juanda No. 112',
+});
+assert.equal(validWithoutDetail.valid, true, 'Full address without optional addressDetail must pass');
+
+console.log('PASS: Security, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks passed.');
