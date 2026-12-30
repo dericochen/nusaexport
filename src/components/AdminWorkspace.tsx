@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Ban, CheckCircle2, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import type { Role, VerificationStatus } from '@/lib/types';
+import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
 import { AdminDisputePanel } from './TradeExtrasPanels';
 import { AppState, StatusBadge, formatKg, formatUsd, roleLabel } from './ui';
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback }: Props) {
+  const { lang, t } = useLang();
   const [statusFilter, setStatusFilter] = useState<'ALL' | VerificationStatus>('ALL');
   const [roleFilter, setRoleFilter] = useState<'ALL' | Role>('ALL');
 
@@ -88,28 +90,30 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Akun baru (butuh verifikasi)</p>
+          <p className="text-xs text-ink-secondary">{t('Akun baru (butuh verifikasi)', 'New Accounts (Pending Review)')}</p>
           <p className="mt-2 text-2xl font-semibold text-caramel tabular-nums">{counts.newUsers}</p>
-          <p className="mt-1 text-xs text-ink-muted">Menunggu peninjauan Admin</p>
+          <p className="mt-1 text-xs text-ink-muted">{t('Menunggu peninjauan Admin', 'Awaiting Admin review')}</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Akun terverifikasi</p>
+          <p className="text-xs text-ink-secondary">{t('Akun terverifikasi', 'Verified Accounts')}</p>
           <p className="mt-2 text-2xl font-semibold text-accent tabular-nums">{counts.verifiedUsers}</p>
-          <p className="mt-1 text-xs text-ink-muted">Dari {nonAdminUsers.length} akun terdaftar</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            {t(`Dari ${nonAdminUsers.length} akun terdaftar`, `Out of ${nonAdminUsers.length} registered accounts`)}
+          </p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Produk etalase aktif</p>
+          <p className="text-xs text-ink-secondary">{t('Produk etalase aktif', 'Active Catalog Listings')}</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
             {state.processedBatches.filter((b) => b.status === 'READY').length}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
-            {state.processedBatches.filter((b) => b.featured).length} unggulan
+            {state.processedBatches.filter((b) => b.featured).length} {t('unggulan', 'featured')}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Volume transaksi platform</p>
+          <p className="text-xs text-ink-secondary">{t('Volume transaksi platform', 'Platform GMV')}</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">{formatUsd(counts.totalGmvUsd)}</p>
-          <p className="mt-1 text-xs text-ink-muted">{state.purchaseOrders.length} pesanan & PO</p>
+          <p className="mt-1 text-xs text-ink-muted">{state.purchaseOrders.length} {t('pesanan & PO', 'orders & POs')}</p>
         </div>
       </div>
 
@@ -118,9 +122,12 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
         <section className="rounded-xl border border-border bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-base font-semibold text-ink">Kontrol Verifikasi Akun</h1>
+              <h1 className="text-base font-semibold text-ink">{t('Kontrol Verifikasi Akun', 'Account Verification Control')}</h1>
               <p className="mt-0.5 text-xs text-ink-secondary">
-                Pilih mana akun baru yang layak diverifikasi, mana yang tetap baru, atau nonaktifkan akun bermasalah.
+                {t(
+                  'Pilih mana akun baru yang layak diverifikasi, mana yang tetap baru, atau nonaktifkan akun bermasalah.',
+                  'Approve new accounts for Verified badges, revert status, or suspend flagged accounts.'
+                )}
               </p>
             </div>
 
@@ -137,12 +144,12 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                   }`}
                 >
                   {st === 'ALL'
-                    ? 'Semua status'
+                    ? t('Semua status', 'All statuses')
                     : st === 'NEW'
-                    ? `Baru (${counts.newUsers})`
+                    ? `${t('Baru', 'New')} (${counts.newUsers})`
                     : st === 'VERIFIED'
-                    ? `Terverifikasi (${counts.verifiedUsers})`
-                    : `Nonaktif (${counts.suspendedUsers})`}
+                    ? `${t('Terverifikasi', 'Verified')} (${counts.verifiedUsers})`
+                    : `${t('Nonaktif', 'Suspended')} (${counts.suspendedUsers})`}
                 </button>
               ))}
 
@@ -151,10 +158,10 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                 onChange={(e) => setRoleFilter(e.target.value as 'ALL' | Role)}
                 className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
               >
-                <option value="ALL">Semua peran</option>
-                <option value="farmer">Petani / Koperasi</option>
-                <option value="exporter">Pengekspor</option>
-                <option value="buyer">Pembeli Global</option>
+                <option value="ALL">{t('Semua peran', 'All roles')}</option>
+                <option value="farmer">{t('Petani / Koperasi', 'Farmer / Co-op')}</option>
+                <option value="exporter">{t('Pengekspor', 'Exporter')}</option>
+                <option value="buyer">{t('Pembeli Global', 'Global Buyer')}</option>
               </select>
             </div>
           </div>
@@ -163,11 +170,11 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-ink-muted">
-                  <th className="pb-2.5 font-medium">Pengguna & Usaha</th>
-                  <th className="pb-2.5 font-medium">Peran</th>
-                  <th className="pb-2.5 font-medium">Wilayah</th>
+                  <th className="pb-2.5 font-medium">{t('Pengguna & Usaha', 'User & Organization')}</th>
+                  <th className="pb-2.5 font-medium">{t('Peran', 'Role')}</th>
+                  <th className="pb-2.5 font-medium">{t('Wilayah', 'Region')}</th>
                   <th className="pb-2.5 font-medium">Status</th>
-                  <th className="pb-2.5 text-right font-medium">Tindakan Admin</th>
+                  <th className="pb-2.5 text-right font-medium">{t('Tindakan Admin', 'Admin Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -178,7 +185,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                       <p className="text-[11px] text-ink-secondary">{u.organization}</p>
                       <p className="font-mono text-[11px] text-ink-muted">@{u.username} · {u.email}</p>
                     </td>
-                    <td className="py-3 text-ink-secondary">{roleLabel(u.role)}</td>
+                    <td className="py-3 text-ink-secondary">{roleLabel(u.role, lang)}</td>
                     <td className="py-3 text-ink-secondary">{u.region}</td>
                     <td className="py-3">
                       <StatusBadge status={u.verificationStatus} />
@@ -192,7 +199,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                             onClick={() => setUserStatus(u.id, 'VERIFIED')}
                             className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Verifikasi
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {t('Verifikasi', 'Verify')}
                           </button>
                         )}
                         {u.verificationStatus === 'VERIFIED' && (
@@ -202,7 +209,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                             onClick={() => setUserStatus(u.id, 'NEW')}
                             className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas px-2.5 py-1 text-xs text-ink-secondary hover:text-ink"
                           >
-                            <ShieldAlert className="h-3.5 w-3.5" /> Tandai Baru
+                            <ShieldAlert className="h-3.5 w-3.5" /> {t('Tandai Baru', 'Mark New')}
                           </button>
                         )}
                         {u.verificationStatus !== 'SUSPENDED' ? (
@@ -212,7 +219,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                             onClick={() => setUserStatus(u.id, 'SUSPENDED')}
                             className="inline-flex items-center gap-1 rounded-md border border-[#e7cbc6] bg-[#f7ebe9] px-2.5 py-1 text-xs text-[#8a2f22] hover:opacity-90"
                           >
-                            <Ban className="h-3.5 w-3.5" /> Nonaktifkan
+                            <Ban className="h-3.5 w-3.5" /> {t('Nonaktifkan', 'Suspend')}
                           </button>
                         ) : (
                           <button
@@ -221,7 +228,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                             onClick={() => setUserStatus(u.id, 'NEW')}
                             className="inline-flex items-center gap-1 rounded-md border border-border bg-canvas px-2.5 py-1 text-xs text-ink"
                           >
-                            Aktifkan
+                            {t('Aktifkan', 'Reactivate')}
                           </button>
                         )}
                       </div>
@@ -237,9 +244,12 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
       {/* TAB 2: Kurasi Etalase Marketplace */}
       {tab === 'listings' && (
         <section className="rounded-xl border border-border bg-surface p-6">
-          <h1 className="text-base font-semibold text-ink">Kurasi Katalog Marketplace Kopi</h1>
+          <h1 className="text-base font-semibold text-ink">{t('Kurasi Katalog Marketplace Kopi', 'Coffee Marketplace Catalog Curation')}</h1>
           <p className="mt-1 text-xs text-ink-secondary">
-            Tentukan batch mana yang mendapat lencana Terverifikasi Admin dan tampil sebagai Unggulan di etalase global.
+            {t(
+              'Tentukan batch mana yang mendapat lencana Terverifikasi Admin dan tampil sebagai Unggulan di etalase global.',
+              'Control which coffee batches carry the Admin Verified badge or appear as Featured listings.'
+            )}
           </p>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {state.processedBatches.map((b) => (
@@ -269,7 +279,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                   <p className="mt-1 text-sm font-semibold text-ink">{b.variety} {b.region}</p>
                   <p className="text-xs text-ink-secondary">{b.processorName} · {b.processMethod} · SCA {b.cuppingScore}</p>
                   <p className="mt-1.5 font-mono text-xs text-ink tabular-nums">
-                    {formatUsd(b.unitPriceUsd)}/kg · Stok {formatKg(b.availableKg)}
+                    {formatUsd(b.unitPriceUsd)}/kg · {t('Stok', 'Stock')} {formatKg(b.availableKg)}
                   </p>
                   <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
                     <button
@@ -283,7 +293,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                       }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      {b.verifiedListing ? 'Terverifikasi' : 'Verifikasi'}
+                      {b.verifiedListing ? t('Terverifikasi', 'Verified') : t('Verifikasi', 'Verify')}
                     </button>
                     <button
                       type="button"
@@ -296,7 +306,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                       }`}
                     >
                       <Star className="h-3.5 w-3.5" />
-                      {b.featured ? 'Unggulan' : 'Jadikan Unggulan'}
+                      {b.featured ? t('Unggulan', 'Featured') : t('Jadikan Unggulan', 'Feature')}
                     </button>
                   </div>
                 </div>
@@ -315,10 +325,10 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
           onFeedback={onFeedback}
         />
         <section className="rounded-xl border border-border bg-surface p-6">
-          <h1 className="text-base font-semibold text-ink">Monitoring Pesanan Borongan & Ekspor B2B</h1>
+          <h1 className="text-base font-semibold text-ink">{t('Monitoring Pesanan Borongan & Ekspor B2B', 'Global Wholesale & B2B Order Monitoring')}</h1>
           {state.purchaseOrders.length === 0 ? (
             <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-6 text-center text-xs text-ink-secondary">
-              Belum ada pesanan borongan atau PO yang tercatat.
+              {t('Belum ada pesanan borongan atau PO yang tercatat.', 'No wholesale orders or POs recorded yet.')}
             </p>
           ) : (
             <div className="mt-4 space-y-3">
@@ -337,7 +347,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs text-ink-secondary">
-                    Pembeli: {po.buyerName} · Tujuan {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} koperasi/petani)
+                    {t('Pembeli:', 'Buyer:')} {po.buyerName} · {t('Tujuan', 'Dest.')} {po.destinationCountry} ({po.incoterms}) · {formatKg(po.allocatedKg)} ({po.allocations.length} {t('koperasi/petani', 'producers')})
                   </p>
                   <OrderTimeline order={po} />
                   {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
@@ -353,7 +363,7 @@ export default function AdminWorkspace({ state, tab, busy, onAction, onFeedback 
                           onClick={() => advanceShipment(po.id)}
                           className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white hover:bg-accent-hover disabled:opacity-50"
                         >
-                          Lanjut tahap pengiriman →
+                          {t('Lanjut tahap pengiriman →', 'Advance Shipment Stage →')}
                         </button>
                       )}
                     </div>

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type {
   AgentRun,
   AgentStep,
+  AppLanguage,
   CartItemInput,
   CoffeeVariety,
   DestinationCountry,
@@ -13,12 +14,14 @@ import type {
   PortRouteOption,
   ProcessedBatch,
   PurchaseOrder,
+  RouteLeg,
   ShippingAddress,
   ShippingPriority,
   SupplierAllocation,
   UserAccount,
 } from './types';
 
+import { buildRouteLegs } from './shipping.ts';
 import { mergeCartItems } from './validation.ts';
 
 export const AUTHORITATIVE_TARIFFS_INFO = true;
@@ -222,9 +225,12 @@ export async function runShippingLogisticsAgent(
     requiredDocs: string[];
     estimationSource: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
     rationale?: string;
+    routeLegs?: RouteLeg[];
     sources?: Array<{ title: string; url: string }>;
-  }
+  },
+  lang: AppLanguage = 'id'
 ): Promise<LogisticsQuote> {
+  const en = lang === 'en';
   const steps: AgentStep[] = [];
   let t0 = Date.now();
   const elapsed = () => {
@@ -285,7 +291,9 @@ export async function runShippingLogisticsAgent(
     tool: 'analyze_cargo_volume',
     source: 'deterministic-tool',
     status: 'DONE',
-    summary: `${totalKg} kg bersih (${grossWeightKg} kg kotor, ${bagCount} karung) → moda ${shippingMode}${liveEstimate?.distanceKm ? ` · jarak nyata ${liveEstimate.distanceKm.toLocaleString('id-ID')} km` : ''}`,
+    summary: en
+      ? `${totalKg} kg net (${grossWeightKg} kg gross, ${bagCount} bags) → ${shippingMode}${liveEstimate?.distanceKm ? ` · real distance ${liveEstimate.distanceKm.toLocaleString('en-US')} km` : ''}`
+      : `${totalKg} kg bersih (${grossWeightKg} kg kotor, ${bagCount} karung) → moda ${shippingMode}${liveEstimate?.distanceKm ? ` · jarak nyata ${liveEstimate.distanceKm.toLocaleString('id-ID')} km` : ''}`,
     durationMs: elapsed(),
     outputPreview: `mode=${shippingMode}, bags=${bagCount}, distKm=${liveEstimate?.distanceKm ?? 'n/a'}`,
   });
@@ -303,7 +311,11 @@ export async function runShippingLogisticsAgent(
   const isAir = shippingMode === 'Air Freight';
   const destinationPort =
     liveEstimate?.destinationPort ||
-    (isDom && shippingAddress?.city ? `${shippingAddress.city} (Kurir Darat)` : rule.destPort);
+    (isDom && shippingAddress?.city
+      ? en
+        ? `${shippingAddress.city} (Ground Courier)`
+        : `${shippingAddress.city} (Kurir Darat)`
+      : rule.destPort);
   const etaDays =
     liveEstimate?.etaDays ??
     (isAir
@@ -316,7 +328,9 @@ export async function runShippingLogisticsAgent(
     (isAir
       ? 'Garuda Cargo / DHL Global Air'
       : shippingMode === 'Domestic Cargo'
-      ? 'JNE Trucking / Kargo Domestik'
+      ? en
+        ? 'JNE Trucking / Domestic Cargo'
+        : 'JNE Trucking / Kargo Domestik'
       : shippingMode === 'Sea FCL 20ft'
       ? 'Maersk / ONE 20ft Dry Container'
       : 'Hapag-Lloyd / Samudera LCL Pallet');
@@ -326,7 +340,9 @@ export async function runShippingLogisticsAgent(
     tool: 'select_port_and_carrier_route',
     source: liveEstimate?.estimationSource?.startsWith('gemini') ? 'gemini-tool-call' : 'deterministic-tool',
     status: 'DONE',
-    summary: `Rute: ${originPort} → ${destinationPort}${shippingAddress?.city ? ` (${shippingAddress.city})` : ''} via ${carrierLabel} (ETA ${etaDays} hari)`,
+    summary: en
+      ? `Route: ${originPort} → ${destinationPort}${shippingAddress?.city ? ` (${shippingAddress.city})` : ''} via ${carrierLabel} (ETA ${etaDays} days)`
+      : `Rute: ${originPort} → ${destinationPort}${shippingAddress?.city ? ` (${shippingAddress.city})` : ''} via ${carrierLabel} (ETA ${etaDays} hari)`,
     durationMs: elapsed(),
     outputPreview: `eta=${etaDays}d, carrier=${carrierLabel}`,
   });
@@ -366,7 +382,9 @@ export async function runShippingLogisticsAgent(
     tool: 'calculate_shipping_and_insurance',
     source: 'deterministic-tool',
     status: 'DONE',
-    summary: `${incoterms}: Ongkir Utama $${freightUsd.toFixed(2)}, Antar ke Alamat $${lastMileUsd.toFixed(2)}, Dokumen/Handling $${exportHandlingUsd.toFixed(2)}, Asuransi $${insuranceUsd.toFixed(2)}`,
+    summary: en
+      ? `${incoterms}: Main Freight $${freightUsd.toFixed(2)}, Last-Mile $${lastMileUsd.toFixed(2)}, Docs/Handling $${exportHandlingUsd.toFixed(2)}, Insurance $${insuranceUsd.toFixed(2)}`
+      : `${incoterms}: Ongkir Utama $${freightUsd.toFixed(2)}, Antar ke Alamat $${lastMileUsd.toFixed(2)}, Dokumen/Handling $${exportHandlingUsd.toFixed(2)}, Asuransi $${insuranceUsd.toFixed(2)}`,
     durationMs: elapsed(),
     outputPreview: `freight=${freightUsd}, lastMile=${lastMileUsd}, handling=${exportHandlingUsd}, ins=${insuranceUsd}`,
   });
@@ -387,12 +405,34 @@ export async function runShippingLogisticsAgent(
   const totalPayableIdr = Math.round(totalPayableUsd * fx.rate);
   const estimatedLandedUsd = Number((totalPayableUsd + importDutyUsd + vatUsd).toFixed(2));
 
+  const selectedPortOpt = liveEstimate?.portOptions?.find(
+    (o) => o.id === liveEstimate?.selectedPortId
+  );
+  const routeLegs: RouteLeg[] =
+    liveEstimate?.routeLegs?.length
+      ? liveEstimate.routeLegs
+      : selectedPortOpt?.routeLegs?.length
+      ? selectedPortOpt.routeLegs
+      : buildRouteLegs({
+          originPort,
+          destinationPort,
+          buyerCity: shippingAddress?.city,
+          countryLabel: liveEstimate?.destinationCountryLabel || rule.countryName,
+          shippingMode,
+          carrierLabel,
+          etaDays,
+          domestic: isDom,
+          lang,
+        });
+
   steps.push({
     step: 4,
     tool: 'calculate_import_duty_and_tax',
     source: 'deterministic-tool',
     status: 'DONE',
-    summary: `${tariffScheme} → Bea Masuk $${importDutyUsd.toFixed(2)} (${importDutyPct}%), Pajak $${vatUsd.toFixed(2)} (${vatPct}%), Total sampai alamat $${estimatedLandedUsd.toFixed(2)}`,
+    summary: en
+      ? `${tariffScheme} → Duty $${importDutyUsd.toFixed(2)} (${importDutyPct}%), VAT $${vatUsd.toFixed(2)} (${vatPct}%), Est. landed $${estimatedLandedUsd.toFixed(2)}`
+      : `${tariffScheme} → Bea Masuk $${importDutyUsd.toFixed(2)} (${importDutyPct}%), Pajak $${vatUsd.toFixed(2)} (${vatPct}%), Total sampai alamat $${estimatedLandedUsd.toFixed(2)}`,
     durationMs: elapsed(),
     outputPreview: `duty=${importDutyUsd}, vat=${vatUsd}, fx=${fx.rate}`,
   });
@@ -409,7 +449,9 @@ export async function runShippingLogisticsAgent(
     tool: 'verify_export_readiness',
     source: 'deterministic-tool',
     status: 'DONE',
-    summary: `HS ${hsCode} · ${requiredDocs.length} dokumen wajib · Sumber: ${liveEstimate?.estimationSource || 'haversine-distance-fallback'}`,
+    summary: en
+      ? `HS ${hsCode} · ${requiredDocs.length} required docs · Source: ${liveEstimate?.estimationSource || 'haversine-distance-fallback'}`
+      : `HS ${hsCode} · ${requiredDocs.length} dokumen wajib · Sumber: ${liveEstimate?.estimationSource || 'haversine-distance-fallback'}`,
     durationMs: elapsed(),
     outputPreview: requiredDocs.join(', '),
   });
@@ -446,6 +488,7 @@ export async function runShippingLogisticsAgent(
     eudrCompliant,
     estimationSource: liveEstimate?.estimationSource || 'haversine-distance-fallback',
     rationale: liveEstimate?.rationale,
+    routeLegs,
     sources: liveEstimate?.sources,
     steps,
   };
@@ -774,9 +817,10 @@ export async function runMarketplaceCheckoutAgent(
   items: CartItemInput[],
   destinationCountry: DestinationCountry,
   incoterms: Incoterms,
-  priority: ShippingPriority = 'BALANCED',
+  priority: ShippingPriority = 'CHEAPEST',
   shippingAddress?: ShippingAddress,
-  liveEstimate?: Parameters<typeof runShippingLogisticsAgent>[6]
+  liveEstimate?: Parameters<typeof runShippingLogisticsAgent>[6],
+  lang: AppLanguage = 'id'
 ): Promise<{ run: AgentRun; stagedOrder: PurchaseOrder; quote: LogisticsQuote; fx: FxRate }> {
   const quote = await runShippingLogisticsAgent(
     db,
@@ -785,7 +829,8 @@ export async function runMarketplaceCheckoutAgent(
     incoterms,
     priority,
     shippingAddress,
-    liveEstimate
+    liveEstimate,
+    lang
   );
   const isSampleOrder = items.length > 0 && items.every((i) => i.orderType === 'SAMPLE');
 
@@ -856,6 +901,7 @@ export async function runMarketplaceCheckoutAgent(
       tariffScheme: quote.tariffScheme,
       estimatedLandedUsd: quote.estimatedLandedUsd,
       estimationSource: quote.estimationSource,
+      routeLegs: quote.routeLegs,
     },
     shippingAddress,
     auditEvents: [
@@ -1297,6 +1343,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
                 tariffScheme: quoteLoop.tariffScheme,
                 estimatedLandedUsd: quoteLoop.estimatedLandedUsd,
                 estimationSource: quoteLoop.estimationSource,
+                routeLegs: quoteLoop.routeLegs,
               };
               loopStagedPo = {
                 id: poId,
@@ -1676,6 +1723,7 @@ Execute these tools step-by-step using REAL tool outputs before staging a Purcha
     tariffScheme: quoteFb.tariffScheme,
     estimatedLandedUsd: quoteFb.estimatedLandedUsd,
     estimationSource: quoteFb.estimationSource,
+    routeLegs: quoteFb.routeLegs,
   };
   const stagedOrder: PurchaseOrder = {
     id: poId,

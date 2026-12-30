@@ -40,7 +40,7 @@ import { AppState, StatusBadge, roleLabel } from './ui';
 
 export default function NusaExportApp() {
   const router = useRouter();
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -95,7 +95,10 @@ export default function NusaExportApp() {
       await fn();
       await loadState();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Terjadi kesalahan' });
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : t('Terjadi kesalahan', 'An error occurred'),
+      });
     } finally {
       setBusy(false);
     }
@@ -111,7 +114,7 @@ export default function NusaExportApp() {
   if (loading || !state || !state.currentUser) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-secondary">
-        Memuat ruang kerja NusaExport...
+        {t('Memuat ruang kerja NusaExport...', 'Loading NusaExport workspace...')}
       </div>
     );
   }
@@ -189,7 +192,7 @@ export default function NusaExportApp() {
               <span className="text-base font-semibold tracking-tight text-[#ffffff]">NusaExport</span>
             </Link>
             <span className="rounded bg-[#3a2214] px-2 py-0.5 text-xs font-medium text-crema">
-              {roleLabel(user.role)}
+              {roleLabel(user.role, lang)}
             </span>
           </div>
 
@@ -282,7 +285,11 @@ export default function NusaExportApp() {
         <main className="lg:col-span-9 xl:col-span-10">
           {state.storageMode === 'local' && (
             <div className="mb-4 rounded-xl border border-[#e6d5b8] bg-[#f7efe0] px-4 py-2.5 text-xs text-[#5c3318]">
-              <strong>Mode penyimpanan sementara:</strong> Variabel lingkungan database Supabase (<code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> & <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code>) belum terhubung di server ini. Pada deployment serverless, akun baru dapat hilang saat instance restart hingga Supabase dihubungkan.
+              <strong>{t('Mode penyimpanan sementara:', 'Temporary storage mode:')}</strong>{' '}
+              {t(
+                'Variabel lingkungan database Supabase belum terhubung di server ini. Pada deployment serverless, akun baru dapat hilang saat instance restart hingga Supabase dihubungkan.',
+                'Supabase database environment variables are not connected on this server. On serverless deployments, new accounts may reset on instance restart until Supabase is connected.'
+              )}
             </div>
           )}
 

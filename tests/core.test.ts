@@ -177,17 +177,62 @@ assert.equal(evParsed?.uid, admin.id);
 assert.equal(evParsed?.email, admin.email.toLowerCase());
 assert.equal(verifyEmailVerifyToken(signEmailVerifyToken(admin.id, admin.email, -1000)), null);
 
-// 10. Domestic Indonesian land couriers
+// 10. Domestic Indonesian couriers (Economy Land + Express Air)
 const idHubs = getCandidateHubs(
   'Indonesia',
   { lat: -5.4744, lng: 105.3175, displayName: 'Panjang, Lampung' },
   { lat: -6.9175, lng: 107.6191, displayName: 'Bandung' }
 );
 const idHubIds = idHubs.map((h) => h.id);
-for (const expected of ['id-jne-jtr', 'id-jnt-cargo', 'id-ninja', 'id-pos']) {
+for (const expected of ['id-air-yes', 'id-jne-jtr', 'id-jnt-cargo', 'id-ninja', 'id-pos']) {
   assert.ok(idHubIds.includes(expected), `Missing domestic courier ${expected}`);
 }
-assert.ok(idHubs.every((h) => h.portType === 'LAND_HUB'));
+assert.ok(idHubs.some((h) => h.portType === 'AIRPORT'), 'Domestic must include Fastest Air Express');
+assert.ok(idHubs.filter((h) => h.portType === 'LAND_HUB').length >= 4, 'Domestic must include Economy land couriers');
+
+// 10b. Two-option shipping (FASTEST vs CHEAPEST/Economy) + English multimodal routeLegs
+const deFastEn = buildFallbackPortOptions({
+  originPort: 'Port of Belawan, Medan',
+  country: 'Germany',
+  city: 'Berlin',
+  originCoords: { lat: 3.7905, lng: 98.6939, displayName: 'Belawan' },
+  destCoords: { lat: 52.52, lng: 13.405, displayName: 'Berlin' },
+  distanceKm: 9800,
+  totalKg: 100,
+  subtotalUsd: 808,
+  incoterms: 'CIF',
+  priority: 'FASTEST',
+  allSample: false,
+  domestic: false,
+  importDutyPct: 0,
+  vatPct: 7,
+  lang: 'en',
+});
+const deEconEn = buildFallbackPortOptions({
+  originPort: 'Port of Belawan, Medan',
+  country: 'Germany',
+  city: 'Berlin',
+  originCoords: { lat: 3.7905, lng: 98.6939, displayName: 'Belawan' },
+  destCoords: { lat: 52.52, lng: 13.405, displayName: 'Berlin' },
+  distanceKm: 9800,
+  totalKg: 100,
+  subtotalUsd: 808,
+  incoterms: 'CIF',
+  priority: 'CHEAPEST',
+  allSample: false,
+  domestic: false,
+  importDutyPct: 0,
+  vatPct: 7,
+  lang: 'en',
+});
+const pickedFast = deFastEn.find((o) => o.recommended)!;
+const pickedEcon = deEconEn.find((o) => o.recommended)!;
+assert.equal(pickedFast.portType, 'AIRPORT', 'FASTEST must recommend Air Freight');
+assert.equal(pickedEcon.portType, 'SEAPORT', 'CHEAPEST/Economy must recommend Sea Freight');
+assert.ok((pickedFast.routeLegs?.length ?? 0) >= 4, 'International Air route must have >=4 multimodal legs');
+assert.ok((pickedEcon.routeLegs?.length ?? 0) >= 4, 'International Sea route must have >=4 multimodal legs');
+assert.ok(!/hari|karung|ongkir|pelabuhan/i.test(pickedFast.reason), 'English route reason must not mix Indonesian');
+assert.ok(!/hari|karung|ongkir|pelabuhan/i.test(JSON.stringify(pickedEcon.routeLegs)), 'English routeLegs must not mix Indonesian');
 
 // 11. 50 Indonesian coffee listings covering ALL 38 Indonesian provinces
 assert.equal(db.processedBatches.length, 50, `Expected 50 national coffee listings, got ${db.processedBatches.length}`);

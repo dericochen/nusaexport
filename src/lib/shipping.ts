@@ -1,8 +1,10 @@
 import type {
+  AppLanguage,
   DestinationCountry,
   Incoterms,
   LogisticsQuote,
   PortRouteOption,
+  RouteLeg,
   ShippingAddress,
   ShippingPriority,
 } from './types';
@@ -119,6 +121,7 @@ const KNOWN_HUBS_BY_COUNTRY: Record<string, KnownHub[]> = {
     { id: 'ae-dxb', portName: 'Dubai Airport (DXB)', portType: 'AIRPORT', lat: 25.2532, lng: 55.3657, defaultCarrierSea: 'Maersk', defaultCarrierAir: 'Emirates SkyCargo / DHL' },
   ],
   indonesia: [
+    { id: 'id-air-yes', portName: 'Garuda Cargo / JNE YES (Udara Ekspres)', portType: 'AIRPORT', lat: -6.1256, lng: 106.6559, defaultCarrierSea: 'JNE Trucking', defaultCarrierAir: 'Garuda Cargo + JNE YES' },
     { id: 'id-jne-jtr', portName: 'JNE Trucking (JTR Hemat)', portType: 'LAND_HUB', lat: -6.1754, lng: 106.8272, defaultCarrierSea: 'JNE Trucking / JTR Darat', defaultCarrierAir: 'JNE Reguler / YES' },
     { id: 'id-jnt-cargo', portName: 'J&T Cargo (Hemat Darat)', portType: 'LAND_HUB', lat: -6.2088, lng: 106.8456, defaultCarrierSea: 'J&T Cargo / J&T Hemat', defaultCarrierAir: 'J&T Express' },
     { id: 'id-ninja', portName: 'Ninja Xpress (Standard / Cargo)', portType: 'LAND_HUB', lat: -6.2297, lng: 106.8295, defaultCarrierSea: 'Ninja Xpress / Ninja Cargo', defaultCarrierAir: 'Ninja Xpress Next Day' },
@@ -423,7 +426,179 @@ function extractJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
+export function buildRouteLegs(params: {
+  originPort: string;
+  destinationPort: string;
+  buyerCity?: string;
+  countryLabel: string;
+  shippingMode: LogisticsQuote['shippingMode'];
+  carrierLabel: string;
+  etaDays: number;
+  domestic: boolean;
+  lang?: AppLanguage;
+}): RouteLeg[] {
+  const en = params.lang === 'en';
+  const destAddr = params.buyerCity
+    ? `${params.buyerCity}, ${params.countryLabel}`
+    : params.countryLabel;
+  const isAir = params.shippingMode === 'Air Freight';
+
+  if (params.domestic) {
+    if (isAir) {
+      return [
+        {
+          leg: 1,
+          mode: 'TRUCK',
+          label: en ? 'Express Farm/Warehouse Pickup' : 'Penjemputan Ekspres Gudang Penjual',
+          carrier: en ? 'Local Pickup Van' : 'Kurir Jemput Lokal',
+          from: en ? 'Seller Warehouse' : 'Gudang Penjual',
+          to: en ? `Origin Air Hub (${params.originPort})` : `Bandara Kargo Asal (${params.originPort})`,
+          estDays: en ? '0.5 day' : '0,5 hari',
+        },
+        {
+          leg: 2,
+          mode: 'PLANE',
+          label: en ? 'Domestic Air Cargo Flight' : 'Penerbangan Kargo Udara Domestik',
+          carrier: params.carrierLabel,
+          from: params.originPort,
+          to: params.destinationPort,
+          estDays: en ? '1 day' : '1 hari',
+        },
+        {
+          leg: 3,
+          mode: 'COURIER',
+          label: en ? 'Express Door Delivery' : 'Antar Ekspres ke Alamat Pembeli',
+          carrier: params.carrierLabel,
+          from: params.destinationPort,
+          to: destAddr,
+          estDays: en ? '0.5 day' : '0,5 hari',
+        },
+      ];
+    }
+    const lineDays = Math.max(2, params.etaDays - 1);
+    return [
+      {
+        leg: 1,
+        mode: 'TRUCK',
+        label: en ? 'Warehouse Pickup & Cargo Sorting' : 'Jemput Gudang & Sortir Kargo',
+        carrier: params.carrierLabel,
+        from: en ? 'Seller Warehouse' : 'Gudang Penjual',
+        to: params.originPort,
+        estDays: en ? '1 day' : '1 hari',
+      },
+      {
+        leg: 2,
+        mode: 'TRUCK',
+        label: en ? 'Economy Inter-City / Inter-Island Trucking' : 'Truk Kargo Darat / Penyeberangan Ekonomi',
+        carrier: params.carrierLabel,
+        from: params.originPort,
+        to: params.destinationPort,
+        estDays: en ? `${lineDays} days` : `${lineDays} hari`,
+      },
+      {
+        leg: 3,
+        mode: 'COURIER',
+        label: en ? 'Last-Mile Delivery to Street Address' : 'Kurir Lokal ke Alamat Lengkap',
+        carrier: params.carrierLabel,
+        from: params.destinationPort,
+        to: destAddr,
+        estDays: en ? '1 day' : '1 hari',
+      },
+    ];
+  }
+
+  if (isAir) {
+    const airDays = Math.max(2, params.etaDays - 2);
+    return [
+      {
+        leg: 1,
+        mode: 'TRUCK',
+        label: en ? 'Origin Pickup & Export Handling' : 'Truk Jemput & Penanganan Ekspor',
+        carrier: en ? 'Licensed Export Trucker' : 'Truk Ekspor Terdaftar',
+        from: en ? 'Producer Warehouse, Indonesia' : 'Gudang Penjual, Indonesia',
+        to: en ? `Origin Air Hub (${params.originPort})` : `Bandara Ekspor (${params.originPort})`,
+        estDays: en ? '1 day' : '1 hari',
+      },
+      {
+        leg: 2,
+        mode: 'PLANE',
+        label: en ? 'International Air Freight' : 'Pesawat Kargo Udara Internasional',
+        carrier: params.carrierLabel,
+        from: params.originPort,
+        to: params.destinationPort,
+        estDays: en ? `${airDays} days` : `${airDays} hari`,
+      },
+      {
+        leg: 3,
+        mode: 'CUSTOMS',
+        label: en ? 'Import Customs & Quarantine Clearance' : 'Bea Cukai & Karantina Negara Tujuan',
+        carrier: en ? 'Destination Customs Broker' : 'PPJK / Customs Broker Tujuan',
+        from: params.destinationPort,
+        to: params.destinationPort,
+        estDays: en ? '0.5–1 day' : '0,5–1 hari',
+      },
+      {
+        leg: 4,
+        mode: 'COURIER',
+        label: en ? 'Express Last-Mile Courier' : 'Kurir Ekspres ke Alamat Tujuan',
+        carrier: params.carrierLabel,
+        from: params.destinationPort,
+        to: destAddr,
+        estDays: en ? '1 day' : '1 hari',
+      },
+    ];
+  }
+
+  const seaDays = Math.max(5, params.etaDays - 4);
+  return [
+    {
+      leg: 1,
+      mode: 'TRUCK',
+      label: en ? 'Origin Trucking & Port Consolidation' : 'Truk Darat & Konsolidasi Pelabuhan Asal',
+      carrier: en ? 'Indonesian Port Trucking' : 'Truk Kontainer Pelabuhan',
+      from: en ? 'Producer Warehouse, Indonesia' : 'Gudang Penjual, Indonesia',
+      to: params.originPort,
+      estDays: en ? '1–2 days' : '1–2 hari',
+    },
+    {
+      leg: 2,
+      mode: 'SHIP',
+      label:
+        params.shippingMode === 'Sea FCL 20ft'
+          ? en
+            ? 'Ocean Freight (20ft FCL Container Vessel)'
+            : 'Kapal Kontainer Laut (Sea FCL 20ft)'
+          : en
+          ? 'Ocean Freight Economy (Sea LCL Vessel)'
+          : 'Kapal Laut Ekonomi (Sea LCL Pallet)',
+      carrier: params.carrierLabel,
+      from: params.originPort,
+      to: params.destinationPort,
+      estDays: en ? `${seaDays} days` : `${seaDays} hari`,
+    },
+    {
+      leg: 3,
+      mode: 'CUSTOMS',
+      label: en ? 'Import Customs & Phytosanitary Clearance' : 'Bea Cukai Impor & Karantina Kopi',
+      carrier: en ? 'Destination Customs Broker' : 'Customs Broker Tujuan',
+      from: params.destinationPort,
+      to: params.destinationPort,
+      estDays: en ? '1–2 days' : '1–2 hari',
+    },
+    {
+      leg: 4,
+      mode: 'COURIER',
+      label: en ? 'Inland Trucking to Buyer Address' : 'Truk Darat Last-Mile ke Alamat Pembeli',
+      carrier: en ? 'Regional Inland Freight' : 'Ekspedisi Darat Lokal',
+      from: params.destinationPort,
+      to: destAddr,
+      estDays: en ? '1–2 days' : '1–2 hari',
+    },
+  ];
+}
+
 export function buildFallbackPortOptions(params: {
+  originPort?: string;
   country: string;
   city?: string;
   originCoords: GeoCoords;
@@ -437,16 +612,25 @@ export function buildFallbackPortOptions(params: {
   domestic: boolean;
   importDutyPct: number;
   vatPct: number;
+  lang?: AppLanguage;
 }): PortRouteOption[] {
+  const en = params.lang === 'en';
   const hubs = getCandidateHubs(params.country, params.originCoords, params.destCoords);
   const countryLabel = resolveCountryName(params.country);
+  const originPortLabel = params.originPort || 'Port of Tanjung Priok, Jakarta';
   const fallbackHubs: Array<KnownHub & { distanceKm?: number; lastMileKm?: number }> =
     hubs.length > 0
       ? hubs
       : [
           {
             id: 'auto-sea',
-            portName: params.city ? `Pelabuhan Utama dekat ${params.city}, ${countryLabel}` : `Pelabuhan Utama ${countryLabel}`,
+            portName: params.city
+              ? en
+                ? `Main Seaport near ${params.city}, ${countryLabel}`
+                : `Pelabuhan Utama dekat ${params.city}, ${countryLabel}`
+              : en
+              ? `Main Seaport ${countryLabel}`
+              : `Pelabuhan Utama ${countryLabel}`,
             portType: 'SEAPORT',
             lat: params.destCoords?.lat ?? 0,
             lng: params.destCoords?.lng ?? 0,
@@ -457,7 +641,13 @@ export function buildFallbackPortOptions(params: {
           },
           {
             id: 'auto-air',
-            portName: params.city ? `Bandara Kargo dekat ${params.city}, ${countryLabel}` : `Bandara Utama ${countryLabel}`,
+            portName: params.city
+              ? en
+                ? `Cargo Airport near ${params.city}, ${countryLabel}`
+                : `Bandara Kargo dekat ${params.city}, ${countryLabel}`
+              : en
+              ? `Main Airport ${countryLabel}`
+              : `Bandara Utama ${countryLabel}`,
             portType: 'AIRPORT',
             lat: params.destCoords?.lat ?? 0,
             lng: params.destCoords?.lng ?? 0,
@@ -468,7 +658,7 @@ export function buildFallbackPortOptions(params: {
           },
         ];
 
-  return fallbackHubs.map((h, i) => {
+  const options: PortRouteOption[] = fallbackHubs.map((h) => {
     const isAir = h.portType === 'AIRPORT' || params.allSample;
     const mode: LogisticsQuote['shippingMode'] = params.domestic
       ? h.portType === 'AIRPORT'
@@ -518,13 +708,14 @@ export function buildFallbackPortOptions(params: {
       : mode === 'Air Freight'
       ? Math.max(3, Math.round(dKm / 3400) + 2)
       : Math.max(6, Math.round(dKm / 380) + 5);
+    const carrierLabel = mode === 'Air Freight' ? h.defaultCarrierAir : h.defaultCarrierSea;
 
     return {
       id: h.id,
       portName: h.portName,
       portType: h.portType,
       shippingMode: mode,
-      carrierLabel: mode === 'Air Freight' ? h.defaultCarrierAir : h.defaultCarrierSea,
+      carrierLabel,
       distanceKm: dKm,
       lastMileKm: lmKm,
       etaDays,
@@ -534,16 +725,37 @@ export function buildFallbackPortOptions(params: {
       insuranceUsd,
       totalPayableUsd,
       estimatedLandedUsd,
-      recommended:
-        params.priority === 'FASTEST'
-          ? mode === 'Air Freight'
-          : i === 0,
+      recommended: false,
       reason:
         mode === 'Air Freight'
-          ? `Tercepat via udara (${etaDays} hari) · jarak ke alamat akhir ±${lmKm} km.`
-          : `Lebih hemat via ${h.portName} · jarak ke alamat ±${lmKm} km.`,
+          ? en
+            ? `Fastest air route (${etaDays} days) · ~${lmKm} km to final address.`
+            : `Tercepat via udara (${etaDays} hari) · jarak ke alamat akhir ±${lmKm} km.`
+          : en
+          ? `Economy route via ${h.portName} (${etaDays} days) · ~${lmKm} km to address.`
+          : `Ekonomi lebih hemat via ${h.portName} (${etaDays} hari) · jarak ke alamat ±${lmKm} km.`,
+      routeLegs: buildRouteLegs({
+        originPort: originPortLabel,
+        destinationPort: h.portName,
+        buyerCity: params.city,
+        countryLabel,
+        shippingMode: mode,
+        carrierLabel,
+        etaDays,
+        domestic: params.domestic,
+        lang: params.lang,
+      }),
     };
   });
+
+  if (options.length > 0) {
+    const bestIdx =
+      params.priority === 'FASTEST'
+        ? options.reduce((best, cur, i, arr) => (cur.etaDays < arr[best].etaDays ? i : best), 0)
+        : options.reduce((best, cur, i, arr) => (cur.totalPayableUsd < arr[best].totalPayableUsd ? i : best), 0);
+    options[bestIdx].recommended = true;
+  }
+  return options;
 }
 
 function sanitizePortOption(
@@ -649,10 +861,13 @@ export async function estimateShippingWithGemini(params: {
   allSample: boolean;
   fxRateIdr: number;
   suggestedMode: LogisticsQuote['shippingMode'];
+  lang?: AppLanguage;
 }): Promise<GeminiShippingEstimate | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
+  const lang: AppLanguage = params.lang === 'en' ? 'en' : 'id';
+  const outLangName = lang === 'en' ? 'English' : 'Indonesian (Bahasa Indonesia)';
   const countryName = resolveCountryName(params.destinationCountry);
   const domestic = isDomesticIndonesia(countryName);
   const candidateHubs = getCandidateHubs(countryName, params.originCoords, params.destCoords);
@@ -666,6 +881,7 @@ export async function estimateShippingWithGemini(params: {
     .join(', ');
 
   const cacheKey = [
+    lang,
     params.originPort,
     countryName,
     params.shippingAddress?.city || '',
@@ -680,9 +896,13 @@ export async function estimateShippingWithGemini(params: {
 
   let estimate = quoteCache.get(cacheKey);
   if (!estimate || Date.now() - estimate.ts >= QUOTE_TTL_MS) {
+    const priorityGoal =
+      params.priority === 'FASTEST'
+        ? 'FASTEST (recommend the fastest Air Freight / Express route with shortest ETA days)'
+        : 'ECONOMY (recommend the most cost-effective Sea LCL/FCL or Economy Land Cargo route with lowest total price)';
     const hubHint = domestic
-      ? `This is a DOMESTIC INDONESIA shipment. Compare these REAL Indonesian land/economy couriers (each MUST have distinct realistic Indonesian market prices converted to USD at 1 USD = ${params.fxRateIdr} IDR, distinct ETA days, and clear plain-Indonesian reason):\n${candidateHubs
-          .map((h) => `- id="${h.id}", portName="${h.portName}", portType="LAND_HUB", distanceKm=${h.distanceKm ?? params.distanceKm ?? 500}`)
+      ? `This is a DOMESTIC INDONESIA shipment. Compare these REAL Indonesian options (both Express Air and Economy Land Cargo; each MUST have distinct realistic Indonesian market prices converted to USD at 1 USD = ${params.fxRateIdr} IDR, distinct ETA days, and clear ${outLangName} reason):\n${candidateHubs
+          .map((h) => `- id="${h.id}", portName="${h.portName}", portType="${h.portType}", distanceKm=${h.distanceKm ?? params.distanceKm ?? 500}`)
           .join('\n')}`
       : candidateHubs.length
       ? `Evaluate these REAL candidate hubs for ${countryName} (each MUST have different realistic freightUsd, lastMileUsd, etaDays, and carrierLabel reflecting its exact port & inland distance to the buyer address):\n${candidateHubs
@@ -694,23 +914,24 @@ export async function estimateShippingWithGemini(params: {
       : `Choose 2 to 3 REAL nearest major seaports and/or international cargo airports serving ${fullAddr} with distinct freightUsd, lastMileUsd, etaDays, and carrierLabel.`;
 
     const prompt = [
-      `You are calculating REAL-WORLD shipping quotes for unroasted green coffee (HS 0901.11) from Indonesia to ${fullAddr}.`,
+      `You are calculating REAL-WORLD shipping quotes and multimodal transport routes for unroasted green coffee (HS 0901.11) from Indonesia to ${fullAddr}.`,
       `Origin: ${params.originPort}, Indonesia`,
       params.distanceKm ? `Direct distance origin -> buyer address: ${params.distanceKm} km` : '',
       `Cargo: ${params.totalKg} kg net (${params.grossWeightKg} kg gross, ${params.bagCount} bag(s)), coffee-only value USD ${params.subtotalUsd.toFixed(2)}`,
       `Order type: ${params.allSample ? 'Sample pack (1-5 kg courier/air)' : 'Commercial/wholesale bulk'}`,
       `Incoterms: ${params.incoterms}. CRITICAL: For CIF, ALWAYS itemize SEPARATE POSITIVE USD numbers for freightUsd, lastMileUsd (hub -> exact street address), and insuranceUsd (~0.65%). NEVER put 0 for freightUsd when CIF! Only set freightUsd=0, lastMileUsd=0, insuranceUsd=0 if Incoterms is FOB.`,
-      `Priority: ${params.priority}, Live FX: 1 USD = ${params.fxRateIdr} IDR`,
-      `Is domestic Indonesia: ${domestic ? 'YES (use real domestic courier/cargo rates like JNE Trucking/Lion Parcel/Pos Indonesia, exportHandlingUsd ~ 0-5 USD, importDutyPct=0, vatPct=11)' : 'NO (international export)'}`,
+      `Selected Priority: ${priorityGoal}. Live FX: 1 USD = ${params.fxRateIdr} IDR`,
+      `Is domestic Indonesia: ${domestic ? 'YES (compare Express Air e.g. Garuda Cargo/JNE YES vs Economy Land e.g. JNE Trucking/J&T Cargo/Pos Kargo, exportHandlingUsd ~ 0-5 USD, importDutyPct=0, vatPct=11)' : 'NO (international export)'}`,
       hubHint,
+      `OUTPUT LANGUAGE REQUIREMENT: Write ALL text fields ("tariffScheme", "rationale", "reason") strictly in ${outLangName}. Never mix languages.`,
       `Respond ONLY with valid JSON matching:`,
       `{`,
       `  "importDutyPct": number,`,
       `  "vatPct": number,`,
-      `  "tariffScheme": "real FTA/CEPA/MFN tariff & VAT name in Indonesian",`,
+      `  "tariffScheme": "real FTA/CEPA/MFN tariff & VAT name in ${outLangName}",`,
       `  "hsCode": "real HS code for green coffee in destination country",`,
       `  "requiredDocs": ["..."],`,
-      `  "rationale": "1-2 clear sentences in Indonesian explaining the trade-off between the ports/airports and tax rule",`,
+      `  "rationale": "1-2 clear sentences in ${outLangName} explaining what transport modes (truck, sea vessel or cargo plane, customs, local courier) are used and why it fits ${params.priority === 'FASTEST' ? 'Fastest' : 'Economy'}",`,
       `  "portOptions": [`,
       `    {`,
       `      "id": "hub-id",`,
@@ -726,7 +947,7 @@ export async function estimateShippingWithGemini(params: {
       `      "exportHandlingUsd": number,`,
       `      "insuranceUsd": number,`,
       `      "recommended": boolean,`,
-      `      "reason": "short 1-sentence Indonesian explanation why pick this hub"`,
+      `      "reason": "short 1-sentence ${outLangName} explanation of this route & transport mode"`,
       `    }`,
       `  ]`,
       `}`,
@@ -778,15 +999,26 @@ export async function estimateShippingWithGemini(params: {
           .filter(Boolean) as PortRouteOption[];
 
         if (portOptions.length > 0) {
-          // Ensure at least one recommended option aligned with user priority
-          if (!portOptions.some((o) => o.recommended)) {
-            const pickIdx =
-              params.priority === 'FASTEST'
-                ? portOptions.reduce((best, cur, i, arr) => (cur.etaDays < arr[best].etaDays ? i : best), 0)
-                : portOptions.reduce((best, cur, i, arr) => (cur.totalPayableUsd < arr[best].totalPayableUsd ? i : best), 0);
-            portOptions[pickIdx].recommended = true;
+          for (const opt of portOptions) {
+            opt.routeLegs = buildRouteLegs({
+              originPort: params.originPort,
+              destinationPort: opt.portName,
+              buyerCity: params.shippingAddress?.city,
+              countryLabel: countryName,
+              shippingMode: opt.shippingMode,
+              carrierLabel: opt.carrierLabel,
+              etaDays: opt.etaDays,
+              domestic,
+              lang,
+            });
           }
-          const primary = portOptions.find((o) => o.recommended) || portOptions[0];
+          for (const opt of portOptions) opt.recommended = false;
+          const pickIdx =
+            params.priority === 'FASTEST'
+              ? portOptions.reduce((best, cur, i, arr) => (cur.etaDays < arr[best].etaDays ? i : best), 0)
+              : portOptions.reduce((best, cur, i, arr) => (cur.totalPayableUsd < arr[best].totalPayableUsd ? i : best), 0);
+          portOptions[pickIdx].recommended = true;
+          const primary = portOptions[pickIdx];
           const docs = Array.isArray(rawJson.requiredDocs)
             ? rawJson.requiredDocs.map((d) => String(d).trim()).filter(Boolean).slice(0, 8)
             : [];
@@ -806,7 +1038,16 @@ export async function estimateShippingWithGemini(params: {
             vatPct: Number(vatPct.toFixed(2)),
             tariffScheme: authTariff
               ? authTariff.tariffScheme
-              : String(rawJson.tariffScheme || (domestic ? 'Tarif Domestik Indonesia & PPN 11%' : `Skema tarif impor ${countryName}`)).trim(),
+              : String(
+                  rawJson.tariffScheme ||
+                    (domestic
+                      ? lang === 'en'
+                        ? 'Indonesia Domestic Tariff & 11% VAT'
+                        : 'Tarif Domestik Indonesia & PPN 11%'
+                      : lang === 'en'
+                      ? `${countryName} Import Tariff Scheme`
+                      : `Skema tarif impor ${countryName}`)
+                ).trim(),
             hsCode: authTariff ? authTariff.hsCode : String(rawJson.hsCode || '0901.11.00').trim(),
             requiredDocs:
               docs.length > 0

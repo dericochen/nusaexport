@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { FileUp, MapPin, Pencil, Sprout, Trash2 } from 'lucide-react';
 import type { CoffeeVariety, HarvestLot, PublicUser } from '@/lib/types';
+import { useLang } from './LanguageProvider';
 import { AppState, StatusBadge, formatIdr, formatKg } from './ui';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function FarmerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
+  const { t } = useLang();
   const myLots = state.harvestLots.filter((l) => l.farmerId === user.id);
   const myPartnerships = state.partnerships.filter(
     (p) => p.type === 'FARMER_TO_SUPPLIER' && p.applicantId === user.id
@@ -160,32 +162,32 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Total lot Anda</p>
+          <p className="text-xs text-ink-secondary">{t('Total lot Anda', 'Your Total Harvest Volume')}</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
             {formatKg(myLots.reduce((s, l) => s + l.weightKg, 0))}
           </p>
-          <p className="mt-1 text-xs text-ink-muted">{myLots.length} lot tercatat</p>
+          <p className="mt-1 text-xs text-ink-muted">{myLots.length} {t('lot tercatat', 'lots recorded')}</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Kemitraan aktif</p>
+          <p className="text-xs text-ink-secondary">{t('Kemitraan aktif', 'Active Partnerships')}</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
             {myPartnerships.filter((p) => p.status === 'APPROVED').length}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
-            {myPartnerships.filter((p) => p.status === 'PENDING').length} menunggu respons
+            {myPartnerships.filter((p) => p.status === 'PENDING').length} {t('menunggu respons', 'awaiting reply')}
           </p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Lot terkunci ekspor</p>
+          <p className="text-xs text-ink-secondary">{t('Lot terkunci ekspor', 'Export-Locked Lots')}</p>
           <p className="mt-2 text-2xl font-semibold text-ink tabular-nums">
             {myLots.filter((l) => l.status === 'LOCKED').length}
           </p>
-          <p className="mt-1 text-xs text-ink-muted">Terverifikasi di PO aktif</p>
+          <p className="mt-1 text-xs text-ink-muted">{t('Terverifikasi di PO aktif', 'Verified in active orders')}</p>
         </div>
         <div className="rounded-xl border border-border bg-surface p-5">
-          <p className="text-xs text-ink-secondary">Estimasi pembayaran terkunci</p>
+          <p className="text-xs text-ink-secondary">{t('Estimasi pembayaran terkunci', 'Estimated Locked Payout')}</p>
           <p className="mt-2 text-2xl font-semibold text-accent tabular-nums">{formatIdr(lockedValueIdr)}</p>
-          <p className="mt-1 text-xs text-ink-muted">Harga kebun × volume lot</p>
+          <p className="mt-1 text-xs text-ink-muted">{t('Harga kebun × volume lot', 'Farm-gate price × lot volume')}</p>
         </div>
       </div>
 
@@ -196,7 +198,7 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
               <div className="flex items-center gap-2">
                 <Sprout className="h-4 w-4 text-accent" />
                 <h2 className="text-base font-semibold text-ink">
-                  {editingId ? 'Edit lot panen' : 'Catat lot panen baru'}
+                  {editingId ? t('Edit lot panen', 'Edit Harvest Lot') : t('Catat lot panen baru', 'Record New Harvest Lot')}
                 </h2>
               </div>
               {editingId && (
@@ -205,16 +207,19 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
                   onClick={cancelEdit}
                   className="text-xs text-ink-muted hover:text-ink"
                 >
-                  Batal edit
+                  {t('Batal edit', 'Cancel edit')}
                 </button>
               )}
             </div>
             <p className="mt-1 text-xs text-ink-secondary">
-              Lot otomatis terhubung ke profil kebun {user.organization} ({user.region}).
+              {t(
+                `Lot otomatis terhubung ke profil kebun ${user.organization} (${user.region}).`,
+                `Lots automatically link to your farm profile ${user.organization} (${user.region}).`
+              )}
             </p>
             <form onSubmit={handleSubmitLot} className="mt-4 grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs text-ink-secondary">Varietas</label>
+                <label className="mb-1 block text-xs text-ink-secondary">{t('Varietas', 'Variety')}</label>
                 <select
                   value={form.variety}
                   onChange={(e) => setForm({ ...form, variety: e.target.value as CoffeeVariety })}
@@ -226,7 +231,7 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-ink-secondary">Berat (kg)</label>
+                <label className="mb-1 block text-xs text-ink-secondary">{t('Berat (kg)', 'Weight (kg)')}</label>
                 <input
                   type="number"
                   value={form.weightKg}
@@ -235,7 +240,7 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-ink-secondary">Kadar air (%)</label>
+                <label className="mb-1 block text-xs text-ink-secondary">{t('Kadar air (%)', 'Moisture (%)')}</label>
                 <input
                   type="number"
                   step="0.1"
@@ -245,7 +250,7 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-ink-secondary">Harga (Rp/kg)</label>
+                <label className="mb-1 block text-xs text-ink-secondary">{t('Harga (Rp/kg)', 'Farm-gate (IDR/kg)')}</label>
                 <input
                   type="number"
                   value={form.farmGateIdrPerKg}
@@ -276,12 +281,12 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
 
               <div className="col-span-2">
                 <label className="mb-1 block text-xs text-ink-secondary">
-                  Unggah Poligon Kebun EUDR (.geojson / .json, opsional)
+                  {t('Unggah Poligon Kebun EUDR (.geojson / .json, opsional)', 'Upload EUDR Farm Polygon (.geojson / .json, optional)')}
                 </label>
                 <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-canvas px-3 py-2 text-xs text-ink-secondary hover:border-caramel">
                   <span className="flex items-center gap-2 truncate">
                     <FileUp className="h-3.5 w-3.5 shrink-0 text-caramel" />
-                    {form.geoJsonName || 'Pilih file GeoJSON poligon kebun'}
+                    {form.geoJsonName || t('Pilih file GeoJSON poligon kebun', 'Choose farm polygon GeoJSON file')}
                   </span>
                   <input
                     type="file"
@@ -299,14 +304,14 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
                   onChange={(e) => setForm({ ...form, eudrVerified: e.target.checked })}
                   className="accent-accent"
                 />
-                <span>Poligon kebun bebas deforestasi (EUDR) siap</span>
+                <span>{t('Poligon kebun bebas deforestasi (EUDR) siap', 'Deforestation-free farm polygon (EUDR) ready')}</span>
               </label>
               <button
                 type="submit"
                 disabled={busy}
                 className="col-span-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
               >
-                {editingId ? 'Simpan perubahan lot' : 'Simpan lot panen'}
+                {editingId ? t('Simpan perubahan lot', 'Save Lot Changes') : t('Simpan lot panen', 'Save Harvest Lot')}
               </button>
             </form>
           </section>
@@ -314,18 +319,18 @@ export default function FarmerWorkspace({ user, state, busy, onAction, onFeedbac
 
         <div className="lg:col-span-7">
           <section className="rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink">Buku panen milik Anda</h2>
+            <h2 className="text-base font-semibold text-ink">{t('Buku panen milik Anda', 'Your Harvest Ledger')}</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-border text-ink-muted">
-                    <th className="pb-2.5 font-medium">Kode Lot</th>
-                    <th className="pb-2.5 font-medium">Varietas</th>
-                    <th className="pb-2.5 text-right font-medium">Berat</th>
-                    <th className="pb-2.5 text-right font-medium">Harga/kg</th>
+                    <th className="pb-2.5 font-medium">{t('Kode Lot', 'Lot Code')}</th>
+                    <th className="pb-2.5 font-medium">{t('Varietas', 'Variety')}</th>
+                    <th className="pb-2.5 text-right font-medium">{t('Berat', 'Weight')}</th>
+                    <th className="pb-2.5 text-right font-medium">{t('Harga/kg', 'Price/kg')}</th>
                     <th className="pb-2.5 text-right font-medium">GPS / EUDR</th>
                     <th className="pb-2.5 text-right font-medium">Status</th>
-                    <th className="pb-2.5 text-right font-medium">Aksi</th>
+                    <th className="pb-2.5 text-right font-medium">{t('Aksi', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, CreditCard, Download, MapPin, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type { PublicUser } from '@/lib/types';
+import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
 import { AppState, StatusBadge, formatIdr, formatKg, formatUsd } from './ui';
 
@@ -29,6 +30,15 @@ export default function ExporterWorkspace({
   onAction,
   onFeedback,
 }: Props) {
+  const { lang, t } = useLang();
+  const quickGoals =
+    lang === 'en'
+      ? [
+          'Source 2.2 ton Arabica cupping >= 85 CIF Germany',
+          'Find 1.5 ton Gayo Arabica cupping >= 85 CIF Germany',
+          'Procure 2.5 ton Lampung Robusta FOB USA',
+        ]
+      : QUICK_GOALS;
   const supplierPartnerships = state.partnerships.filter(
     (p) => p.type === 'SUPPLIER_TO_EXPORTER' && p.targetId === user.id
   );
@@ -143,12 +153,12 @@ export default function ExporterWorkspace({
         <div className="space-y-6 lg:col-span-7">
           <section className="rounded-xl border border-border bg-surface p-6">
             <div className="flex items-center justify-between">
-              <h1 className="text-base font-semibold text-ink">Pengajuan masuk dari Petani / Koperasi</h1>
-              <span className="font-mono text-xs text-ink-muted">{pendingSupplierApps.length} menunggu</span>
+              <h1 className="text-base font-semibold text-ink">{t('Pengajuan masuk dari Petani / Koperasi', 'Incoming Producer Applications')}</h1>
+              <span className="font-mono text-xs text-ink-muted">{pendingSupplierApps.length} {t('menunggu', 'pending')}</span>
             </div>
             {pendingSupplierApps.length === 0 ? (
               <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-5 text-center text-xs text-ink-secondary">
-                Tidak ada pengajuan petani atau koperasi yang menunggu saat ini.
+                {t('Tidak ada pengajuan petani atau koperasi yang menunggu saat ini.', 'No pending producer applications right now.')}
               </p>
             ) : (
               <div className="mt-4 space-y-3">
@@ -171,7 +181,7 @@ export default function ExporterWorkspace({
                           onClick={() => handleDecideSupplier(p.id, 'reject')}
                           className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
                         >
-                          <X className="h-3.5 w-3.5" /> Tolak
+                          <X className="h-3.5 w-3.5" /> {t('Tolak', 'Reject')}
                         </button>
                         <button
                           type="button"
@@ -179,7 +189,7 @@ export default function ExporterWorkspace({
                           onClick={() => handleDecideSupplier(p.id, 'approve')}
                           className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                         >
-                          <Check className="h-3.5 w-3.5" /> Terima Mitra
+                          <Check className="h-3.5 w-3.5" /> {t('Terima Mitra', 'Approve Partner')}
                         </button>
                       </div>
                     </div>
@@ -190,7 +200,7 @@ export default function ExporterWorkspace({
           </section>
 
           <section className="rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink">Petani & Koperasi mitra aktif ({approvedSuppliers.length})</h2>
+            <h2 className="text-base font-semibold text-ink">{t('Petani & Koperasi mitra aktif', 'Active Partner Producers')} ({approvedSuppliers.length})</h2>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {approvedSuppliers.map((sup) => {
                 const readyKg = state.processedBatches
@@ -203,7 +213,7 @@ export default function ExporterWorkspace({
                       <StatusBadge status="APPROVED" />
                     </div>
                     <p className="mt-0.5 text-xs text-ink-secondary">{sup.region}</p>
-                    <p className="mt-1.5 font-mono text-xs text-ink-muted">Stok siap: {formatKg(readyKg)}</p>
+                    <p className="mt-1.5 font-mono text-xs text-ink-muted">{t('Stok siap:', 'Ready stock:')} {formatKg(readyKg)}</p>
                   </div>
                 );
               })}
@@ -213,14 +223,17 @@ export default function ExporterWorkspace({
 
         <div className="lg:col-span-5">
           <section className="rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-base font-semibold text-ink">Pilih petani / koperasi tambahan</h2>
+            <h2 className="text-base font-semibold text-ink">{t('Pilih petani / koperasi tambahan', 'Add Producers to Network')}</h2>
             <p className="mt-1 text-xs text-ink-secondary">
-              Pengekspor bisa memilih beberapa petani atau koperasi sekaligus untuk memenuhi kapasitas kontainer.
+              {t(
+                'Pengekspor bisa memilih beberapa petani atau koperasi sekaligus untuk memenuhi kapasitas kontainer.',
+                'Select multiple farmers or cooperatives at once to fulfill container volumes.'
+              )}
             </p>
             <div className="mt-4 space-y-2.5">
               {unpartneredSuppliers.length === 0 ? (
                 <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
-                  Semua petani dan koperasi terdaftar sudah berada di daftar mitra.
+                  {t('Semua petani dan koperasi terdaftar sudah berada di daftar mitra.', 'All registered producers are already in your partner list.')}
                 </p>
               ) : (
                 unpartneredSuppliers.map((sup) => (
@@ -235,7 +248,7 @@ export default function ExporterWorkspace({
                       onClick={() => handleSelectSupplier(sup.id)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent"
                     >
-                      <UserPlus className="h-3.5 w-3.5" /> Pilih
+                      <UserPlus className="h-3.5 w-3.5" /> {t('Pilih', 'Select')}
                     </button>
                   </div>
                 ))
@@ -252,9 +265,12 @@ export default function ExporterWorkspace({
     const batches = state.processedBatches.filter((b) => approvedIds.has(b.supplierId));
     return (
       <section className="rounded-xl border border-border bg-surface p-6">
-        <h1 className="text-base font-semibold text-ink">Rantai keterlacakan Petani & Koperasi → Pengekspor</h1>
+        <h1 className="text-base font-semibold text-ink">{t('Rantai keterlacakan Petani & Koperasi → Pengekspor', 'Farm-to-Exporter Traceability Chain')}</h1>
         <p className="mt-1 text-xs text-ink-secondary">
-          Setiap batch terhubung langsung ke lot kebun petani lengkap dengan koordinat GPS dan status EUDR.
+          {t(
+            'Setiap batch terhubung langsung ke lot kebun petani lengkap dengan koordinat GPS dan status EUDR.',
+            'Every export batch traces directly back to origin harvest lots with GPS coordinates and EUDR verification.'
+          )}
         </p>
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
           {batches.map((batch) => (
@@ -265,7 +281,7 @@ export default function ExporterWorkspace({
               </div>
               <p className="mt-1 text-sm font-medium text-ink">{batch.processorName}</p>
               <p className="text-xs text-ink-secondary">
-                {batch.variety} {batch.processMethod} · Cupping {batch.cuppingScore} · Tersedia {formatKg(batch.availableKg)}
+                {batch.variety} {batch.processMethod} · Cupping {batch.cuppingScore} · {t('Tersedia', 'Available')} {formatKg(batch.availableKg)}
               </p>
               <div className="mt-3 space-y-2 border-l-2 border-accent/40 pl-3.5">
                 {batch.links.map((link) => {
@@ -299,16 +315,19 @@ export default function ExporterWorkspace({
       <div className="space-y-6 lg:col-span-7">
         {/* Multi-Supplier Selector + Agent Console */}
         <section className="rounded-xl border border-border bg-surface p-6">
-          <h1 className="text-base font-semibold text-ink">Agen pengadaan lintas petani & koperasi</h1>
+          <h1 className="text-base font-semibold text-ink">{t('Agen pengadaan lintas petani & koperasi', 'Multi-Producer AI Procurement Agent')}</h1>
           <p className="mt-1 text-xs text-ink-secondary">
-            Pilih beberapa petani/koperasi mitra, tulis target volume/tujuan, lalu agen akan membagi alokasi, memverifikasi EUDR kebun, dan berhenti di Gate 1.
+            {t(
+              'Pilih beberapa petani/koperasi mitra, tulis target volume/tujuan, lalu agen akan membagi alokasi, memverifikasi EUDR kebun, dan berhenti di Gate 1.',
+              'Select partner producers, enter your volume/destination goal, and the agent splits allocations, verifies EUDR origin, and pauses at Gate 1.'
+            )}
           </p>
 
           <div className="mt-4">
-            <p className="mb-2 text-xs font-medium text-ink-secondary">Petani / Koperasi sumber yang dipilih:</p>
+            <p className="mb-2 text-xs font-medium text-ink-secondary">{t('Petani / Koperasi sumber yang dipilih:', 'Selected source producers:')}</p>
             {approvedSuppliers.length === 0 ? (
               <p className="rounded-lg bg-canvas p-3 text-xs text-ink-secondary">
-                Belum ada mitra aktif. Terima atau pilih mitra di menu Jaringan Petani / Koperasi.
+                {t('Belum ada mitra aktif. Terima atau pilih mitra di menu Jaringan Petani / Koperasi.', 'No active partners yet. Approve or add producers in Producer Network.')}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -346,7 +365,7 @@ export default function ExporterWorkspace({
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_GOALS.map((q) => (
+                {quickGoals.map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -363,7 +382,7 @@ export default function ExporterWorkspace({
                 className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" />
-                {busy ? 'Memproses...' : 'Jalankan agen'}
+                {busy ? t('Memproses...', 'Processing...') : t('Jalankan agen', 'Run Agent')}
               </button>
             </div>
           </form>
@@ -372,13 +391,16 @@ export default function ExporterWorkspace({
         {/* Purchase Orders + Multi-Supplier Gate Progress */}
         <section className="rounded-xl border border-border bg-surface p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">Purchase Order & Persetujuan Lintas Pihak</h2>
+            <h2 className="text-base font-semibold text-ink">{t('Purchase Order & Persetujuan Lintas Pihak', 'Purchase Orders & Dual-Gate Approvals')}</h2>
             <span className="font-mono text-xs text-ink-muted">{myOrders.length} PO</span>
           </div>
 
           {myOrders.length === 0 ? (
             <p className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-6 text-center text-xs text-ink-secondary">
-              Belum ada PO. Jalankan agen di atas (contoh: 2.2 ton Arabika akan otomatis dibagi ke Gayo Highland Mill + Toraja Origin Mill).
+              {t(
+                'Belum ada PO. Jalankan agen di atas untuk menyusun alokasi lintas petani/koperasi.',
+                'No POs yet. Run the procurement agent above to build a multi-producer order.'
+              )}
             </p>
           ) : (
             <div className="mt-4 space-y-3">
@@ -409,7 +431,7 @@ export default function ExporterWorkspace({
 
                   {/* Per-supplier allocation breakdown */}
                   <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-surface p-3">
-                    <p className="text-[11px] font-medium text-ink-muted">Alokasi & Gate 2 per Petani / Koperasi:</p>
+                    <p className="text-[11px] font-medium text-ink-muted">{t('Alokasi & Gate 2 per Petani / Koperasi:', 'Allocation & Gate 2 per Producer:')}</p>
                     {po.allocations.map((alloc) => (
                       <div key={alloc.batchId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-ink">
@@ -443,7 +465,7 @@ export default function ExporterWorkspace({
                             onClick={() => handleGate1(po.id, 'reject')}
                             className="rounded-md border border-border bg-surface px-3 py-1.5 text-xs text-ink-secondary hover:text-ink"
                           >
-                            Tolak
+                            {t('Tolak', 'Reject')}
                           </button>
                           <button
                             type="button"
@@ -451,7 +473,7 @@ export default function ExporterWorkspace({
                             onClick={() => handleGate1(po.id, 'approve')}
                             className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                           >
-                            <Check className="h-3.5 w-3.5" /> Setujui Gate 1
+                            <Check className="h-3.5 w-3.5" /> {t('Setujui Gate 1', 'Approve Gate 1')}
                           </button>
                         </>
                       )}
@@ -463,7 +485,7 @@ export default function ExporterWorkspace({
                             onClick={() => handleFundEscrow(po.id)}
                             className="inline-flex items-center gap-1.5 rounded-md border border-caramel bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
                           >
-                            <CreditCard className="h-3.5 w-3.5" /> Danai Escrow
+                            <CreditCard className="h-3.5 w-3.5" /> {t('Danai Escrow', 'Fund Escrow')}
                           </button>
                         )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
@@ -471,7 +493,7 @@ export default function ExporterWorkspace({
                           href={`/api/orders/${po.id}/export`}
                           className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover"
                         >
-                          <Download className="h-3.5 w-3.5" /> Unduh Export Pack PDF
+                          <Download className="h-3.5 w-3.5" /> {t('Unduh Export Pack PDF', 'Download Export Pack PDF')}
                         </a>
                       )}
                     </div>
@@ -487,12 +509,12 @@ export default function ExporterWorkspace({
       <div className="lg:col-span-5">
         <section className="rounded-xl border border-border bg-surface p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">Jejak eksekusi agen (Tool Calls)</h2>
+            <h2 className="text-base font-semibold text-ink">{t('Jejak eksekusi agen (Tool Calls)', 'Agent Execution Trace (Tool Calls)')}</h2>
             {latestRun && <StatusBadge status={latestRun.status} />}
           </div>
           {!latestRun ? (
             <p className="mt-4 text-xs text-ink-secondary">
-              Jalankan agen untuk melihat pemecahan tugas dan pemanggilan alat secara real-time.
+              {t('Jalankan agen untuk melihat pemecahan tugas dan pemanggilan alat secara real-time.', 'Run the agent to inspect real-time task decomposition and tool calls.')}
             </p>
           ) : (
             <div className="mt-4 space-y-3">

@@ -43,7 +43,13 @@ export function formatIdr(val: number) {
   return `Rp${Math.round(val).toLocaleString('id-ID')}`;
 }
 
-export function roleLabel(role: Role): string {
+export function roleLabel(role: Role, lang: 'id' | 'en' = 'id'): string {
+  if (lang === 'en') {
+    if (role === 'farmer' || role === 'supplier') return 'Seller (Farmer / Co-op)';
+    if (role === 'exporter') return 'Seller (Exporter)';
+    if (role === 'buyer') return 'Buyer';
+    return 'Admin';
+  }
   if (role === 'farmer' || role === 'supplier') return 'Seller (Penjual)';
   if (role === 'exporter') return 'Seller (Eksportir)';
   if (role === 'buyer') return 'Buyer (Pembeli)';

@@ -68,8 +68,8 @@ export default function LiveFeatureSandbox() {
 
   const addressFields = [
     { label: t('Negara', 'Country'), value: 'Indonesia' },
-    { label: t('Provinsi', 'Province'), value: 'Jawa Barat' },
-    { label: t('Kota / Kab.', 'City'), value: 'Kota Bandung' },
+    { label: t('Provinsi', 'Province'), value: t('Jawa Barat', 'West Java') },
+    { label: t('Kota / Kab.', 'City'), value: t('Kota Bandung', 'Bandung City') },
     { label: t('Kecamatan', 'District'), value: 'Coblong' },
     { label: t('Kelurahan', 'Village'), value: 'Dago' },
     { label: t('Kode Pos', 'Postal Code'), value: '40135' },
@@ -79,7 +79,7 @@ export default function LiveFeatureSandbox() {
   const courierCards = [
     {
       id: 'jne',
-      name: 'JNE Trucking (JTR Hemat)',
+      name: t('JNE Trucking (JTR Hemat)', 'JNE Trucking (Economy)'),
       eta: t('ETA 4–6 hari', 'ETA 4–6 days'),
       price: 'Rp 82.000',
       note: t('Rekomendasi terbaik untuk 15 kg lintas pulau', 'Best value for 15 kg inter-island cargo'),
@@ -87,7 +87,7 @@ export default function LiveFeatureSandbox() {
     },
     {
       id: 'jnt',
-      name: 'J&T Cargo (Hemat Darat)',
+      name: t('J&T Cargo (Hemat Darat)', 'J&T Cargo (Economy Land)'),
       eta: t('ETA 4–6 hari', 'ETA 4–6 days'),
       price: 'Rp 78.500',
       note: t('Tarif kompetitif dengan pelacakan paket', 'Competitive rate with live tracking'),
@@ -103,7 +103,7 @@ export default function LiveFeatureSandbox() {
     },
     {
       id: 'pos',
-      name: 'Pos Indonesia (Kargo Ekonomi)',
+      name: t('Pos Indonesia (Kargo Ekonomi)', 'Pos Indonesia (Economy Cargo)'),
       eta: t('ETA 6–8 hari', 'ETA 6–8 days'),
       price: 'Rp 74.000',
       note: t('Opsi BUMN paling ekonomis', 'Most economical national post option'),

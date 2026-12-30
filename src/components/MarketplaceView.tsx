@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Globe,
+  Heart,
   MapPin,
   MessageSquare,
   Minus,
@@ -14,8 +15,10 @@ import {
   ShieldCheck,
   ShoppingCart,
   Star,
+  Store,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
@@ -80,23 +83,30 @@ function computeTierPrice(batch: ProcessedBatch, qtyKg: number) {
 
 export default function MarketplaceView() {
   const router = useRouter();
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const [state, setState] = useState<AppState | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [variety, setVariety] = useState<'ALL' | CoffeeVariety>('ALL');
   const [sortBy, setSortBy] = useState<'cupping' | 'price' | 'stock'>('cupping');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [provinceFilter, setProvinceFilter] = useState('ALL');
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [sampleKeys, setSampleKeys] = useState<Record<string, boolean>>({});
+  const [uncheckedIds, setUncheckedIds] = useState<Record<string, boolean>>({});
+  const [buyerNote, setBuyerNote] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [detailBatch, setDetailBatch] = useState<ProcessedBatch | null>(null);
+  const [detailMode, setDetailMode] = useState<'BULK' | 'SAMPLE'>('BULK');
+  const [detailQty, setDetailQty] = useState<number>(25);
   const [destination, setDestination] = useState<DestinationCountry>('Indonesia');
   const [incoterms, setIncoterms] = useState<Incoterms>('CIF');
-  const [priority, setPriority] = useState<ShippingPriority>('BALANCED');
+  const [priority, setPriority] = useState<ShippingPriority>('CHEAPEST');
   const [address, setAddress] = useState({
     recipientName: '',
     phone: '',
@@ -165,20 +175,22 @@ export default function MarketplaceView() {
     loadState();
   }, [loadState]);
 
-  // Honor ?search= query string when arriving from a seller storefront page
+  // Honor ?search= and ?openCart=1 query string when arriving from storefront or Buy Again
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled || typeof window === 'undefined') return;
-      const q = new URLSearchParams(window.location.search).get('search');
+      const qs = new URLSearchParams(window.location.search);
+      const q = qs.get('search');
       if (q) setSearch(q);
+      if (qs.get('openCart') === '1') setCartOpen(true);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Persist wholesale cart in localStorage across login redirects
+  // Persist wholesale cart & wishlist in localStorage across login redirects
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
@@ -188,6 +200,8 @@ export default function MarketplaceView() {
         if (saved) setCart(JSON.parse(saved) as Record<string, number>);
         const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
         if (savedSamples) setSampleKeys(JSON.parse(savedSamples) as Record<string, boolean>);
+        const savedWish = window.localStorage.getItem('nusaexport_wishlist_v1');
+        if (savedWish) setWishlistIds(JSON.parse(savedWish) as string[]);
         const savedAddr = window.localStorage.getItem('nusaexport_addr_v1');
         if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
       } catch {
@@ -206,11 +220,43 @@ export default function MarketplaceView() {
     try {
       window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(cart));
       window.localStorage.setItem('nusaexport_samples_v1', JSON.stringify(sampleKeys));
+      window.localStorage.setItem('nusaexport_wishlist_v1', JSON.stringify(wishlistIds));
       window.localStorage.setItem('nusaexport_addr_v1', JSON.stringify(address));
     } catch {
       // Ignore storage quota issues
     }
-  }, [cart, sampleKeys, address, cartHydrated]);
+  }, [cart, sampleKeys, wishlistIds, address, cartHydrated]);
+
+  function toggleWishlist(batchId: string) {
+    setWishlistIds((prev) =>
+      prev.includes(batchId) ? prev.filter((id) => id !== batchId) : [...prev, batchId]
+    );
+  }
+
+  function openDetail(batch: ProcessedBatch) {
+    setDetailBatch(batch);
+    setDetailMode('BULK');
+    setDetailQty(batch.minOrderKg);
+  }
+
+  const batchMetrics = useMemo(() => {
+    const soldKg: Record<string, number> = {};
+    const ratingSum: Record<string, number> = {};
+    const ratingCount: Record<string, number> = {};
+    if (state) {
+      for (const po of state.purchaseOrders) {
+        if (po.status === 'CANCELLED' || po.status === 'REJECTED') continue;
+        for (const a of po.allocations) {
+          soldKg[a.batchId] = (soldKg[a.batchId] || 0) + a.allocatedKg;
+        }
+      }
+      for (const r of state.reviews || []) {
+        ratingSum[r.batchId] = (ratingSum[r.batchId] || 0) + r.rating;
+        ratingCount[r.batchId] = (ratingCount[r.batchId] || 0) + 1;
+      }
+    }
+    return { soldKg, ratingSum, ratingCount };
+  }, [state]);
 
   const readyBatches = useMemo(() => {
     if (!state) return [];
@@ -221,6 +267,7 @@ export default function MarketplaceView() {
       .filter((b) => (variety === 'ALL' ? true : b.variety === variety))
       .filter((b) => (provinceFilter === 'ALL' ? true : (b.province || b.region).toLowerCase().includes(provinceFilter.toLowerCase())))
       .filter((b) => (verifiedOnly ? b.verifiedListing : true))
+      .filter((b) => (wishlistOnly ? wishlistIds.includes(b.id) : true))
       .filter((b) => {
         if (!q || aiSearchResult) return true;
         return (
@@ -239,7 +286,7 @@ export default function MarketplaceView() {
         if (sortBy === 'stock') return b.availableKg - a.availableKg;
         return Number(b.featured) - Number(a.featured) || b.cuppingScore - a.cuppingScore;
       });
-  }, [state, search, variety, provinceFilter, verifiedOnly, sortBy, aiSearchResult]);
+  }, [state, search, variety, provinceFilter, verifiedOnly, wishlistOnly, wishlistIds, sortBy, aiSearchResult]);
 
   const provinceOptions = useMemo(() => {
     if (!state) return [];
@@ -253,7 +300,12 @@ export default function MarketplaceView() {
   async function handleAiSearch() {
     const q = search.trim();
     if (q.length < 3) {
-      setAiSearchError('Tulis kebutuhan kopi minimal 3 karakter (contoh: kopi arabica 15kg lampung).');
+      setAiSearchError(
+        t(
+          'Tulis kebutuhan kopi minimal 3 karakter (contoh: kopi arabica 15kg lampung).',
+          'Enter at least 3 characters (e.g., cheapest coffee in North Sumatra).'
+        )
+      );
       return;
     }
     setAiSearchLoading(true);
@@ -262,16 +314,16 @@ export default function MarketplaceView() {
       const res = await fetch('/api/marketplace/ai-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify({ query: q, lang }),
       });
       const data = await res.json();
       if (!res.ok) {
         setAiSearchResult(null);
-        throw new Error(data.error || 'Pencarian AI gagal.');
+        throw new Error(data.error || t('Pencarian AI gagal.', 'AI search failed.'));
       }
       setAiSearchResult(data);
     } catch (err) {
-      setAiSearchError(err instanceof Error ? err.message : 'Pencarian AI gagal.');
+      setAiSearchError(err instanceof Error ? err.message : t('Pencarian AI gagal.', 'AI search failed.'));
     } finally {
       setAiSearchLoading(false);
     }
@@ -303,9 +355,41 @@ export default function MarketplaceView() {
     }>;
   }, [cart, sampleKeys, state]);
 
+  const selectedCartItems = useMemo(
+    () => cartItems.filter((i) => !uncheckedIds[i.batch.id]),
+    [cartItems, uncheckedIds]
+  );
+
+  const groupedCartBySeller = useMemo(() => {
+    const map = new Map<string, { sellerId: string; sellerName: string; items: typeof cartItems }>();
+    for (const item of cartItems) {
+      const key = item.batch.supplierId;
+      const existing = map.get(key);
+      if (existing) existing.items.push(item);
+      else map.set(key, { sellerId: key, sellerName: item.batch.processorName, items: [item] });
+    }
+    return Array.from(map.values());
+  }, [cartItems]);
+
+  const allSelectedInCart = cartItems.length > 0 && selectedCartItems.length === cartItems.length;
+
+  function toggleCartSelect(batchId: string) {
+    setUncheckedIds((prev) => ({ ...prev, [batchId]: !prev[batchId] }));
+  }
+
+  function toggleSelectAllCart() {
+    if (allSelectedInCart) {
+      const next: Record<string, boolean> = {};
+      for (const item of cartItems) next[item.batch.id] = true;
+      setUncheckedIds(next);
+    } else {
+      setUncheckedIds({});
+    }
+  }
+
   const totals = useMemo(() => {
-    const totalKg = cartItems.reduce((s, i) => s + i.qtyKg, 0);
-    const subtotalUsd = cartItems.reduce((s, i) => s + i.unitPriceUsd * i.qtyKg, 0);
+    const totalKg = selectedCartItems.reduce((s, i) => s + i.qtyKg, 0);
+    const subtotalUsd = selectedCartItems.reduce((s, i) => s + i.unitPriceUsd * i.qtyKg, 0);
     const estPerKg = destination.trim().toLowerCase() === 'indonesia' ? 0.08 : 0.42;
     const freightUsd = incoterms === 'CIF' ? totalKg * estPerKg : 0;
     const grandTotalUsd = Number((subtotalUsd + freightUsd).toFixed(2));
@@ -317,35 +401,54 @@ export default function MarketplaceView() {
       grandTotalUsd,
       grandTotalIdr: Math.round(grandTotalUsd * fx),
     };
-  }, [cartItems, destination, incoterms, state?.fx.rate]);
+  }, [selectedCartItems, destination, incoterms, state?.fx.rate]);
 
-  function addToCart(batch: ProcessedBatch, amount: number, asSample = false) {
+  function addToCart(batch: ProcessedBatch, amount: number, asSample = false, openDrawer = true) {
     // Require login before creating or adding to cart
     if (!state?.currentUser) {
       setNotice({
         type: 'err',
-        text: 'Silakan masuk atau daftar akun terlebih dahulu sebelum menambahkan kopi ke keranjang.',
+        text: t(
+          'Silakan masuk atau daftar akun terlebih dahulu sebelum menambahkan kopi ke keranjang.',
+          'Please sign in or create an account before adding coffee to your cart.'
+        ),
       });
       router.push('/login');
       return;
     }
-    if (asSample) {
-      setSampleKeys((prev) => ({ ...prev, [batch.id]: true }));
-      setCart((prev) => ({ ...prev, [batch.id]: 1 }));
-      setCartOpen(true);
-      return;
-    }
-    setSampleKeys((prev) => {
+    setUncheckedIds((prev) => {
+      if (!prev[batch.id]) return prev;
       const copy = { ...prev };
       delete copy[batch.id];
       return copy;
     });
-    setCart((prev) => {
-      const current = sampleKeys[batch.id] ? 0 : prev[batch.id] || 0;
-      const next = Math.min(batch.availableKg, Math.max(batch.minOrderKg, current + amount));
-      return { ...prev, [batch.id]: next };
-    });
-    setCartOpen(true);
+    if (asSample) {
+      const sampleQty = Math.min(5, Math.max(1, amount));
+      setSampleKeys((prev) => ({ ...prev, [batch.id]: true }));
+      setCart((prev) => ({ ...prev, [batch.id]: sampleQty }));
+    } else {
+      setSampleKeys((prev) => {
+        const copy = { ...prev };
+        delete copy[batch.id];
+        return copy;
+      });
+      setCart((prev) => {
+        const current = sampleKeys[batch.id] ? 0 : prev[batch.id] || 0;
+        const next = Math.min(batch.availableKg, Math.max(batch.minOrderKg, current + amount));
+        return { ...prev, [batch.id]: next };
+      });
+    }
+    if (openDrawer) {
+      setCartOpen(true);
+    } else {
+      setToast(
+        t(
+          `${batch.variety} ${batch.region} ditambahkan ke keranjang.`,
+          `${batch.variety} ${batch.region} added to your cart.`
+        )
+      );
+      window.setTimeout(() => setToast((cur) => (cur ? null : cur)), 3200);
+    }
   }
 
   function updateQty(batch: ProcessedBatch, qty: number) {
@@ -497,11 +600,12 @@ export default function MarketplaceView() {
   const quoteInputKey = useMemo(
     () =>
       JSON.stringify([
-        cartItems.length,
+        selectedCartItems.map((i) => `${i.batch.id}:${i.qtyKg}:${i.orderType}`).join(','),
         totals.totalKg,
         destination,
         incoterms,
         priority,
+        lang,
         address.province,
         address.city,
         address.district,
@@ -509,11 +613,12 @@ export default function MarketplaceView() {
         address.streetAddress,
       ]),
     [
-      cartItems.length,
+      selectedCartItems,
       totals.totalKg,
       destination,
       incoterms,
       priority,
+      lang,
       address.province,
       address.city,
       address.district,
@@ -528,12 +633,18 @@ export default function MarketplaceView() {
     addrObj: { streetAddress: string; district?: string; city: string; province?: string; postalCode: string },
     overridePortId?: string
   ) => {
-    if (cartItems.length === 0) {
+    if (selectedCartItems.length === 0) {
       setQuote(null);
+      setQuoteError(t('Centang minimal 1 kopi di keranjang untuk dihitung ongkirnya.', 'Check at least 1 coffee item in your cart to calculate shipping.'));
       return;
     }
     if (!destCountry.trim() || !addrObj.city.trim()) {
-      setQuoteError('Pilih negara dan kota tujuan terlebih dahulu untuk menghitung ongkir nyata.');
+      setQuoteError(
+        t(
+          'Pilih negara dan kota tujuan terlebih dahulu untuk menghitung ongkir nyata.',
+          'Select your destination country and city first to calculate live shipping.'
+        )
+      );
       return;
     }
     setQuoteLoading(true);
@@ -543,7 +654,7 @@ export default function MarketplaceView() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cartItems.map((i): CartItemInput => ({
+          items: selectedCartItems.map((i): CartItemInput => ({
             batchId: i.batch.id,
             qtyKg: i.qtyKg,
             orderType: i.orderType,
@@ -551,6 +662,7 @@ export default function MarketplaceView() {
           destinationCountry: destCountry,
           incoterms,
           priority,
+          lang,
           selectedPortId: overridePortId ?? selectedPortId ?? undefined,
           shippingAddress: {
             streetAddress: addrObj.streetAddress,
@@ -563,18 +675,19 @@ export default function MarketplaceView() {
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal menghitung ongkir');
+      if (!res.ok) throw new Error(d.error || t('Gagal menghitung ongkir', 'Failed to calculate shipping'));
       if (d.quote) {
         const q = d.quote as LogisticsQuote;
         setQuote(q);
         setSelectedPortId(q.selectedPortId || q.portOptions?.[0]?.id || null);
         setQuotedKey(
           JSON.stringify([
-            cartItems.length,
+            selectedCartItems.map((i) => `${i.batch.id}:${i.qtyKg}:${i.orderType}`).join(','),
             totals.totalKg,
             destCountry,
             incoterms,
             priority,
+            lang,
             addrObj.province,
             addrObj.city,
             addrObj.district,
@@ -584,12 +697,12 @@ export default function MarketplaceView() {
         );
       }
     } catch (err) {
-      setQuoteError(err instanceof Error ? err.message : 'Gagal menghitung ongkir');
+      setQuoteError(err instanceof Error ? err.message : t('Gagal menghitung ongkir', 'Failed to calculate shipping'));
       setQuotedKey(null);
     } finally {
       setQuoteLoading(false);
     }
-  }, [cartItems, totals.totalKg, incoterms, priority, selectedPortId]);
+  }, [selectedCartItems, totals.totalKg, incoterms, priority, lang, selectedPortId, t]);
 
   const requestLiveQuote = useCallback(async (overridePortId?: string) => {
     await requestLiveQuoteFor(destination, address, overridePortId);
@@ -638,13 +751,13 @@ export default function MarketplaceView() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan alamat');
+      if (!res.ok) throw new Error(data.error || t('Gagal menyimpan alamat', 'Failed to save address'));
       setSavedAddresses(data.addresses || []);
       setSelectedAddrId(data.address.id);
       setShowNewAddrForm(false);
       await requestLiveQuoteFor(destination, data.address);
     } catch (err) {
-      setQuoteError(err instanceof Error ? err.message : 'Gagal menyimpan alamat');
+      setQuoteError(err instanceof Error ? err.message : t('Gagal menyimpan alamat', 'Failed to save address'));
     } finally {
       setSavingAddr(false);
     }
@@ -683,6 +796,7 @@ export default function MarketplaceView() {
         totalPayableUsd: opt.totalPayableUsd,
         totalPayableIdr,
         estimatedLandedUsd: opt.estimatedLandedUsd,
+        routeLegs: opt.routeLegs || prev.routeLegs,
       };
     });
   }
@@ -768,7 +882,10 @@ export default function MarketplaceView() {
     ) {
       setNotice({
         type: 'err',
-        text: 'Mohon lengkapi nama penerima, telepon, alamat lengkap, kota, dan kode pos sebelum checkout.',
+        text: t(
+          'Mohon lengkapi nama penerima, telepon, alamat lengkap, kota, dan kode pos sebelum checkout.',
+          'Please complete recipient name, phone, street address, city, and postal code before checkout.'
+        ),
       });
       return;
     }
@@ -779,7 +896,7 @@ export default function MarketplaceView() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: cartItems.map((i): CartItemInput => ({
+          items: selectedCartItems.map((i): CartItemInput => ({
             batchId: i.batch.id,
             qtyKg: i.qtyKg,
             orderType: i.orderType,
@@ -787,25 +904,44 @@ export default function MarketplaceView() {
           destinationCountry: destination,
           incoterms,
           priority,
+          lang,
           selectedPortId: selectedPortId || undefined,
           voucherCode: voucherInfo?.code || (voucherCode.trim() ? voucherCode.trim().toUpperCase() : undefined),
+          buyerNote: buyerNote.trim() || undefined,
           shippingAddress: { ...address, country: destination },
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Checkout gagal');
-      setCart({});
-      setSampleKeys({});
+      if (!res.ok) throw new Error(data.error || t('Checkout gagal', 'Checkout failed'));
+      const checkedSet = new Set(selectedCartItems.map((i) => i.batch.id));
+      setCart((prev) => {
+        const next: Record<string, number> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (!checkedSet.has(k)) next[k] = v;
+        }
+        return next;
+      });
+      setSampleKeys((prev) => {
+        const next: Record<string, boolean> = {};
+        for (const [k, v] of Object.entries(prev)) {
+          if (!checkedSet.has(k)) next[k] = v;
+        }
+        return next;
+      });
       setVoucherCode('');
       setVoucherInfo(null);
+      setBuyerNote('');
       setCartOpen(false);
       setNotice({
         type: 'ok',
-        text: `Pesanan ${data.stagedOrder.poNumber} dibuat & agen selesai. Pantau konfirmasi Seller di Dashboard Anda.`,
+        text: t(
+          `Pesanan ${data.stagedOrder.poNumber} dibuat & agen selesai. Pantau konfirmasi Seller di Dashboard Anda.`,
+          `Order ${data.stagedOrder.poNumber} created & agent completed. Track Seller confirmation in your Dashboard.`
+        ),
       });
       await loadState();
     } catch (err) {
-      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Checkout gagal' });
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : t('Checkout gagal', 'Checkout failed') });
     } finally {
       setBusy(false);
     }
@@ -884,7 +1020,7 @@ export default function MarketplaceView() {
             <div className="flex items-center gap-3">
               {notice.type === 'ok' && (
                 <Link href="/dashboard" className="text-xs font-semibold underline">
-                  Buka Dashboard →
+                  {t('Buka Dashboard →', 'Open Dashboard →')}
                 </Link>
               )}
               <button type="button" onClick={() => setNotice(null)}>
@@ -973,6 +1109,22 @@ export default function MarketplaceView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWishlistOnly((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    wishlistOnly
+                      ? 'border-[#9b2c20] bg-[#f7ebe9] text-[#9b2c20]'
+                      : 'border-border bg-canvas text-ink-secondary hover:border-caramel hover:text-ink'
+                  }`}
+                >
+                  <Heart className={`h-3.5 w-3.5 ${wishlistOnly ? 'fill-[#9b2c20] text-[#9b2c20]' : ''}`} />
+                  <span>{t('Favorit', 'Wishlist')}</span>
+                  {wishlistIds.length > 0 && (
+                    <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px]">{wishlistIds.length}</span>
+                  )}
+                </button>
+
                 <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-ink-secondary">
                   <input
                     type="checkbox"
@@ -1026,12 +1178,17 @@ export default function MarketplaceView() {
               {aiSearchResult.exactMatchIds.length === 0 && aiSearchResult.alternatives.length > 0 && (
                 <div className="mt-2.5 space-y-1.5 border-t border-border pt-2">
                   <p className="font-semibold text-[#5c3318]">
-                    Alternatif terdekat (tidak memenuhi semua syarat):
+                    {t(
+                      'Alternatif terdekat (tidak memenuhi semua syarat):',
+                      'Closest alternatives (do not match all criteria):'
+                    )}
                   </p>
                   {aiSearchResult.alternatives.map((alt) => (
                     <div key={alt.batchId} className="rounded-lg bg-surface px-3 py-2 text-[11px]">
                       <span className="font-bold text-ink">{alt.title}</span> — {alt.processorName}
-                      <p className="text-[#9b2c20]">Beda di: {alt.mismatches.join(' · ')}</p>
+                      <p className="text-[#9b2c20]">
+                        {t('Beda di:', 'Differs on:')} {alt.mismatches.join(' · ')}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -1060,6 +1217,10 @@ export default function MarketplaceView() {
             {readyBatches.map((batch, idx) => {
               const inCartQty = cart[batch.id] || 0;
               const fxRate = state?.fx.rate || 16250;
+              const isWished = wishlistIds.includes(batch.id);
+              const soldKg = batchMetrics.soldKg[batch.id] || 0;
+              const revCount = batchMetrics.ratingCount[batch.id] || 0;
+              const avgRev = revCount > 0 ? (batchMetrics.ratingSum[batch.id] / revCount).toFixed(1) : null;
               return (
                 <ScrollReveal key={batch.id} delayMs={Math.min(idx % 3, 2) * 70}>
                 <article
@@ -1074,13 +1235,14 @@ export default function MarketplaceView() {
                       height={540}
                       loading="lazy"
                       decoding="async"
+                      onClick={() => openDetail(batch)}
                       onError={(e) => {
                         const el = e.currentTarget;
                         if (!el.src.endsWith('/images/slide-mill.jpg')) {
                           el.src = '/images/slide-mill.jpg';
                         }
                       }}
-                      className="block h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      className="block h-full w-full cursor-pointer object-cover object-center transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
                       {batch.verifiedListing && (
@@ -1094,24 +1256,45 @@ export default function MarketplaceView() {
                         </span>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      aria-label={t('Simpan ke favorit', 'Toggle wishlist')}
+                      onClick={() => toggleWishlist(batch.id)}
+                      className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-roast/75 text-white transition-transform hover:scale-110 hover:bg-roast"
+                    >
+                      <Heart className={`h-4 w-4 ${isWished ? 'fill-[#e05246] text-[#e05246]' : ''}`} />
+                    </button>
                     <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-md bg-roast/85 px-2 py-0.5 font-mono text-[11px] text-crema">
                       <Star className="h-3 w-3 fill-crema text-crema" />
-                      {batch.cuppingScore}
+                      SCA {batch.cuppingScore}
                     </span>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-5">
                     <div>
-                      <h2 className="text-base font-semibold leading-snug text-ink">
-                        {batch.variety} {batch.region}
-                      </h2>
-                      <Link
-                        href={`/seller/${batch.supplierId}`}
-                        className="mt-1 flex items-center gap-1 text-xs text-ink-secondary hover:text-accent hover:underline"
+                      <button
+                        type="button"
+                        onClick={() => openDetail(batch)}
+                        className="text-left text-base font-semibold leading-snug text-ink hover:text-accent"
                       >
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-caramel" />
-                        <span className="truncate">{batch.processorName}</span>
-                      </Link>
+                        {batch.variety} {batch.region}
+                      </button>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+                        <Link
+                          href={`/seller/${batch.supplierId}`}
+                          className="flex min-w-0 items-center gap-1 hover:text-accent hover:underline"
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-caramel" />
+                          <span className="truncate">{batch.processorName}</span>
+                        </Link>
+                        {(avgRev || soldKg > 0) && (
+                          <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                            {avgRev ? `★ ${avgRev} (${revCount})` : ''}
+                            {avgRev && soldKg > 0 ? ' · ' : ''}
+                            {soldKg > 0 ? `${t('Terjual', 'Sold')} ${formatKg(soldKg)}` : ''}
+                          </span>
+                        )}
+                      </div>
 
                       {/* Price */}
                       <div className="mt-3 flex items-baseline justify-between gap-2">
@@ -1140,26 +1323,35 @@ export default function MarketplaceView() {
                     </div>
 
                     <div className="mt-4 space-y-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => addToCart(batch, batch.minOrderKg)}
-                        className="w-full rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
-                      >
-                        {inCartQty > 0
-                          ? `+ ${t('Tambah ke Keranjang', 'Add to Cart')} (${inCartQty} kg)`
-                          : `+ ${t('Beli', 'Buy')} (${batch.minOrderKg} kg)`}
-                      </button>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => addToCart(batch, 1, true)}
+                          onClick={() => addToCart(batch, batch.minOrderKg, false, false)}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-accent bg-accent-soft px-3 py-2 text-xs font-semibold text-accent transition-colors hover:bg-[#e5d2b5]"
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          {inCartQty > 0 ? `+ ${t('Keranjang', 'Cart')} (${inCartQty})` : `+ ${t('Keranjang', 'Cart')}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(batch, batch.minOrderKg, false, true)}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-hover"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          {t('Beli Sekarang', 'Buy Now')}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => addToCart(batch, 1, true, true)}
                           className="rounded-lg border border-caramel/50 bg-surface py-1.5 text-xs font-medium text-[#5c3318] transition-colors hover:bg-[#f2e4d0]"
                         >
                           {t('Coba 1 kg', 'Sample 1 kg')} (${batch.samplePriceUsd ?? Math.max(12, Math.round(batch.unitPriceUsd * 2.2))})
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDetailBatch(batch)}
+                          onClick={() => openDetail(batch)}
                           className="rounded-lg border border-border bg-canvas py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-caramel hover:text-ink"
                         >
                           {t('Detail & Asal', 'Details & Origin')}
@@ -1205,17 +1397,19 @@ export default function MarketplaceView() {
             <div className="p-6">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs text-caramel">{detailBatch.code}</span>
-                <span className="font-mono text-xs text-accent">SCA {detailBatch.cuppingScore} · Kadar air {detailBatch.moisturePct}%</span>
+                <span className="font-mono text-xs text-accent">
+                  SCA {detailBatch.cuppingScore} · {t('Kadar air', 'Moisture')} {detailBatch.moisturePct}%
+                </span>
               </div>
               <h2 className="mt-1 text-xl font-semibold text-ink">
                 {detailBatch.variety} {detailBatch.region} ({detailBatch.processMethod})
               </h2>
               <p className="mt-1 text-xs text-ink-secondary">
-                Dikelola oleh{' '}
+                {t('Dikelola oleh', 'Managed by')}{' '}
                 <Link href={`/seller/${detailBatch.supplierId}`} className="font-semibold text-accent underline">
                   {detailBatch.processorName}
                 </Link>{' '}
-                · Stok siap {formatKg(detailBatch.availableKg)}
+                · {t('Stok siap', 'Ready stock')} {formatKg(detailBatch.availableKg)}
               </p>
 
               {(detailBatch.tastingNotes || detailBatch.screenSize || detailBatch.certificateName) && (
@@ -1234,7 +1428,7 @@ export default function MarketplaceView() {
                   )}
                   {detailBatch.certificateName && (
                     <div>
-                      <span className="text-ink-muted">Sertifikat Lab: </span>
+                      <span className="text-ink-muted">{t('Sertifikat Lab:', 'Lab Certificate:')} </span>
                       <span className="font-mono text-accent">{detailBatch.certificateName}</span>
                     </div>
                   )}
@@ -1243,10 +1437,12 @@ export default function MarketplaceView() {
 
               <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
                 <p className="text-xs font-semibold text-ink">
-                  Ulasan &amp; Rating Pembeli ({(state.reviews || []).filter((r) => r.batchId === detailBatch.id).length})
+                  {t('Ulasan & Rating Pembeli', 'Buyer Reviews & Ratings')} ({(state.reviews || []).filter((r) => r.batchId === detailBatch.id).length})
                 </p>
                 {(state.reviews || []).filter((r) => r.batchId === detailBatch.id).length === 0 ? (
-                  <p className="mt-2 text-[11px] text-ink-muted">Belum ada ulasan untuk produk ini.</p>
+                  <p className="mt-2 text-[11px] text-ink-muted">
+                    {t('Belum ada ulasan untuk produk ini.', 'No reviews yet for this coffee.')}
+                  </p>
                 ) : (
                   <div className="mt-2 space-y-2">
                     {(state.reviews || [])
@@ -1267,7 +1463,9 @@ export default function MarketplaceView() {
               </div>
 
               <div className="mt-4 rounded-xl border border-border bg-canvas p-4">
-                <p className="text-xs font-semibold text-ink">Jejak Kebun Petani Asal (Traceability & EUDR)</p>
+                <p className="text-xs font-semibold text-ink">
+                  {t('Jejak Kebun Petani Asal (Traceability & EUDR)', 'Origin Farm Traceability & EUDR')}
+                </p>
                 <div className="mt-3 space-y-2 border-l-2 border-accent/40 pl-3.5">
                   {detailBatch.links.map((link) => {
                     const lot = state.harvestLots.find((h) => h.id === link.harvestLotId);
@@ -1292,47 +1490,156 @@ export default function MarketplaceView() {
                 </div>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-                <Link
-                  href={
-                    state.currentUser
-                      ? `/dashboard?tab=chat&partnerId=${encodeURIComponent(detailBatch.supplierId)}&batchId=${encodeURIComponent(detailBatch.id)}&draft=${encodeURIComponent(`Halo, apakah ${detailBatch.variety} ${detailBatch.region} masih tersedia?`)}`
-                      : '/login'
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-caramel bg-[#fdf6e7] px-3.5 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#f2e4d0]"
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  {t('Chat Penjual', 'Chat Seller')}
-                </Link>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDetailBatch(null)}
-                    className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
-                  >
-                    {t('Tutup', 'Close')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addToCart(detailBatch, Math.min(detailBatch.availableKg, 500));
-                      setDetailBatch(null);
-                    }}
-                    className="rounded-lg border border-caramel bg-[#f2e4d0] px-4 py-2 text-xs font-semibold text-[#5c3318] hover:bg-[#e5cfa9]"
-                  >
-                    {t('Borong 500 kg', 'Bulk 500 kg')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addToCart(detailBatch, detailBatch.minOrderKg);
-                      setDetailBatch(null);
-                    }}
-                    className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-hover"
-                  >
-                    {t(`+ Beli (${detailBatch.minOrderKg} kg)`, `+ Buy (${detailBatch.minOrderKg} kg)`)}
-                  </button>
+              {/* Shopee/Blibli Seller Storefront Bar */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 font-semibold text-ink">
+                    <Store className="h-3.5 w-3.5 text-caramel" />
+                    <span className="truncate">{detailBatch.processorName}</span>
+                  </p>
+                  <p className="text-[11px] text-ink-muted">
+                    {t('Stok siap', 'Ready stock')} {formatKg(detailBatch.availableKg)} · Min. {detailBatch.minOrderKg} kg
+                  </p>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/seller/${detailBatch.supplierId}`}
+                    className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:border-caramel"
+                  >
+                    {t('Kunjungi Toko', 'Visit Store')}
+                  </Link>
+                  <Link
+                    href={
+                      state.currentUser
+                        ? `/dashboard?tab=chat&partnerId=${encodeURIComponent(detailBatch.supplierId)}&batchId=${encodeURIComponent(detailBatch.id)}&draft=${encodeURIComponent(
+                            lang === 'en'
+                              ? `Hi, is ${detailBatch.variety} ${detailBatch.region} still available?`
+                              : `Halo, apakah ${detailBatch.variety} ${detailBatch.region} masih tersedia?`
+                          )}`
+                        : '/login'
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-caramel bg-[#fdf6e7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5c3318] hover:bg-[#f2e4d0]"
+                  >
+                    <MessageSquare className="h-3 w-3" /> {t('Chat', 'Chat')}
+                  </Link>
+                </div>
+              </div>
+
+              {/* Shopee/TikTok Shop Interactive Mode & Quantity Picker */}
+              {(() => {
+                const isSample = detailMode === 'SAMPLE';
+                const unitPrice = isSample
+                  ? detailBatch.samplePriceUsd ?? Math.max(12, Math.round(detailBatch.unitPriceUsd * 2.2))
+                  : computeTierPrice(detailBatch, detailQty).unitPriceUsd;
+                const disc = isSample ? 0 : computeTierPrice(detailBatch, detailQty).discountPct;
+                const subUsd = Number((unitPrice * detailQty).toFixed(2));
+                const step = isSample ? 1 : 25;
+                const minQ = isSample ? 1 : detailBatch.minOrderKg;
+                const maxQ = isSample ? 5 : detailBatch.availableKg;
+                return (
+                  <div className="mt-4 rounded-xl border border-caramel/40 bg-[#fdf8f0] p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailMode('BULK');
+                            setDetailQty(detailBatch.minOrderKg);
+                          }}
+                          className={`rounded-md px-3 py-1 text-[11px] font-semibold ${
+                            !isSample ? 'bg-accent text-white' : 'text-ink-secondary'
+                          }`}
+                        >
+                          {t('Grosir / Ekspor', 'Wholesale')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailMode('SAMPLE');
+                            setDetailQty(1);
+                          }}
+                          className={`rounded-md px-3 py-1 text-[11px] font-semibold ${
+                            isSample ? 'bg-accent text-white' : 'text-ink-secondary'
+                          }`}
+                        >
+                          {t('Sampel (1–5 kg)', 'Sample (1–5 kg)')}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDetailQty((q) => Math.max(minQ, q - step))}
+                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          min={minQ}
+                          max={maxQ}
+                          value={detailQty}
+                          onChange={(e) =>
+                            setDetailQty(Math.min(maxQ, Math.max(minQ, Number(e.target.value) || minQ)))
+                          }
+                          className="w-20 rounded border border-border bg-surface px-2 py-1 text-center font-mono text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDetailQty((q) => Math.min(maxQ, q + step))}
+                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="text-ink-muted">kg</span>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-caramel/30 pt-2.5">
+                      <div>
+                        <p className="font-mono text-sm font-bold text-ink">
+                          {formatUsd(subUsd)}{' '}
+                          <span className="text-[11px] font-normal text-ink-muted">
+                            ({formatUsd(unitPrice)}/kg{disc > 0 ? ` · -${disc}%` : ''})
+                          </span>
+                        </p>
+                        <p className="font-mono text-[10px] text-ink-muted">
+                          ≈ {formatIdr(subUsd * (state.fx.rate || 16250))}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addToCart(detailBatch, detailQty, isSample, false);
+                            setDetailBatch(null);
+                          }}
+                          className="rounded-lg border border-accent bg-accent-soft px-3.5 py-2 text-xs font-semibold text-accent hover:bg-[#e5d2b5]"
+                        >
+                          + {t('Keranjang', 'Cart')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            addToCart(detailBatch, detailQty, isSample, true);
+                            setDetailBatch(null);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+                        >
+                          <Zap className="h-3.5 w-3.5" /> {t('Beli Sekarang', 'Buy Now')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="mt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setDetailBatch(null)}
+                  className="rounded-lg border border-border bg-canvas px-4 py-2 text-xs font-medium text-ink-secondary hover:text-ink"
+                >
+                  {t('Tutup', 'Close')}
+                </button>
               </div>
             </div>
           </div>
@@ -1345,8 +1652,15 @@ export default function MarketplaceView() {
           <div className="animate-slide-in-right flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
-                <h2 className="text-base font-semibold text-ink">Keranjang Borongan Global</h2>
-                <p className="text-xs text-ink-muted">Bisa gabung beberapa petani & koperasi dalam satu checkout</p>
+                <h2 className="text-base font-semibold text-ink">
+                  {t('Keranjang Borongan Global', 'Global Wholesale Cart')}
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  {t(
+                    'Bisa gabung beberapa petani & koperasi dalam satu checkout',
+                    'Combine multiple farmers & cooperatives in a single checkout'
+                  )}
+                </p>
               </div>
               <button type="button" onClick={() => setCartOpen(false)} className="text-ink-muted hover:text-ink">
                 <X className="h-5 w-5" />
@@ -1354,70 +1668,146 @@ export default function MarketplaceView() {
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {/* Shopee/Blibli Transparent Manual-Transfer Order Flow Bar */}
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-caramel/35 bg-[#fdf8f0] p-2 text-center text-[10px] text-[#5c3318]">
+                <span className="font-bold text-accent">1. {t('Pilih', 'Pick')}</span>
+                <span className={quote && !quoteStale ? 'font-bold text-accent' : ''}>2. {t('Ongkir AI', 'AI Quote')}</span>
+                <span>3. {t('Cek Stok', 'Stock')}</span>
+                <span>4. {t('Transfer', 'Bank TF')}</span>
+              </div>
+
               {cartItems.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border bg-canvas p-8 text-center text-xs text-ink-secondary">
-                  Keranjang masih kosong. Tambahkan kopi dari katalog untuk mulai pembelian eceran atau borongan.
+                  {t(
+                    'Keranjang masih kosong. Tambahkan kopi dari katalog untuk mulai pembelian eceran atau borongan.',
+                    'Your cart is empty. Add coffee from the catalog to start a sample or wholesale order.'
+                  )}
                 </p>
               ) : (
-                cartItems.map(({ batch, qtyKg, orderType, unitPriceUsd, discountPct }) => (
-                  <div key={batch.id} className="rounded-xl border border-border bg-canvas p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                          <span>{batch.variety} {batch.region}</span>
-                          {orderType === 'SAMPLE' && (
-                            <span className="rounded border border-caramel/40 bg-[#f2e4d0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#5c3318]">
-                              SAMPEL
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs text-ink-secondary">{batch.processorName} · {batch.code}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(batch, 0)}
-                        className="text-ink-muted hover:text-[#8a2f22]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(batch, qtyKg - 50)}
-                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <input
-                          type="number"
-                          value={qtyKg}
-                          onChange={(e) => updateQty(batch, Number(e.target.value))}
-                          className="w-20 rounded border border-border bg-surface px-2 py-1 text-center font-mono text-xs tabular-nums"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => updateQty(batch, qtyKg + 50)}
-                          className="flex h-7 w-7 items-center justify-center rounded border border-border bg-surface text-ink"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="text-xs text-ink-muted">kg</span>
-                      </div>
-
-                      <div className="text-right">
-                        <p className="font-mono text-xs font-semibold text-ink tabular-nums">
-                          {formatUsd(unitPriceUsd * qtyKg)}
-                        </p>
-                        <p className="font-mono text-[11px] text-accent">
-                          {formatUsd(unitPriceUsd)}/kg {discountPct > 0 ? `(Hemat ${discountPct}%)` : ''}
-                        </p>
-                      </div>
-                    </div>
+                <>
+                  {/* Shopee/Blibli Select All Bar */}
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-canvas px-3 py-2 text-xs">
+                    <label className="flex cursor-pointer items-center gap-2 font-semibold text-ink">
+                      <input
+                        type="checkbox"
+                        checked={allSelectedInCart}
+                        onChange={toggleSelectAllCart}
+                        className="accent-accent"
+                      />
+                      <span>
+                        {t('Pilih Semua', 'Select All')} ({selectedCartItems.length}/{cartItems.length})
+                      </span>
+                    </label>
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      {formatKg(totals.totalKg)}
+                    </span>
                   </div>
-                ))
+
+                  {/* Grouped by Seller Store (Shopee / TikTok Shop / Blibli style) */}
+                  {groupedCartBySeller.map((group) => (
+                    <div key={group.sellerId} className="space-y-2 rounded-xl border border-border bg-canvas p-3">
+                      <Link
+                        href={`/seller/${group.sellerId}`}
+                        className="flex items-center gap-1.5 border-b border-border/70 pb-2 text-xs font-bold text-ink hover:text-accent"
+                      >
+                        <Store className="h-3.5 w-3.5 text-caramel" />
+                        <span className="truncate">{group.sellerName}</span>
+                      </Link>
+                      {group.items.map(({ batch, qtyKg, orderType, unitPriceUsd, discountPct }) => {
+                        const checked = !uncheckedIds[batch.id];
+                        return (
+                          <div
+                            key={batch.id}
+                            className={`rounded-lg border p-2.5 transition-opacity ${
+                              checked ? 'border-border/80 bg-surface' : 'border-border/40 bg-surface/50 opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleCartSelect(batch.id)}
+                                  className="mt-1 accent-accent"
+                                />
+                                <div>
+                                  <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                                    <span>{batch.variety} {batch.region}</span>
+                                    {orderType === 'SAMPLE' && (
+                                      <span className="rounded border border-caramel/40 bg-[#f2e4d0] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#5c3318]">
+                                        {t('SAMPEL', 'SAMPLE')}
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-ink-secondary">{batch.code}</p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => updateQty(batch, 0)}
+                                className="text-ink-muted hover:text-[#8a2f22]"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            <div className="mt-2.5 flex items-center justify-between gap-2 pl-5">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQty(batch, qtyKg - (orderType === 'SAMPLE' ? 1 : 25))}
+                                  className="flex h-7 w-7 items-center justify-center rounded border border-border bg-canvas text-ink"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <input
+                                  type="number"
+                                  value={qtyKg}
+                                  onChange={(e) => updateQty(batch, Number(e.target.value))}
+                                  className="w-16 rounded border border-border bg-canvas px-1.5 py-1 text-center font-mono text-xs tabular-nums"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => updateQty(batch, qtyKg + (orderType === 'SAMPLE' ? 1 : 25))}
+                                  className="flex h-7 w-7 items-center justify-center rounded border border-border bg-canvas text-ink"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="text-xs text-ink-muted">kg</span>
+                              </div>
+
+                              <div className="text-right">
+                                <p className="font-mono text-xs font-semibold text-ink tabular-nums">
+                                  {formatUsd(unitPriceUsd * qtyKg)}
+                                </p>
+                                <p className="font-mono text-[11px] text-accent">
+                                  {formatUsd(unitPriceUsd)}/kg {discountPct > 0 ? t(`(Hemat ${discountPct}%)`, `(Save ${discountPct}%)`) : ''}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+
+                  {/* Shopee/TikTok Shop Order Note */}
+                  <div className="rounded-xl border border-border bg-canvas p-3">
+                    <label className="mb-1 block text-[11px] font-semibold text-ink">
+                      {t('Catatan untuk Penjual / Pengemasan (opsional)', 'Note for Seller / Packaging (optional)')}
+                    </label>
+                    <input
+                      value={buyerNote}
+                      onChange={(e) => setBuyerNote(e.target.value)}
+                      maxLength={300}
+                      placeholder={t(
+                        'Contoh: Mohon pakai karung GrainPro kedap udara & label lot jelas',
+                        'e.g., Please pack with GrainPro hermetic liner & clear lot labels'
+                      )}
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
+                    />
+                  </div>
+                </>
               )}
 
               {cartItems.length > 0 && (
@@ -1425,13 +1815,15 @@ export default function MarketplaceView() {
                   {/* Shopee/Tokopedia-style Saved Address Book */}
                   <div className="space-y-2 border-b border-border pb-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-semibold text-ink">Alamat Tersimpan</p>
+                      <p className="text-[11px] font-semibold text-ink">{t('Alamat Tersimpan', 'Saved Addresses')}</p>
                       <button
                         type="button"
                         onClick={() => setShowNewAddrForm((v) => !v)}
                         className="text-[11px] font-semibold text-accent hover:underline"
                       >
-                        {showNewAddrForm && savedAddresses.length > 0 ? 'Batal tambah' : '+ Tambah alamat'}
+                        {showNewAddrForm && savedAddresses.length > 0
+                          ? t('Batal tambah', 'Cancel')
+                          : t('+ Tambah alamat', '+ Add address')}
                       </button>
                     </div>
                     {savedAddresses.length > 0 && (
@@ -1473,7 +1865,10 @@ export default function MarketplaceView() {
                     )}
                     {quoteLoading && (
                       <div className="rounded-lg border border-caramel/50 bg-[#f2e4d0] px-3 py-2 text-[11px] font-medium text-[#3f210e]">
-                        AI sedang menghitung jarak, rute pelabuhan/bandara &amp; harga final...
+                        {t(
+                          'AI sedang menghitung jarak, rute pelabuhan/bandara & harga final...',
+                          'AI agent is calculating distance, multimodal route & final landed price...'
+                        )}
                       </div>
                     )}
                   </div>
@@ -1481,12 +1876,14 @@ export default function MarketplaceView() {
                   <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink">
                     <span className="flex items-center gap-1.5">
                       <Globe className="h-3.5 w-3.5 text-accent" />
-                      Agen Pengatur Pengiriman &amp; Tarif
+                      {t('Agen Pengatur Pengiriman & Tarif', 'AI Shipping Route & Tariff Agent')}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="mb-1 block text-[11px] text-ink-secondary">Negara tujuan</label>
+                      <label className="mb-1 block text-[11px] text-ink-secondary">
+                        {t('Negara tujuan', 'Destination country')}
+                      </label>
                       <select
                         value={destination}
                         onChange={(e) => {
@@ -1518,29 +1915,39 @@ export default function MarketplaceView() {
                         onChange={(e) => setIncoterms(e.target.value as Incoterms)}
                         className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs focus:border-accent focus:outline-none"
                       >
-                        <option value="CIF">CIF (Termasuk ongkir & asuransi)</option>
-                        <option value="FOB">FOB (Pelabuhan Indonesia)</option>
+                        <option value="CIF">{t('CIF (Termasuk ongkir & asuransi)', 'CIF (Freight & insurance included)')}</option>
+                        <option value="FOB">{t('FOB (Pelabuhan Indonesia)', 'FOB (Indonesian Origin Port)')}</option>
                       </select>
                     </div>
                     <div className="col-span-2">
-                      <label className="mb-1 block text-[11px] text-ink-secondary">Prioritas rute agen</label>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <label className="mb-1 block text-[11px] text-ink-secondary">
+                        {t('Pilihan pengiriman', 'Shipping option')}
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
                         {([
-                          { id: 'BALANCED', label: 'Seimbang' },
-                          { id: 'FASTEST', label: 'Tercepat (Air)' },
-                          { id: 'CHEAPEST', label: 'Termurah (Laut)' },
-                        ] as const).map((opt) => (
+                          {
+                            id: 'FASTEST' as const,
+                            label: t('Tercepat', 'Fastest'),
+                            sub: t('Udara / Ekspres', 'Air / Express'),
+                          },
+                          {
+                            id: 'CHEAPEST' as const,
+                            label: t('Ekonomi', 'Economy'),
+                            sub: t('Laut / Darat Hemat', 'Sea / Economy Land'),
+                          },
+                        ]).map((opt) => (
                           <button
                             key={opt.id}
                             type="button"
                             onClick={() => setPriority(opt.id)}
-                            className={`rounded-md border px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                            className={`rounded-lg border px-3 py-2 text-left transition-colors ${
                               priority === opt.id
-                                ? 'border-accent bg-accent-soft text-accent'
-                                : 'border-border bg-surface text-ink-secondary'
+                                ? 'border-accent bg-accent-soft text-accent ring-1 ring-accent/30'
+                                : 'border-border bg-surface text-ink-secondary hover:border-caramel'
                             }`}
                           >
-                            {opt.label}
+                            <p className="text-xs font-bold">{opt.label}</p>
+                            <p className="text-[10px] opacity-80">{opt.sub}</p>
                           </button>
                         ))}
                       </div>
@@ -1549,16 +1956,18 @@ export default function MarketplaceView() {
 
                   {/* Cascading Full Shipping Address Form (Country -> Province/State -> City -> District) */}
                   <div className="space-y-2 border-t border-border pt-3">
-                    <p className="text-[11px] font-medium text-ink">Alamat Lengkap Pengiriman / Gudang Tujuan</p>
+                    <p className="text-[11px] font-medium text-ink">
+                      {t('Alamat Lengkap Pengiriman / Gudang Tujuan', 'Full Shipping / Warehouse Address')}
+                    </p>
                     <div className="grid grid-cols-2 gap-2">
                       <input
-                        placeholder="Nama penerima"
+                        placeholder={t('Nama penerima', 'Recipient name')}
                         value={address.recipientName}
                         onChange={(e) => setAddress({ ...address, recipientName: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       <input
-                        placeholder="No. telepon / WA"
+                        placeholder={t('No. telepon / WA', 'Phone / WhatsApp')}
                         value={address.phone}
                         onChange={(e) => setAddress({ ...address, phone: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -1566,7 +1975,7 @@ export default function MarketplaceView() {
 
                       {states.length > 0 ? (
                         <select
-                          aria-label="Provinsi atau Negara Bagian"
+                          aria-label={t('Provinsi atau Negara Bagian', 'Province or State')}
                           value={address.province}
                           onChange={(e) => {
                             const found = states.find((s) => s.name === e.target.value);
@@ -1581,14 +1990,14 @@ export default function MarketplaceView() {
                           }}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                         >
-                          <option value="">Pilih Provinsi / State</option>
+                          <option value="">{t('Pilih Provinsi / State', 'Select Province / State')}</option>
                           {states.map((s) => (
                             <option key={s.id} value={s.name}>{s.name}</option>
                           ))}
                         </select>
                       ) : (
                         <input
-                          placeholder="Provinsi / Negara bagian"
+                          placeholder={t('Provinsi / Negara bagian', 'Province / State')}
                           value={address.province}
                           onChange={(e) => setAddress({ ...address, province: e.target.value, provinceId: '' })}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -1597,7 +2006,7 @@ export default function MarketplaceView() {
 
                       {cities.length > 0 ? (
                         <select
-                          aria-label="Kota atau Kabupaten"
+                          aria-label={t('Kota atau Kabupaten', 'City or Regency')}
                           value={address.city}
                           onChange={(e) => {
                             const found = cities.find((c) => c.name === e.target.value);
@@ -1610,14 +2019,14 @@ export default function MarketplaceView() {
                           }}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                         >
-                          <option value="">Pilih Kota / Kabupaten</option>
+                          <option value="">{t('Pilih Kota / Kabupaten', 'Select City')}</option>
                           {cities.map((c) => (
                             <option key={c.id} value={c.name}>{c.name}</option>
                           ))}
                         </select>
                       ) : (
                         <input
-                          placeholder="Kota / Kabupaten"
+                          placeholder={t('Kota / Kabupaten', 'City')}
                           value={address.city}
                           onChange={(e) => setAddress({ ...address, city: e.target.value, cityId: '' })}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -1626,7 +2035,7 @@ export default function MarketplaceView() {
 
                       {districts.length > 0 && destination.toLowerCase() === 'indonesia' ? (
                         <select
-                          aria-label="Kecamatan"
+                          aria-label={t('Kecamatan', 'District')}
                           value={address.district}
                           onChange={(e) => {
                             const found = districts.find((d) => d.name === e.target.value);
@@ -1634,7 +2043,7 @@ export default function MarketplaceView() {
                           }}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                         >
-                          <option value="">Pilih Kecamatan</option>
+                          <option value="">{t('Pilih Kecamatan', 'Select District')}</option>
                           {districts.map((d) => (
                             <option key={d.id} value={d.name}>{d.name}</option>
                           ))}
@@ -1643,7 +2052,7 @@ export default function MarketplaceView() {
                         <>
                           <input
                             list="nusa-districts"
-                            placeholder="Kecamatan / Distrik (opsional)"
+                            placeholder={t('Kecamatan / Distrik (opsional)', 'District / Suburb (optional)')}
                             value={address.district}
                             onChange={(e) => setAddress({ ...address, district: e.target.value, districtId: '' })}
                             className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -1658,12 +2067,12 @@ export default function MarketplaceView() {
 
                       {villages.length > 0 && destination.toLowerCase() === 'indonesia' && (
                         <select
-                          aria-label="Kelurahan atau Desa"
+                          aria-label={t('Kelurahan atau Desa', 'Sub-district / Village')}
                           value={address.village}
                           onChange={(e) => setAddress({ ...address, village: e.target.value })}
                           className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                         >
-                          <option value="">Pilih Kelurahan / Desa</option>
+                          <option value="">{t('Pilih Kelurahan / Desa', 'Select Village / Ward')}</option>
                           {villages.map((v) => (
                             <option key={v.id} value={v.name}>{v.name}</option>
                           ))}
@@ -1671,20 +2080,20 @@ export default function MarketplaceView() {
                       )}
 
                       <input
-                        placeholder="Kode pos"
+                        placeholder={t('Kode pos', 'Postal code')}
                         value={address.postalCode}
                         onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
                         className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs focus:border-caramel focus:outline-none"
                       />
 
                       <input
-                        placeholder="Label alamat (cth: Rumah / Gudang)"
+                        placeholder={t('Label alamat (cth: Rumah / Gudang)', 'Address label (e.g. Home / Warehouse)')}
                         value={addrLabel}
                         onChange={(e) => setAddrLabel(e.target.value)}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       <input
-                        placeholder="Alamat jalan, gedung, atau gudang"
+                        placeholder={t('Alamat jalan, gedung, atau gudang', 'Street address, building, or warehouse')}
                         value={address.streetAddress}
                         onChange={(e) => setAddress({ ...address, streetAddress: e.target.value })}
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
@@ -1696,7 +2105,9 @@ export default function MarketplaceView() {
                           onClick={handleSaveNewAddress}
                           className="col-span-2 rounded-lg border border-accent bg-accent-soft py-1.5 text-xs font-semibold text-accent hover:bg-[#e4d0b2] disabled:opacity-50"
                         >
-                          {savingAddr ? 'Menyimpan & menghitung...' : 'Simpan Alamat & Hitung Rute AI'}
+                          {savingAddr
+                            ? t('Menyimpan & menghitung...', 'Saving & calculating...')
+                            : t('Simpan Alamat & Hitung Rute AI', 'Save Address & Calculate AI Route')}
                         </button>
                       )}
                     </div>
@@ -1713,8 +2124,14 @@ export default function MarketplaceView() {
                         <div className="space-y-1.5">
                           <p className="text-[11px] font-semibold text-ink">
                             {destination.trim().toLowerCase() === 'indonesia'
-                              ? `Pilih Kurir Darat Domestik (${quote.portOptions.length} opsi):`
-                              : `Pilih Pelabuhan / Bandara Tujuan (${quote.portOptions.length} opsi):`}
+                              ? t(
+                                  `Pilih Kurir Domestik (${quote.portOptions.length} opsi):`,
+                                  `Select Domestic Carrier (${quote.portOptions.length} options):`
+                                )
+                              : t(
+                                  `Pilih Pelabuhan / Bandara Tujuan (${quote.portOptions.length} opsi):`,
+                                  `Select Destination Port / Airport (${quote.portOptions.length} options):`
+                                )}
                           </p>
                           <div className="space-y-1.5">
                             {quote.portOptions.map((opt) => {
@@ -1735,17 +2152,21 @@ export default function MarketplaceView() {
                                       <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-ink">
                                         <span>{opt.portName}</span>
                                         <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[9px] text-ink-secondary">
-                                          {opt.portType === 'AIRPORT' ? 'Udara' : opt.portType === 'LAND_HUB' ? 'Darat' : 'Laut'}
+                                          {opt.portType === 'AIRPORT'
+                                            ? t('Udara', 'Air')
+                                            : opt.portType === 'LAND_HUB'
+                                            ? t('Darat', 'Land')
+                                            : t('Laut', 'Sea')}
                                         </span>
                                         {opt.recommended && (
                                           <span className="rounded bg-caramel px-1.5 py-0.5 text-[9px] font-semibold text-roast">
-                                            Saran AI
+                                            {t('Saran AI', 'AI Pick')}
                                           </span>
                                         )}
                                       </p>
                                       <p className="mt-0.5 text-[10px] text-ink-secondary">
-                                        {opt.carrierLabel} · ETA {opt.etaDays} hari
-                                        {opt.distanceKm ? ` · ${opt.distanceKm.toLocaleString('id-ID')} km` : ''}
+                                        {opt.carrierLabel} · ETA {opt.etaDays} {t('hari', 'days')}
+                                        {opt.distanceKm ? ` · ${opt.distanceKm.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} km` : ''}
                                       </p>
                                     </div>
                                     <div className="shrink-0 text-right font-mono tabular-nums">
@@ -1755,13 +2176,15 @@ export default function MarketplaceView() {
                                             {formatIdr(opt.totalPayableUsd * (quote.fxRateIdr || state?.fx.rate || 16250))}
                                           </p>
                                           <p className="text-[9px] text-ink-muted">
-                                            Ongkir {formatIdr((opt.freightUsd + opt.lastMileUsd) * (quote.fxRateIdr || state?.fx.rate || 16250))} · {formatUsd(opt.totalPayableUsd)}
+                                            {t('Ongkir', 'Shipping')} {formatIdr((opt.freightUsd + opt.lastMileUsd) * (quote.fxRateIdr || state?.fx.rate || 16250))} · {formatUsd(opt.totalPayableUsd)}
                                           </p>
                                         </>
                                       ) : (
                                         <>
                                           <p className="text-[11px] font-semibold text-ink">{formatUsd(opt.totalPayableUsd)}</p>
-                                          <p className="text-[9px] text-ink-muted">Ongkir {formatUsd(opt.freightUsd + opt.lastMileUsd)}</p>
+                                          <p className="text-[9px] text-ink-muted">
+                                            {t('Ongkir', 'Shipping')} {formatUsd(opt.freightUsd + opt.lastMileUsd)}
+                                          </p>
                                         </>
                                       )}
                                     </div>
@@ -1777,23 +2200,23 @@ export default function MarketplaceView() {
                       <div className="rounded-lg bg-surface p-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <p className="font-mono text-[11px] font-medium text-accent">
-                            {quote.shippingMode} · ETA {quote.etaDays} hari · {quote.bagCount} karung
+                            {quote.shippingMode} · ETA {quote.etaDays} {t('hari', 'days')} · {quote.bagCount} {t('karung', 'bags')}
                           </p>
                           <span className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                             {quote.estimationSource === 'gemini-3.5-flash-lite-live-search'
                               ? 'Gemini 3.5 + Live Search'
                               : quote.estimationSource === 'gemini-3.5-flash-lite'
                               ? 'Gemini 3.5 Flash Lite'
-                              : 'Jarak Koordinat'}
+                              : t('Jarak Koordinat', 'Coordinate Distance')}
                           </span>
                         </div>
                         <p className="mt-1 text-[11px] text-ink-secondary">
                           {quote.originPort} → {quote.destinationPort}
-                          {quote.distanceKm ? ` (${quote.distanceKm.toLocaleString('id-ID')} km)` : ''}
+                          {quote.distanceKm ? ` (${quote.distanceKm.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} km)` : ''}
                         </p>
                         {quote.destinationCoords && (
                           <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                            Titik tujuan: {quote.destinationCoords.lat.toFixed(4)}, {quote.destinationCoords.lng.toFixed(4)}
+                            {t('Titik tujuan:', 'Destination coords:')} {quote.destinationCoords.lat.toFixed(4)}, {quote.destinationCoords.lng.toFixed(4)}
                           </p>
                         )}
                         <p className="mt-0.5 text-[11px] text-ink-muted">{quote.carrierLabel}</p>
@@ -1804,15 +2227,42 @@ export default function MarketplaceView() {
                         )}
                       </div>
 
+                      {quote.routeLegs && quote.routeLegs.length > 0 && (
+                        <div className="rounded-lg border border-caramel/40 bg-[#fdf8f0] p-2.5 text-[11px]">
+                          <p className="font-semibold text-ink">
+                            {t('Rute & Moda Pengiriman (Tahap demi Tahap):', 'Step-by-Step Shipping Route & Modes:')}
+                          </p>
+                          <ol className="mt-2 space-y-1.5 border-l-2 border-caramel/60 pl-2.5">
+                            {quote.routeLegs.map((leg) => (
+                              <li key={leg.leg} className="leading-snug">
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                  <span className="font-semibold text-ink">
+                                    {leg.leg}. {leg.label}
+                                  </span>
+                                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[9px] text-accent">
+                                    {leg.mode} · {leg.estDays}
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-ink-secondary">
+                                  {leg.from} → {leg.to} ({leg.carrier})
+                                </p>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
                       <div className="rounded-lg bg-surface p-2.5 text-[11px]">
-                        <p className="font-medium text-ink">Skema Tarif & Bea ({quote.hsCode}):</p>
+                        <p className="font-medium text-ink">
+                          {t('Skema Tarif & Bea', 'Tariff & Duty Scheme')} ({quote.hsCode}):
+                        </p>
                         <p className="mt-0.5 text-ink-secondary">{quote.tariffScheme}</p>
                         <p className="mt-1 font-mono text-ink-muted">
-                          Est. Bea Masuk: {formatUsd(quote.importDutyUsd)} ({quote.importDutyPct}%) · Pajak: {formatUsd(quote.vatUsd)} ({quote.vatPct}%)
+                          {t('Est. Bea Masuk:', 'Est. Import Duty:')} {formatUsd(quote.importDutyUsd)} ({quote.importDutyPct}%) · {t('Pajak:', 'Tax/VAT:')} {formatUsd(quote.vatUsd)} ({quote.vatPct}%)
                         </p>
                         {quote.sources && quote.sources.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 border-t border-border pt-1.5">
-                            <span className="text-ink-muted">Sumber:</span>
+                            <span className="text-ink-muted">{t('Sumber:', 'Sources:')}</span>
                             {quote.sources.slice(0, 3).map((src) => (
                               <a
                                 key={src.url}
@@ -1837,7 +2287,10 @@ export default function MarketplaceView() {
 
                       <details className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[11px]">
                         <summary className="cursor-pointer font-medium text-ink">
-                          Lihat {quote.steps.length} langkah tool-call agen logistik
+                          {t(
+                            `Lihat ${quote.steps.length} langkah tool-call agen logistik`,
+                            `View ${quote.steps.length} logistics agent tool-call steps`
+                          )}
                         </summary>
                         <ol className="mt-2 space-y-1.5 border-l border-border pl-2.5">
                           {quote.steps.map((s) => (
@@ -1865,7 +2318,7 @@ export default function MarketplaceView() {
                         setVoucherInfo(null);
                         setVoucherError(null);
                       }}
-                      placeholder="Kode voucher nego (opsional)"
+                      placeholder={t('Kode voucher nego (opsional)', 'Promo / negotiation voucher (optional)')}
                       className="flex-1 rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] uppercase"
                     />
                     <button
@@ -1881,8 +2334,8 @@ export default function MarketplaceView() {
                               code: voucherCode,
                               subtotalUsd: quote?.subtotalCoffeeUsd ?? totals.subtotalUsd,
                               totalQtyKg: totals.totalKg,
-                              sellerIds: cartItems.map((i) => i.batch.supplierId),
-                              lines: cartItems.map((i) => ({
+                              sellerIds: selectedCartItems.map((i) => i.batch.supplierId),
+                              lines: selectedCartItems.map((i) => ({
                                 sellerId: i.batch.supplierId,
                                 subtotalUsd: Number((i.unitPriceUsd * i.qtyKg).toFixed(2)),
                                 qtyKg: i.qtyKg,
@@ -1890,53 +2343,56 @@ export default function MarketplaceView() {
                             }),
                           });
                           const d = await res.json();
-                          if (!res.ok) throw new Error(d.error || 'Voucher tidak valid');
+                          if (!res.ok) throw new Error(d.error || t('Voucher tidak valid', 'Invalid voucher'));
                           setVoucherInfo(d);
                         } catch (err) {
                           setVoucherInfo(null);
-                          setVoucherError(err instanceof Error ? err.message : 'Voucher tidak valid');
+                          setVoucherError(err instanceof Error ? err.message : t('Voucher tidak valid', 'Invalid voucher'));
                         }
                       }}
                       className="rounded border border-accent bg-accent-soft px-3 py-1.5 text-[11px] font-bold text-accent"
                     >
-                      Pakai
+                      {t('Pakai', 'Apply')}
                     </button>
                   </div>
                   {voucherError && <p className="text-[10px] text-[#9b2c20]">{voucherError}</p>}
                   {voucherInfo && (
                     <p className="text-[10px] font-semibold text-accent">
-                      Voucher {voucherInfo.code} aktif! Hemat {formatUsd(voucherInfo.discountUsd)}
+                      {t(
+                        `Voucher ${voucherInfo.code} aktif! Hemat ${formatUsd(voucherInfo.discountUsd)}`,
+                        `Voucher ${voucherInfo.code} applied! Save ${formatUsd(voucherInfo.discountUsd)}`
+                      )}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1 text-xs">
                   <div className="flex justify-between text-ink-secondary">
-                    <span>Subtotal kopi ({formatKg(totals.totalKg)})</span>
+                    <span>{t('Subtotal kopi', 'Coffee subtotal')} ({formatKg(totals.totalKg)})</span>
                     <span className="font-mono tabular-nums">{formatUsd(quote?.subtotalCoffeeUsd ?? totals.subtotalUsd)}</span>
                   </div>
                   <div className="flex justify-between text-ink-secondary">
-                    <span>Ongkir utama ({quote?.shippingMode || incoterms})</span>
+                    <span>{t('Ongkir utama', 'Main freight')} ({quote?.shippingMode || incoterms})</span>
                     <span className="font-mono tabular-nums">{formatUsd(quote?.freightUsd ?? totals.freightUsd)}</span>
                   </div>
                   {quote && (
                     <>
                       <div className="flex justify-between text-ink-secondary">
-                        <span>Antar ke alamat akhir (Last-Mile)</span>
+                        <span>{t('Antar ke alamat akhir (Last-Mile)', 'Last-mile delivery to address')}</span>
                         <span className="font-mono tabular-nums">{formatUsd(quote.lastMileUsd ?? 0)}</span>
                       </div>
                       <div className="flex justify-between text-ink-secondary">
-                        <span>Dokumen, Karantina & Handling</span>
+                        <span>{t('Dokumen, Karantina & Handling', 'Docs, Quarantine & Handling')}</span>
                         <span className="font-mono tabular-nums">{formatUsd(quote.exportHandlingUsd)}</span>
                       </div>
                       <div className="flex justify-between text-ink-secondary">
-                        <span>Asuransi pengiriman (0.65%)</span>
+                        <span>{t('Asuransi pengiriman (0.65%)', 'Cargo insurance (0.65%)')}</span>
                         <span className="font-mono tabular-nums">{formatUsd(quote.insuranceUsd)}</span>
                       </div>
                     </>
                   )}
                   <div className="flex justify-between pt-2 text-sm font-semibold text-ink">
-                    <span>Total Tagihan ({incoterms})</span>
+                    <span>{t('Total Tagihan', 'Total Payable')} ({incoterms})</span>
                     <span className="font-mono tabular-nums">{formatUsd(quote?.totalPayableUsd ?? totals.grandTotalUsd)}</span>
                   </div>
                   <p className="text-right font-mono text-[11px] text-ink-muted tabular-nums">
@@ -1947,13 +2403,18 @@ export default function MarketplaceView() {
 
                 {quote && !quoteStale && (
                   <div className="mt-3 flex items-center justify-between text-[11px] text-accent">
-                    <span>Tarif sudah siap. Pilih hub di atas jika ingin ganti.</span>
+                    <span>
+                      {t(
+                        'Tarif sudah siap. Pilih hub di atas jika ingin ganti.',
+                        'Quote ready. Pick another port/carrier above if needed.'
+                      )}
+                    </span>
                     <button
                       type="button"
                       onClick={() => requestLiveQuote()}
                       className="font-medium underline hover:text-accent-hover"
                     >
-                      Hitung ulang
+                      {t('Hitung ulang', 'Recalculate')}
                     </button>
                   </div>
                 )}
@@ -1961,7 +2422,7 @@ export default function MarketplaceView() {
                 <MagneticWrap className="mt-2.5 w-full" strength={0.12}>
                   <button
                     type="button"
-                    disabled={busy || quoteLoading}
+                    disabled={busy || quoteLoading || selectedCartItems.length === 0}
                     onClick={handlePrimaryDrawerAction}
                     className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-all disabled:opacity-50 ${
                       !quote || quoteStale
@@ -1971,14 +2432,14 @@ export default function MarketplaceView() {
                   >
                     <span>
                       {quoteLoading
-                        ? 'Menghitung jarak & tarif nyata...'
+                        ? t('Menghitung jarak & tarif nyata...', 'Calculating distance & live rates...')
                         : busy
-                        ? 'Menjalankan Agen Kepatuhan...'
+                        ? t('Menjalankan Agen Kepatuhan...', 'Running Compliance Agent...')
                         : !quote || quoteStale
-                        ? 'Hitung Ongkir & Cek Tarif'
+                        ? t('Hitung Ongkir & Cek Rute AI', 'Calculate Shipping & AI Route')
                         : state?.currentUser
-                        ? 'Cocok, Checkout & Jalankan Agen'
-                        : 'Masuk untuk Checkout'}
+                        ? t('Cocok, Checkout & Jalankan Agen', 'Looks Good — Checkout & Run Agent')
+                        : t('Masuk untuk Checkout', 'Sign In to Checkout')}
                     </span>
                     <ArrowRight className="h-4 w-4" />
                   </button>
@@ -1986,6 +2447,21 @@ export default function MarketplaceView() {
               </div>
             )}
           </div>
+        </div>
+      )}
+      {toast && (
+        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-caramel bg-roast px-4 py-2.5 text-xs font-medium text-[#fffdf8] shadow-xl">
+          <span>{toast}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setToast(null);
+              setCartOpen(true);
+            }}
+            className="rounded-md bg-caramel px-2.5 py-1 text-[11px] font-bold text-roast hover:bg-crema"
+          >
+            {t('Lihat Keranjang', 'View Cart')}
+          </button>
         </div>
       )}
       <BackToTopButton />

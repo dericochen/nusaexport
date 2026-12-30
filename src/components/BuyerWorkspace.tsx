@@ -1,9 +1,20 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CreditCard, Download, MessageSquare, ShieldCheck, ShoppingBag } from 'lucide-react';
-import type { PublicUser } from '@/lib/types';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  MessageSquare,
+  PackageCheck,
+  RotateCcw,
+  ShieldCheck,
+  ShoppingBag,
+} from 'lucide-react';
+import type { PublicUser, PurchaseOrder } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import OrderTimeline from './OrderTimeline';
 import { BuyerOrderExtras, PdfGuideButton } from './TradeExtrasPanels';
@@ -17,17 +28,71 @@ interface Props {
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
+type OrderTab = 'ALL' | 'CONFIRM' | 'UNPAID' | 'PACKING' | 'SHIPPING' | 'DONE' | 'CANCELLED';
+
+function getOrderTab(po: PurchaseOrder): Exclude<OrderTab, 'ALL'> {
+  if (po.status === 'CANCELLED' || po.status === 'REJECTED' || po.paymentStatus === 'REFUNDED') {
+    return 'CANCELLED';
+  }
+  if (po.shipmentStage === 'DELIVERED' || po.escrowStatus === 'RELEASED') return 'DONE';
+  if (po.shipmentStage === 'IN_TRANSIT') return 'SHIPPING';
+  if (po.shipmentStage === 'PREPARING' || po.shipmentStage === 'CUSTOMS_CLEARANCE') return 'PACKING';
+  if (po.status === 'AWAITING_EXPORTER' || po.status === 'AWAITING_SUPPLIERS') return 'CONFIRM';
+  return 'UNPAID';
+}
+
+function getOrderProgressStep(po: PurchaseOrder): number {
+  if (po.status === 'CANCELLED' || po.status === 'REJECTED') return -1;
+  if (po.shipmentStage === 'DELIVERED' || po.escrowStatus === 'RELEASED') return 5;
+  if (po.shipmentStage === 'IN_TRANSIT') return 4;
+  if (
+    po.shipmentStage === 'PREPARING' ||
+    po.shipmentStage === 'CUSTOMS_CLEARANCE' ||
+    po.paymentStatus === 'VERIFIED' ||
+    po.escrowStatus === 'ESCROW_FUNDED'
+  ) {
+    return 3;
+  }
+  if (po.status === 'APPROVED_READY' || po.status === 'EXPORTED') return 2;
+  if (po.status === 'AWAITING_SUPPLIERS') return 1;
+  return 0;
+}
+
 export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
-  const { t } = useLang();
+  const router = useRouter();
+  const { lang, t } = useLang();
   const defaultAddr =
     user.savedAddresses?.find((a) => a.isDefault) || user.savedAddresses?.[0] || null;
   const destPlace = defaultAddr
     ? `${defaultAddr.city}, ${defaultAddr.country}`
     : user.region || 'Indonesia';
   const shortCity = defaultAddr?.city || user.region?.split(',')[0]?.trim() || 'Indonesia';
-  const [agentGoal, setAgentGoal] = React.useState(`Carikan 50 kg Arabika ke ${shortCity}`);
-  const [agentError, setAgentError] = React.useState<string | null>(null);
-  const myOrders = state.purchaseOrders.filter((po) => po.exporterId === user.id);
+  const [agentGoal, setAgentGoal] = useState(
+    lang === 'en' ? `Find 50 kg Arabica to ${shortCity}` : `Carikan 50 kg Arabika ke ${shortCity}`
+  );
+  const [agentError, setAgentError] = useState<string | null>(null);
+  const [orderTab, setOrderTab] = useState<OrderTab>('ALL');
+  const myOrders = useMemo(
+    () => state.purchaseOrders.filter((po) => po.exporterId === user.id),
+    [state.purchaseOrders, user.id]
+  );
+  const tabCounts = useMemo(() => {
+    const counts: Record<OrderTab, number> = {
+      ALL: myOrders.length,
+      CONFIRM: 0,
+      UNPAID: 0,
+      PACKING: 0,
+      SHIPPING: 0,
+      DONE: 0,
+      CANCELLED: 0,
+    };
+    for (const po of myOrders) counts[getOrderTab(po)] += 1;
+    return counts;
+  }, [myOrders]);
+  const filteredOrders = useMemo(
+    () => (orderTab === 'ALL' ? myOrders : myOrders.filter((po) => getOrderTab(po) === orderTab)),
+    [myOrders, orderTab]
+  );
   const myRuns = state.agentRuns.filter((r) => r.exporterId === user.id);
   const quickExamples = [
     t(`Carikan 50 kg Arabika ke ${shortCity}`, `Find 50 kg Arabica to ${shortCity}`),
@@ -46,7 +111,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
       });
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || 'Agen gagal dijalankan';
+        const msg = data.error || t('Agen gagal dijalankan', 'Failed to run AI agent');
         setAgentError(msg);
         throw new Error(msg);
       }
@@ -62,7 +127,7 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         body: JSON.stringify({ decision }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memproses Gate 1');
+      if (!res.ok) throw new Error(data.error || t('Gagal memproses Gate 1', 'Failed to process Gate 1'));
       onFeedback('ok', data.order.note);
     });
   }
@@ -75,9 +140,41 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
         body: JSON.stringify({ action: 'fund_escrow' }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal mengonfirmasi escrow');
+      if (!res.ok) throw new Error(data.error || t('Gagal mengonfirmasi escrow', 'Failed to confirm payment protection'));
       onFeedback('ok', data.order.note);
     });
+  }
+
+  async function handleConfirmDelivery(orderId: string) {
+    await onAction(async () => {
+      const res = await fetch(`/api/orders/${orderId}/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'confirm_delivery' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || t('Gagal mengonfirmasi pesanan diterima', 'Failed to confirm delivery'));
+      onFeedback('ok', t('Pesanan dikonfirmasi diterima! Silakan beri ulasan untuk penjual.', 'Order confirmed received! You can now rate & review the seller.'));
+    });
+  }
+
+  function handleBuyAgain(po: PurchaseOrder) {
+    try {
+      const saved = window.localStorage.getItem('nusaexport_cart_v1');
+      const nextCart: Record<string, number> = saved ? JSON.parse(saved) : {};
+      const savedSamples = window.localStorage.getItem('nusaexport_samples_v1');
+      const nextSamples: Record<string, boolean> = savedSamples ? JSON.parse(savedSamples) : {};
+      for (const a of po.allocations) {
+        nextCart[a.batchId] = a.allocatedKg;
+        if (po.orderType === 'SAMPLE') nextSamples[a.batchId] = true;
+        else delete nextSamples[a.batchId];
+      }
+      window.localStorage.setItem('nusaexport_cart_v1', JSON.stringify(nextCart));
+      window.localStorage.setItem('nusaexport_samples_v1', JSON.stringify(nextSamples));
+    } catch {
+      // Ignore storage errors
+    }
+    router.push('/marketplace?openCart=1');
   }
 
   return (
@@ -115,9 +212,56 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
             <span className="font-mono text-xs text-ink-muted">{t(`${myOrders.length} pesanan`, `${myOrders.length} orders`)}</span>
           </div>
 
-          {myOrders.length === 0 ? (
+          {/* Shopee / TikTok Shop / Blibli Order Status Tabs */}
+          {myOrders.length > 0 && (
+            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+              {(
+                [
+                  { id: 'ALL', label: t('Semua', 'All') },
+                  { id: 'CONFIRM', label: t('Perlu Konfirmasi', 'To Confirm') },
+                  { id: 'UNPAID', label: t('Belum Bayar', 'To Pay') },
+                  { id: 'PACKING', label: t('Dikemas', 'Packing') },
+                  { id: 'SHIPPING', label: t('Dikirim', 'Shipping') },
+                  { id: 'DONE', label: t('Selesai', 'Completed') },
+                  { id: 'CANCELLED', label: t('Dibatalkan', 'Cancelled') },
+                ] as const
+              ).map((tb) => {
+                const active = orderTab === tb.id;
+                const count = tabCounts[tb.id];
+                return (
+                  <button
+                    key={tb.id}
+                    type="button"
+                    onClick={() => setOrderTab(tb.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-accent bg-accent text-white'
+                        : 'border-border bg-canvas text-ink-secondary hover:border-caramel hover:text-ink'
+                    }`}
+                  >
+                    <span>{tb.label}</span>
+                    {count > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                          active ? 'bg-white/20 text-white' : 'bg-surface text-ink-muted'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {filteredOrders.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-border bg-canvas p-8 text-center">
-              <p className="text-sm text-ink-secondary">{t('Belum ada pesanan.', 'No orders yet.')}</p>
+              <p className="text-sm text-ink-secondary">
+                {myOrders.length === 0
+                  ? t('Belum ada pesanan.', 'No orders yet.')
+                  : t('Tidak ada pesanan di status ini.', 'No orders in this status tab.')}
+              </p>
               <Link
                 href="/marketplace"
                 className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
@@ -127,14 +271,24 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
             </div>
           ) : (
             <div className="mt-4 space-y-3">
-              {myOrders.map((po) => (
+              {filteredOrders.map((po) => {
+                const stepIdx = getOrderProgressStep(po);
+                const progressLabels = [
+                  t('Dipesan', 'Ordered'),
+                  t('Stok', 'Stock'),
+                  t('Bayar', 'Pay'),
+                  t('Dikemas', 'Packed'),
+                  t('Dikirim', 'Shipped'),
+                  t('Selesai', 'Done'),
+                ];
+                return (
                 <div key={po.id} className="rounded-lg border border-border bg-canvas p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-medium text-ink">{po.poNumber}</span>
                       {po.orderType === 'SAMPLE' && (
                         <span className="rounded border border-caramel/40 bg-[#f2e4d0] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5c3318]">
-                          SAMPEL
+                          {t('SAMPEL', 'SAMPLE')}
                         </span>
                       )}
                       <StatusBadge status={po.status} />
@@ -152,6 +306,41 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                   <p className="mt-1.5 text-xs text-ink-secondary">
                     {formatKg(po.allocatedKg)} · {po.incoterms} {po.destinationCountry} · {formatIdr(po.totalIdr)}
                   </p>
+                  {po.buyerNote && (
+                    <p className="mt-1.5 rounded-md border border-caramel/35 bg-[#fdf8f0] px-2.5 py-1 text-[11px] text-[#5c3318]">
+                      <strong>{t('Catatan Pembeli:', 'Buyer Note:')}</strong> {po.buyerNote}
+                    </p>
+                  )}
+
+                  {/* Shopee/Blibli Horizontal Order Progress Stepper */}
+                  {stepIdx >= 0 && (
+                    <div className="mt-3 grid grid-cols-6 gap-1 rounded-lg border border-border/70 bg-surface p-2 text-center">
+                      {progressLabels.map((lbl, idx) => {
+                        const done = idx <= stepIdx;
+                        const current = idx === stepIdx;
+                        return (
+                          <div key={lbl} className="flex flex-col items-center gap-1">
+                            <span
+                              className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold ${
+                                done
+                                  ? 'bg-accent text-white'
+                                  : 'border border-border bg-canvas text-ink-muted'
+                              } ${current ? 'ring-2 ring-accent/30' : ''}`}
+                            >
+                              {done ? <CheckCircle2 className="h-3 w-3" /> : idx + 1}
+                            </span>
+                            <span
+                              className={`text-[9px] leading-tight ${
+                                done ? 'font-semibold text-ink' : 'text-ink-muted'
+                              }`}
+                            >
+                              {lbl}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Full Shipping Address, Port/Courier Route, ETA & Cost Breakdown */}
                   <div className="mt-3 space-y-2 rounded-lg border border-border bg-surface p-3 text-xs">
@@ -200,9 +389,31 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             {t(`Estimasi ±${po.logisticsBreakdown.etaDays} hari`, `ETA ~${po.logisticsBreakdown.etaDays} days`)}
                           </strong>
                           {po.logisticsBreakdown.distanceKm
-                            ? ` · ${po.logisticsBreakdown.distanceKm.toLocaleString('id-ID')} km`
+                            ? ` · ${po.logisticsBreakdown.distanceKm.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} km`
                             : ''}
                         </p>
+                        {po.logisticsBreakdown.routeLegs && po.logisticsBreakdown.routeLegs.length > 0 && (
+                          <div className="mt-2 rounded-md border border-caramel/35 bg-[#fdf8f0] p-2 text-[11px]">
+                            <p className="font-semibold text-ink">
+                              {t('Tahapan Rute & Moda:', 'Multimodal Route Steps:')}
+                            </p>
+                            <ol className="mt-1 space-y-1 border-l border-caramel/60 pl-2">
+                              {po.logisticsBreakdown.routeLegs.map((leg) => (
+                                <li key={leg.leg} className="leading-snug">
+                                  <span className="font-medium text-ink">
+                                    {leg.leg}. {leg.label}
+                                  </span>{' '}
+                                  <span className="font-mono text-[10px] text-accent">
+                                    [{leg.mode} · {leg.estDays}]
+                                  </span>
+                                  <span className="block text-[10px] text-ink-secondary">
+                                    {leg.from} → {leg.to} ({leg.carrier})
+                                  </span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
                         <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-ink-secondary tabular-nums">
                           <span>{t('Harga kopi', 'Coffee subtotal')}</span>
                           <span className="text-right font-mono text-ink">{formatUsd(po.logisticsBreakdown.subtotalCoffeeUsd)}</span>
@@ -265,7 +476,11 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                     <div className="flex flex-wrap items-center gap-2">
                       {po.allocations[0]?.supplierId && (
                         <Link
-                          href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(po.allocations[0].supplierId)}&draft=${encodeURIComponent(`Halo, saya ingin menanyakan status pesanan ${po.poNumber}.`)}`}
+                          href={`/dashboard?tab=chat&partnerId=${encodeURIComponent(po.allocations[0].supplierId)}&draft=${encodeURIComponent(
+                            lang === 'en'
+                              ? `Hi, I would like to check on order ${po.poNumber}.`
+                              : `Halo, saya ingin menanyakan status pesanan ${po.poNumber}.`
+                          )}`}
                           className="inline-flex items-center gap-1.5 rounded-md border border-caramel/50 bg-[#fdf6e7] px-3 py-1.5 text-xs font-medium text-[#5c3318] hover:bg-[#f2e4d0]"
                         >
                           <MessageSquare className="h-3.5 w-3.5" /> {t('Hubungi Penjual', 'Chat Seller')}
@@ -302,6 +517,25 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                             <CreditCard className="h-3.5 w-3.5" /> {t('Konfirmasi Dana Siap', 'Confirm Payment Ready')}
                           </button>
                         )}
+                      {po.shipmentStage === 'IN_TRANSIT' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleConfirmDelivery(po.id)}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-[#2e6f40] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                        >
+                          <PackageCheck className="h-3.5 w-3.5" /> {t('Pesanan Diterima', 'Order Received')}
+                        </button>
+                      )}
+                      {(po.shipmentStage === 'DELIVERED' || po.status === 'CANCELLED') && (
+                        <button
+                          type="button"
+                          onClick={() => handleBuyAgain(po)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-accent bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent hover:bg-[#e4d0b2]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> {t('Beli Lagi', 'Buy Again')}
+                        </button>
+                      )}
                       {['APPROVED_READY', 'EXPORTED'].includes(po.status) && (
                         <a
                           href={`/api/orders/${po.id}/export`}
@@ -320,7 +554,8 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
                     onFeedback={onFeedback}
                   />
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

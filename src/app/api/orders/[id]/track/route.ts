@@ -21,7 +21,7 @@ export async function POST(
 
   const { id } = await context.params;
   const body = (await req.json().catch(() => ({}))) as {
-    action?: 'fund_escrow' | 'advance_shipment' | 'update_tracking';
+    action?: 'fund_escrow' | 'advance_shipment' | 'update_tracking' | 'confirm_delivery';
     shipmentMeta?: ShipmentMeta;
   };
 
@@ -56,6 +56,36 @@ export async function POST(
       actor: user.name,
       role: user.role,
       event: 'ESCROW_FUNDED',
+      detail: po.note,
+    });
+    await saveDatabase(db);
+    return NextResponse.json({ order: po });
+  }
+
+  if (body.action === 'confirm_delivery') {
+    if (po.exporterId !== user.id && user.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'Hanya pembeli pemilik pesanan yang dapat mengonfirmasi pesanan diterima' },
+        { status: 403 }
+      );
+    }
+    if (po.shipmentStage !== 'IN_TRANSIT') {
+      return NextResponse.json(
+        { error: 'Konfirmasi pesanan diterima hanya tersedia saat pesanan sedang dalam pengiriman (IN_TRANSIT).' },
+        { status: 409 }
+      );
+    }
+    po.shipmentStage = 'DELIVERED';
+    po.escrowStatus = 'RELEASED';
+    po.status = 'EXPORTED';
+    po.exportedAt = now;
+    po.note =
+      'Pembeli mengonfirmasi pesanan diterima (DELIVERED). Transaksi selesai & siap diulas.';
+    po.auditEvents.push({
+      at: now,
+      actor: user.name,
+      role: user.role,
+      event: 'BUYER_CONFIRMED_DELIVERY',
       detail: po.note,
     });
     await saveDatabase(db);

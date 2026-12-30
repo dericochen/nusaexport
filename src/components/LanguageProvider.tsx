@@ -40,15 +40,17 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = lang;
+    document.title =
+      lang === 'en'
+        ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
+        : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
+  }, [lang]);
+
   function setLang(next: AppLanguage) {
     setLangState(next);
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = next;
-      document.title =
-        next === 'en'
-          ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
-          : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
-    }
     try {
       window.localStorage.setItem('nusaexport_lang', next);
     } catch {

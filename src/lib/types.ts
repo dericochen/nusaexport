@@ -13,6 +13,16 @@ export interface CartItemInput {
   orderType?: OrderType;
 }
 
+export interface RouteLeg {
+  leg: number;
+  mode: 'TRUCK' | 'SHIP' | 'PLANE' | 'CUSTOMS' | 'COURIER';
+  label: string;
+  carrier: string;
+  from: string;
+  to: string;
+  estDays: string;
+}
+
 export interface PortRouteOption {
   id: string;
   portName: string;
@@ -30,6 +40,7 @@ export interface PortRouteOption {
   estimatedLandedUsd: number;
   recommended?: boolean;
   reason: string;
+  routeLegs?: RouteLeg[];
 }
 
 export interface LogisticsQuote {
@@ -64,6 +75,7 @@ export interface LogisticsQuote {
   eudrCompliant: boolean;
   estimationSource?: 'gemini-3.5-flash-lite-live-search' | 'gemini-3.5-flash-lite' | 'haversine-distance-fallback';
   rationale?: string;
+  routeLegs?: RouteLeg[];
   sources?: Array<{ title: string; url: string }>;
   steps: AgentStep[];
 }
@@ -274,6 +286,7 @@ export interface LogisticsBreakdown {
   tariffScheme: string;
   estimatedLandedUsd: number;
   estimationSource?: string;
+  routeLegs?: RouteLeg[];
 }
 
 export interface ShippingAddress {
@@ -347,6 +360,7 @@ export interface PurchaseOrder {
   sha256Hash: string | null;
   webhookStatus: 'PENDING' | 'DISPATCHED';
   note: string;
+  buyerNote?: string;
   createdAt: string;
 }
 

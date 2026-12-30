@@ -211,10 +211,10 @@ Return ONLY valid JSON:
   }
 }
 
-function evaluateBatch(b: ProcessedBatch, c: AiSearchCriteria): { exact: boolean; mismatches: string[] } {
+function evaluateBatch(b: ProcessedBatch, c: AiSearchCriteria, en = false): { exact: boolean; mismatches: string[] } {
   const mismatches: string[] = [];
   if (c.variety && b.variety !== c.variety) {
-    mismatches.push(`Varietas ${b.variety} (bukan ${c.variety})`);
+    mismatches.push(en ? `Variety ${b.variety} (not ${c.variety})` : `Varietas ${b.variety} (bukan ${c.variety})`);
   }
   if (c.regionHint) {
     const hay = normalizeRegionText(`${b.province || ''} ${b.region} ${b.processorName}`);
@@ -222,24 +222,38 @@ function evaluateBatch(b: ProcessedBatch, c: AiSearchCriteria): { exact: boolean
       .split(/[\s,/-]+/)
       .filter((t) => t.length >= 2);
     if (!tokens.every((t) => hay.includes(t))) {
-      mismatches.push(`Asal ${b.region} (bukan ${c.regionHint})`);
+      mismatches.push(en ? `Origin ${b.region} (not ${c.regionHint})` : `Asal ${b.region} (bukan ${c.regionHint})`);
     }
   }
   if (c.qtyKg !== null && c.qtyKg !== undefined) {
     if (c.qtyKg > b.availableKg) {
-      mismatches.push(`Stok tersedia ${b.availableKg} kg (kurang dari ${c.qtyKg} kg)`);
+      mismatches.push(
+        en
+          ? `Available stock ${b.availableKg} kg (less than ${c.qtyKg} kg)`
+          : `Stok tersedia ${b.availableKg} kg (kurang dari ${c.qtyKg} kg)`
+      );
     } else if (c.orderIntent !== 'SAMPLE' && c.qtyKg < b.minOrderKg) {
-      mismatches.push(`Minimal beli ${b.minOrderKg} kg (Anda minta ${c.qtyKg} kg — bisa pesan Sampel 1–5 kg)`);
+      mismatches.push(
+        en
+          ? `Min order ${b.minOrderKg} kg (requested ${c.qtyKg} kg — try 1–5 kg Sample)`
+          : `Minimal beli ${b.minOrderKg} kg (Anda minta ${c.qtyKg} kg — bisa pesan Sampel 1–5 kg)`
+      );
     }
   }
   if (c.maxPriceUsd && b.unitPriceUsd > c.maxPriceUsd) {
-    mismatches.push(`Harga $${b.unitPriceUsd}/kg (di atas batas $${c.maxPriceUsd}/kg)`);
+    mismatches.push(
+      en
+        ? `Price $${b.unitPriceUsd}/kg (above max $${c.maxPriceUsd}/kg)`
+        : `Harga $${b.unitPriceUsd}/kg (di atas batas $${c.maxPriceUsd}/kg)`
+    );
   }
   if (c.minCupping && b.cuppingScore < c.minCupping) {
-    mismatches.push(`Skor ${b.cuppingScore} (di bawah ${c.minCupping})`);
+    mismatches.push(en ? `Score ${b.cuppingScore} (below ${c.minCupping})` : `Skor ${b.cuppingScore} (di bawah ${c.minCupping})`);
   }
   if (c.processMethod && b.processMethod !== c.processMethod) {
-    mismatches.push(`Proses ${b.processMethod} (bukan ${c.processMethod})`);
+    mismatches.push(
+      en ? `Process ${b.processMethod} (not ${c.processMethod})` : `Proses ${b.processMethod} (bukan ${c.processMethod})`
+    );
   }
   return { exact: mismatches.length === 0, mismatches };
 }
@@ -261,19 +275,31 @@ export async function POST(req: Request) {
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSec) } }
     );
   }
-  const body = (await req.json().catch(() => ({}))) as { query?: string };
+  const body = (await req.json().catch(() => ({}))) as { query?: string; lang?: 'id' | 'en' };
+  const en = body.lang === 'en';
   const query = String(body.query || '').trim();
 
   if (query.length < 3 || query.length > 220) {
     return NextResponse.json(
-      { error: 'Masukkan kata kunci pencarian kopi (3–220 karakter).' },
+      {
+        error: en
+          ? 'Enter a coffee search query (3–220 characters).'
+          : 'Masukkan kata kunci pencarian kopi (3–220 karakter).',
+      },
       { status: 400 }
     );
   }
 
   const guard = isCoffeeSearchQuery(query);
   if (!guard.allowed) {
-    return NextResponse.json({ error: guard.reason }, { status: 400 });
+    return NextResponse.json(
+      {
+        error: en
+          ? 'Search is limited to Indonesian coffee products (origin, variety, quantity, price, or quality).'
+          : guard.reason,
+      },
+      { status: 400 }
+    );
   }
 
   const [{ criteria, engine }, db] = await Promise.all([parseWithGemini(query), getDatabase()]);
@@ -291,8 +317,9 @@ export async function POST(req: Request) {
     return NextResponse.json({
       engine,
       criteria,
-      message:
-        'Permintaan terlalu umum. Sebutkan daerah, jenis kopi, berat, atau kriteria harga (contoh: "kopi termurah di sumatera utara" atau "arabika gayo 25 kg").',
+      message: en
+        ? 'Query is too broad. Mention an origin, coffee variety, weight, or price (e.g. "cheapest coffee in North Sumatra" or "Gayo Arabica 25 kg").'
+        : 'Permintaan terlalu umum. Sebutkan daerah, jenis kopi, berat, atau kriteria harga (contoh: "kopi termurah di sumatera utara" atau "arabika gayo 25 kg").',
       exactMatchIds: [],
       alternatives: [],
     });
@@ -303,7 +330,7 @@ export async function POST(req: Request) {
   const alternatives: Array<{ batch: ProcessedBatch; mismatches: string[] }> = [];
 
   for (const b of ready) {
-    const res = evaluateBatch(b, criteria);
+    const res = evaluateBatch(b, criteria, en);
     if (res.exact) exactMatches.push(b);
     else if (res.mismatches.length <= 2) alternatives.push({ batch: b, mismatches: res.mismatches });
   }
@@ -321,30 +348,44 @@ export async function POST(req: Request) {
 
   const sortLabel =
     criteria.sortBy === 'PRICE_ASC'
-      ? 'harga termurah'
+      ? en
+        ? 'lowest price'
+        : 'harga termurah'
       : criteria.sortBy === 'PRICE_DESC'
-      ? 'harga termahal'
+      ? en
+        ? 'highest price'
+        : 'harga termahal'
       : criteria.sortBy === 'CUPPING_DESC'
-      ? 'skor cupping terbaik'
+      ? en
+        ? 'top cupping score'
+        : 'skor cupping terbaik'
       : criteria.sortBy === 'STOCK_DESC'
-      ? 'stok terbanyak'
+      ? en
+        ? 'most stock'
+        : 'stok terbanyak'
       : null;
 
   const reqParts = [
     criteria.variety,
     criteria.qtyKg ? `${criteria.qtyKg} kg` : null,
-    criteria.regionHint ? `asal ${criteria.regionHint}` : null,
-    criteria.processMethod ? `proses ${criteria.processMethod}` : null,
-    criteria.maxPriceUsd ? `maks $${criteria.maxPriceUsd}/kg` : null,
-    criteria.minCupping ? `skor ≥ ${criteria.minCupping}` : null,
+    criteria.regionHint ? (en ? `origin ${criteria.regionHint}` : `asal ${criteria.regionHint}`) : null,
+    criteria.processMethod ? (en ? `${criteria.processMethod} process` : `proses ${criteria.processMethod}`) : null,
+    criteria.maxPriceUsd ? (en ? `max $${criteria.maxPriceUsd}/kg` : `maks $${criteria.maxPriceUsd}/kg`) : null,
+    criteria.minCupping ? (en ? `score ≥ ${criteria.minCupping}` : `skor ≥ ${criteria.minCupping}`) : null,
     sortLabel,
   ].filter(Boolean);
 
   const message =
     exactMatches.length > 0
       ? criteria.topOnly && totalMatched > 1
-        ? `Menampilkan 1 pilihan terbaik (${sortLabel}) dari ${totalMatched} produk yang cocok untuk: ${reqParts.join(' · ')}.`
+        ? en
+          ? `Showing top 1 match (${sortLabel}) out of ${totalMatched} listings for: ${reqParts.join(' · ')}.`
+          : `Menampilkan 1 pilihan terbaik (${sortLabel}) dari ${totalMatched} produk yang cocok untuk: ${reqParts.join(' · ')}.`
+        : en
+        ? `Found ${exactMatches.length} exact seller match(es) for: ${reqParts.join(' · ') || query}.`
         : `Ditemukan ${exactMatches.length} penjual yang cocok persis untuk: ${reqParts.join(' · ') || query}.`
+      : en
+      ? `No sellers match every requirement (${reqParts.join(' · ') || query}). We never force mismatched results.`
       : `Tidak ada penjual yang memenuhi semua syarat (${reqParts.join(' · ') || query}). Kami tidak memaksakan hasil yang tidak sesuai.`;
 
   return NextResponse.json({

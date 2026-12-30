@@ -18,6 +18,7 @@ import {
 import { getDatabase } from '@/lib/store';
 import { checkRateLimit, getClientIp, mergeCartItems } from '@/lib/validation';
 import type {
+  AppLanguage,
   CartItemInput,
   DestinationCountry,
   Incoterms,
@@ -26,7 +27,7 @@ import type {
   ShippingPriority,
 } from '@/lib/types';
 
-const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
+const VALID_PRIORITIES: ShippingPriority[] = ['FASTEST', 'CHEAPEST', 'BALANCED'];
 
 export async function POST(req: Request) {
   const rl = checkRateLimit('marketplace_quote', getClientIp(req), 20, 60_000);
@@ -41,17 +42,25 @@ export async function POST(req: Request) {
     items?: CartItemInput[];
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
-    priority?: ShippingPriority;
+    priority?: ShippingPriority | 'ECONOMY';
     selectedPortId?: string;
     shippingAddress?: Partial<ShippingAddress>;
+    lang?: AppLanguage;
   };
 
+  const lang: AppLanguage = body.lang === 'en' ? 'en' : 'id';
   const items = Array.isArray(body.items) ? body.items : [];
   const destinationCountry = String(body.destinationCountry || body.shippingAddress?.country || 'DE').trim();
   const incoterms: Incoterms = body.incoterms === 'FOB' ? 'FOB' : 'CIF';
-  const priority: ShippingPriority = VALID_PRIORITIES.includes(body.priority as ShippingPriority)
-    ? (body.priority as ShippingPriority)
-    : 'BALANCED';
+  const rawPriority = String(body.priority || '').toUpperCase();
+  const priority: ShippingPriority =
+    rawPriority === 'FASTEST'
+      ? 'FASTEST'
+      : rawPriority === 'ECONOMY' || rawPriority === 'CHEAPEST'
+      ? 'CHEAPEST'
+      : VALID_PRIORITIES.includes(rawPriority as ShippingPriority)
+      ? (rawPriority as ShippingPriority)
+      : 'CHEAPEST';
   const selectedPortId = body.selectedPortId ? String(body.selectedPortId).trim() : undefined;
   const shippingAddress: Partial<ShippingAddress> = {
     streetAddress: String(body.shippingAddress?.streetAddress || '').trim(),
@@ -63,10 +72,13 @@ export async function POST(req: Request) {
   };
 
   if (items.length === 0) {
-    return NextResponse.json({ error: 'Keranjang kosong' }, { status: 400 });
+    return NextResponse.json({ error: lang === 'en' ? 'Your cart is empty' : 'Keranjang kosong' }, { status: 400 });
   }
   if (destinationCountry.length < 2 || destinationCountry.length > 60) {
-    return NextResponse.json({ error: 'Masukkan nama atau kode negara tujuan yang valid' }, { status: 400 });
+    return NextResponse.json(
+      { error: lang === 'en' ? 'Enter a valid destination country name or code' : 'Masukkan nama atau kode negara tujuan yang valid' },
+      { status: 400 }
+    );
   }
 
   try {
@@ -138,6 +150,7 @@ export async function POST(req: Request) {
       allSample,
       fxRateIdr: fx.rate,
       suggestedMode,
+      lang,
     });
 
     const rule = getComplianceRule(destinationCountry);
@@ -145,6 +158,7 @@ export async function POST(req: Request) {
 
     let liveEstimate: Parameters<typeof runShippingLogisticsAgent>[6];
     if (geminiEst) {
+      const pickedOpt = geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId);
       liveEstimate = {
         originPort,
         destinationPort: geminiEst.destinationPort,
@@ -152,10 +166,7 @@ export async function POST(req: Request) {
         portOptions: geminiEst.portOptions,
         destinationCountryLabel: countryLabel,
         destinationCoords: destCoords || undefined,
-        distanceKm:
-          geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId)?.distanceKm ??
-          distanceKm ??
-          undefined,
+        distanceKm: pickedOpt?.distanceKm ?? distanceKm ?? undefined,
         shippingMode: geminiEst.shippingMode,
         carrierLabel: geminiEst.carrierLabel,
         etaDays: geminiEst.etaDays,
@@ -171,9 +182,11 @@ export async function POST(req: Request) {
         estimationSource: geminiEst.estimationSource,
         rationale: geminiEst.rationale,
         sources: geminiEst.sources,
+        routeLegs: pickedOpt?.routeLegs,
       };
     } else {
       const portOptions = buildFallbackPortOptions({
+        originPort,
         country: destinationCountry,
         city: shippingAddress.city,
         originCoords,
@@ -187,6 +200,7 @@ export async function POST(req: Request) {
         domestic,
         importDutyPct: rule.importDutyPct,
         vatPct: rule.vatPct,
+        lang,
       });
       const picked =
         (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
@@ -213,7 +227,11 @@ export async function POST(req: Request) {
         hsCode: rule.hsCode,
         requiredDocs: rule.docs,
         estimationSource: 'haversine-distance-fallback',
-        rationale: `Perbandingan ${portOptions.length} pelabuhan/bandara terdekat dihitung dari koordinat nyata ke ${destCoords?.displayName || countryLabel}.`,
+        routeLegs: picked.routeLegs,
+        rationale:
+          lang === 'en'
+            ? `Compared ${portOptions.length} nearby routes from real coordinates to ${destCoords?.displayName || countryLabel} using ${picked.shippingMode} (${picked.carrierLabel}).`
+            : `Perbandingan ${portOptions.length} rute terdekat dihitung dari koordinat nyata ke ${destCoords?.displayName || countryLabel} memakai ${picked.shippingMode} (${picked.carrierLabel}).`,
       };
     }
 
@@ -224,7 +242,8 @@ export async function POST(req: Request) {
       incoterms,
       priority,
       shippingAddress,
-      liveEstimate
+      liveEstimate,
+      lang
     );
     return NextResponse.json({ quote });
   } catch (err) {

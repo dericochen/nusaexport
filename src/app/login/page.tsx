@@ -28,11 +28,11 @@ export default function LoginPage() {
         body: JSON.stringify({ identifier, password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Username/email atau password tidak sesuai');
+      if (!res.ok) throw new Error(data.error || t('Username/email atau password tidak sesuai', 'Invalid username/email or password'));
       router.push('/dashboard');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login gagal');
+      setError(err instanceof Error ? err.message : t('Login gagal', 'Sign in failed'));
     } finally {
       setBusy(false);
     }
@@ -81,7 +81,7 @@ export default function LoginPage() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="username atau nama@perusahaan.com"
+                placeholder={t('username atau nama@perusahaan.com', 'username or name@company.com')}
                 className="w-full rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-caramel focus:outline-none"
               />
             </div>
@@ -96,7 +96,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={setPassword}
-                placeholder="Masukkan password"
+                placeholder={t('Masukkan password', 'Enter password')}
               />
             </div>
             <MagneticWrap className="w-full" strength={0.14}>

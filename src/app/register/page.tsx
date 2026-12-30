@@ -14,35 +14,56 @@ type RegisterRole = 'buyer' | 'farmer';
 const ROLE_FIELDS: Record<
   RegisterRole,
   {
-    subtitle: string;
-    orgLabel: string;
-    orgPlaceholder: string;
+    subtitleId: string;
+    subtitleEn: string;
+    orgLabelId: string;
+    orgLabelEn: string;
+    orgPlaceholderId: string;
+    orgPlaceholderEn: string;
     orgRequired: boolean;
-    regionLabel: string;
-    regionPlaceholder: string;
-    bioLabel: string;
-    bioPlaceholder: string;
+    regionLabelId: string;
+    regionLabelEn: string;
+    regionPlaceholderId: string;
+    regionPlaceholderEn: string;
+    bioLabelId: string;
+    bioLabelEn: string;
+    bioPlaceholderId: string;
+    bioPlaceholderEn: string;
   }
 > = {
   buyer: {
-    subtitle: 'Belanja kopi asli Indonesia (satuan maupun jumlah besar) dengan ongkir & rute otomatis.',
-    orgLabel: 'Nama perusahaan / roastery (opsional)',
-    orgPlaceholder: 'Contoh: Nordic Bean Roastery GmbH (kosongkan jika perorangan)',
+    subtitleId: 'Belanja kopi asli Indonesia (satuan maupun jumlah besar) dengan ongkir & rute otomatis.',
+    subtitleEn: 'Buy authentic Indonesian coffee (sample or wholesale) with automatic shipping routes & rates.',
+    orgLabelId: 'Nama perusahaan / roastery (opsional)',
+    orgLabelEn: 'Company / roastery name (optional)',
+    orgPlaceholderId: 'Contoh: Nordic Bean Roastery GmbH (kosongkan jika perorangan)',
+    orgPlaceholderEn: 'e.g., Nordic Bean Roastery GmbH (leave blank if individual)',
     orgRequired: false,
-    regionLabel: 'Negara & kota tujuan',
-    regionPlaceholder: 'Contoh: Hamburg, Germany atau Bandung, Indonesia',
-    bioLabel: 'Deskripsi kebutuhan pembelian (opsional)',
-    bioPlaceholder: 'Contoh: Mencari Arabika single origin rutin 500 kg/bulan',
+    regionLabelId: 'Negara & kota tujuan',
+    regionLabelEn: 'Destination country & city',
+    regionPlaceholderId: 'Contoh: Hamburg, Germany atau Bandung, Indonesia',
+    regionPlaceholderEn: 'e.g., Hamburg, Germany or Bandung, Indonesia',
+    bioLabelId: 'Deskripsi kebutuhan pembelian (opsional)',
+    bioLabelEn: 'Buying requirements (optional)',
+    bioPlaceholderId: 'Contoh: Mencari Arabika single origin rutin 500 kg/bulan',
+    bioPlaceholderEn: 'e.g., Looking for single-origin Arabica 500 kg/month',
   },
   farmer: {
-    subtitle: 'Jual kopi langsung ke pembeli tanpa perantara, kelola stok, voucher nego, & kontrak harga tetap.',
-    orgLabel: 'Nama usaha / kebun / koperasi',
-    orgPlaceholder: 'Contoh: Koperasi Kopi Gayo Mandiri',
+    subtitleId: 'Jual kopi langsung ke pembeli tanpa perantara, kelola stok, voucher nego, & kontrak harga tetap.',
+    subtitleEn: 'Sell coffee directly to buyers without middlemen, manage stock, promo vouchers & fixed contracts.',
+    orgLabelId: 'Nama usaha / kebun / koperasi',
+    orgLabelEn: 'Business / farm / cooperative name',
+    orgPlaceholderId: 'Contoh: Koperasi Kopi Gayo Mandiri',
+    orgPlaceholderEn: 'e.g., Gayo Highland Coffee Cooperative',
     orgRequired: true,
-    regionLabel: 'Wilayah kebun / usaha',
-    regionPlaceholder: 'Contoh: Aceh Tengah, Aceh',
-    bioLabel: 'Deskripsi kebun, proses, & kapasitas',
-    bioPlaceholder: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl, Washed & Wet-Hulled',
+    regionLabelId: 'Wilayah kebun / usaha',
+    regionLabelEn: 'Farm / business region',
+    regionPlaceholderId: 'Contoh: Aceh Tengah, Aceh',
+    regionPlaceholderEn: 'e.g., Central Aceh, Indonesia',
+    bioLabelId: 'Deskripsi kebun, proses, & kapasitas',
+    bioLabelEn: 'Farm, process & capacity description',
+    bioPlaceholderId: 'Contoh: Arabika petik merah ketinggian 1.450 mdpl, Washed & Wet-Hulled',
+    bioPlaceholderEn: 'e.g., Red-cherry Arabica at 1,450 masl, Washed & Wet-Hulled',
   },
 };
 
@@ -84,11 +105,11 @@ function RegisterFormInner() {
         body: JSON.stringify(form),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Registrasi gagal');
+      if (!res.ok) throw new Error(data.error || t('Registrasi gagal', 'Registration failed'));
       router.push('/dashboard');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registrasi gagal');
+      setError(err instanceof Error ? err.message : t('Registrasi gagal', 'Registration failed'));
     } finally {
       setBusy(false);
     }
@@ -99,7 +120,7 @@ function RegisterFormInner() {
     <div className="p-7">
       <p className="font-mono text-xs text-caramel">{t('Pendaftaran akun baru', 'New account registration')}</p>
       <h1 className="mt-1 text-xl font-semibold text-ink">{t('Daftar ke NusaExport', 'Create your NusaExport account')}</h1>
-      <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{meta.subtitle}</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{t(meta.subtitleId, meta.subtitleEn)}</p>
 
       {error && (
         <div className="mt-4 rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-2 text-xs text-[#8a2f22]">
@@ -135,32 +156,32 @@ function RegisterFormInner() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">Nama lengkap</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{t('Nama lengkap', 'Full name')}</label>
             <input
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Contoh: Rahmat Hidayat"
+              placeholder={t('Contoh: Rahmat Hidayat', 'e.g., Alex Morgan')}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">{meta.orgLabel}</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{t(meta.orgLabelId, meta.orgLabelEn)}</label>
             <input
               required={meta.orgRequired}
               value={form.organization}
               onChange={(e) => setForm({ ...form, organization: e.target.value })}
-              placeholder={meta.orgPlaceholder}
+              placeholder={t(meta.orgPlaceholderId, meta.orgPlaceholderEn)}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">{meta.regionLabel}</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{t(meta.regionLabelId, meta.regionLabelEn)}</label>
             <input
               required
               value={form.region}
               onChange={(e) => setForm({ ...form, region: e.target.value })}
-              placeholder={meta.regionPlaceholder}
+              placeholder={t(meta.regionPlaceholderId, meta.regionPlaceholderEn)}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
@@ -171,21 +192,21 @@ function RegisterFormInner() {
               required
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="nama@perusahaan.com"
+              placeholder={t('nama@perusahaan.com', 'name@company.com')}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">Username (opsional)</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{t('Username (opsional)', 'Username (optional)')}</label>
             <input
               value={form.username}
               onChange={(e) => setForm({ ...form, username: e.target.value })}
-              placeholder="contoh: kopigayo.id"
+              placeholder={t('contoh: kopigayo.id', 'e.g., gayocoffee.id')}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-sm text-ink focus:border-caramel focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-ink-secondary">No. Telepon / WhatsApp</label>
+            <label className="mb-1 block text-xs text-ink-secondary">{t('No. Telepon / WhatsApp', 'Phone / WhatsApp')}</label>
             <input
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -202,18 +223,18 @@ function RegisterFormInner() {
             minLength={6}
             value={form.password}
             onChange={(val) => setForm({ ...form, password: val })}
-            placeholder="Minimal 6 karakter"
+            placeholder={t('Minimal 6 karakter', 'Minimum 6 characters')}
             className="w-full rounded-lg border border-border bg-canvas px-3 py-2 pr-10 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-ink-secondary">{meta.bioLabel}</label>
+          <label className="mb-1 block text-xs text-ink-secondary">{t(meta.bioLabelId, meta.bioLabelEn)}</label>
           <textarea
             rows={2}
             value={form.bio}
             onChange={(e) => setForm({ ...form, bio: e.target.value })}
-            placeholder={meta.bioPlaceholder}
+            placeholder={t(meta.bioPlaceholderId, meta.bioPlaceholderEn)}
             className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink focus:border-caramel focus:outline-none"
           />
         </div>
@@ -264,7 +285,7 @@ export default function RegisterPage() {
       </header>
 
       <div className="mx-auto my-auto w-full max-w-[540px] px-4 py-8 animate-fade-rise sm:px-6 sm:py-10">
-        <Suspense fallback={<div className="text-center text-sm text-ink-secondary">Memuat formulir...</div>}>
+        <Suspense fallback={<div className="text-center text-sm text-ink-secondary">{t('Memuat formulir...', 'Loading form...')}</div>}>
           <RegisterFormInner />
         </Suspense>
       </div>

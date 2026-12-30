@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ChatMessage, PurchaseOrder, SupplyContract, Voucher } from '@/lib/types';
+import { useLang } from './LanguageProvider';
 import { AppState, formatIdr, formatUsd, StatusBadge } from './ui';
 
 async function compressProofImage(file: File): Promise<string> {
@@ -48,6 +49,7 @@ async function compressProofImage(file: File): Promise<string> {
 }
 
 export function PdfGuideButton({ role }: { role: 'buyer' | 'seller' }) {
+  const { t } = useLang();
   return (
     <a
       href={`/api/guides/${role}`}
@@ -56,7 +58,7 @@ export function PdfGuideButton({ role }: { role: 'buyer' | 'seller' }) {
       className="inline-flex items-center gap-1.5 rounded-lg border border-caramel/50 bg-[#f2e4d0] px-3 py-1.5 text-xs font-semibold text-[#3f210e] hover:bg-[#e7d0ab]"
     >
       <FileDown className="h-3.5 w-3.5" />
-      Panduan {role === 'seller' ? 'Seller' : 'Buyer'} (PDF)
+      {role === 'seller' ? t('Panduan Seller (PDF)', 'Seller Guide (PDF)') : t('Panduan Buyer (PDF)', 'Buyer Guide (PDF)')}
     </a>
   );
 }
@@ -73,6 +75,7 @@ export function BuyerOrderExtras({
   onChanged: () => Promise<void>;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { lang, t } = useLang();
   const [busy, setBusy] = useState(false);
   const [senderName, setSenderName] = useState(state.currentUser?.name || '');
   const [proofImg, setProofImg] = useState<string>('');
@@ -92,7 +95,7 @@ export function BuyerOrderExtras({
 
   async function submitTransferProof(e: React.FormEvent) {
     e.preventDefault();
-    if (!proofImg) return onFeedback('err', 'Unggah foto bukti transfer terlebih dahulu.');
+    if (!proofImg) return onFeedback('err', t('Unggah foto bukti transfer terlebih dahulu.', 'Please upload a bank transfer receipt first.'));
     setBusy(true);
     try {
       const res = await fetch(`/api/orders/${order.id}/payment`, {
@@ -101,12 +104,12 @@ export function BuyerOrderExtras({
         body: JSON.stringify({ action: 'SUBMIT_PROOF', proofImage: proofImg, senderName }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal mengirim bukti transfer');
-      onFeedback('ok', 'Bukti transfer tersimpan & dapat dilihat Seller serta Admin.');
+      if (!res.ok) throw new Error(d.error || t('Gagal mengirim bukti transfer', 'Failed to submit transfer proof'));
+      onFeedback('ok', t('Bukti transfer tersimpan & dapat dilihat Seller serta Admin.', 'Transfer proof saved and shared with Seller and Admin.'));
       setProofImg('');
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -118,14 +121,14 @@ export function BuyerOrderExtras({
       const res = await fetch(`/api/orders/${order.id}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'Dibatalkan oleh Buyer sebelum packing' }),
+        body: JSON.stringify({ reason: lang === 'en' ? 'Cancelled by Buyer before packing' : 'Dibatalkan oleh Buyer sebelum packing' }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal membatalkan pesanan');
-      onFeedback('ok', 'Pesanan berhasil dibatalkan dan stok dikembalikan.');
+      if (!res.ok) throw new Error(d.error || t('Gagal membatalkan pesanan', 'Failed to cancel order'));
+      onFeedback('ok', t('Pesanan berhasil dibatalkan dan stok dikembalikan.', 'Order cancelled and stock restored.'));
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -141,12 +144,12 @@ export function BuyerOrderExtras({
         body: JSON.stringify({ action: 'REQUEST_REFUND', reason: refundReason, mutationProofImage: refundProof }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal mengajukan refund');
-      onFeedback('ok', 'Pengajuan refund dikirim ke Admin beserta bukti.');
+      if (!res.ok) throw new Error(d.error || t('Gagal mengajukan refund', 'Failed to submit refund request'));
+      onFeedback('ok', t('Pengajuan refund dikirim ke Admin beserta bukti.', 'Refund request submitted to Admin with proof.'));
       setShowRefund(false);
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -162,12 +165,12 @@ export function BuyerOrderExtras({
         body: JSON.stringify({ rating, comment, batchId: order.allocations[0]?.batchId }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal mengirim ulasan');
-      onFeedback('ok', 'Terima kasih! Ulasan Anda sudah tampil di detail produk.');
+      if (!res.ok) throw new Error(d.error || t('Gagal mengirim ulasan', 'Failed to submit review'));
+      onFeedback('ok', t('Terima kasih! Ulasan Anda sudah tampil di detail produk.', 'Thank you! Your review is now live on the product page.'));
       setComment('');
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -185,7 +188,7 @@ export function BuyerOrderExtras({
         )}
         {order.contractId && (
           <span className="rounded bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-bold text-accent">
-            Harga Kontrak Terkunci
+            {t('Harga Kontrak Terkunci', 'Locked Contract Price')}
           </span>
         )}
       </div>
@@ -193,13 +196,19 @@ export function BuyerOrderExtras({
       {/* Gate payment behind buyer review (Gate 1) AND seller stock confirmation (Gate 2) */}
       {order.status === 'AWAITING_EXPORTER' && (
         <div className="rounded-xl border border-caramel/35 bg-[#fdf6e7] px-3 py-2 text-[11px] text-[#5c3318]">
-          <strong>Langkah selanjutnya:</strong> periksa alamat lengkap, pelabuhan/kurir tujuan, dan estimasi biaya di atas.
-          Formulir pembayaran baru dibuka setelah pesanan dan stok penjual dikonfirmasi.
+          <strong>{t('Langkah selanjutnya:', 'Next step:')}</strong>{' '}
+          {t(
+            'periksa alamat lengkap, pelabuhan/kurir tujuan, dan estimasi biaya di atas. Formulir pembayaran baru dibuka setelah pesanan dan stok penjual dikonfirmasi.',
+            'review your full address, destination port/carrier, route steps, and cost estimate above. Payment unlocks once both you and the seller confirm stock.'
+          )}
         </div>
       )}
       {order.status === 'AWAITING_SUPPLIERS' && (
         <div className="rounded-xl border border-border bg-surface px-3 py-2 text-[11px] text-ink-secondary">
-          Menunggu penjual mengonfirmasi ketersediaan stok. Formulir transfer bank akan muncul otomatis setelah stok disetujui.
+          {t(
+            'Menunggu penjual mengonfirmasi ketersediaan stok. Formulir transfer bank akan muncul otomatis setelah stok disetujui.',
+            'Waiting for the seller to confirm stock availability. The bank transfer form will appear automatically once approved.'
+          )}
         </div>
       )}
 
@@ -207,12 +216,15 @@ export function BuyerOrderExtras({
       {['APPROVED_READY', 'EXPORTED'].includes(order.status) && !order.paymentProof && (
         <form onSubmit={submitTransferProof} className="space-y-2 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-3">
           <p className="font-bold text-[#3f210e]">
-            Pembayaran Transfer Bank · Total {formatIdr(order.totalIdr)} ({formatUsd(order.totalUsd)})
+            {t('Pembayaran Transfer Bank', 'Bank Transfer Payment')} · Total {formatIdr(order.totalIdr)} ({formatUsd(order.totalUsd)})
           </p>
           <p className="text-[11px] text-[#5c3318]">
             {order.allocations.length > 1
-              ? `Pesanan lintas ${order.allocations.length} penjual — transfer sesuai alokasi rekening masing-masing Seller atau konsolidasi:`
-              : 'Rekening Seller:'}
+              ? t(
+                  `Pesanan lintas ${order.allocations.length} penjual — transfer sesuai alokasi rekening masing-masing Seller atau konsolidasi:`,
+                  `Multi-seller order (${order.allocations.length} sellers) — transfer per seller allocation below:`
+                )
+              : t('Rekening Seller:', 'Seller Bank Account:')}
           </p>
           <div className="space-y-1 text-[11px] text-[#5c3318]">
             {Array.from(new Set(order.allocations.map((a) => a.supplierId))).map((sid) => {
@@ -224,8 +236,8 @@ export function BuyerOrderExtras({
                 <div key={sid} className="rounded bg-white/80 px-2.5 py-1.5">
                   <strong>{s?.organization || order.allocations.find((a) => a.supplierId === sid)?.supplierName}</strong>
                   {' — '}
-                  {s?.bankName || 'BCA'} · <strong className="font-mono">{s?.bankAccountNo || '(menunggu Seller isi rekening)'}</strong>{' '}
-                  a.n. <strong>{s?.bankAccountName || s?.organization || 'Seller'}</strong> ({formatUsd(subUsd)})
+                  {s?.bankName || 'BCA'} · <strong className="font-mono">{s?.bankAccountNo || t('(menunggu Seller isi rekening)', '(awaiting Seller bank account)')}</strong>{' '}
+                  {t('a.n.', 'acct.')} <strong>{s?.bankAccountName || s?.organization || 'Seller'}</strong> ({formatUsd(subUsd)})
                 </div>
               );
             })}
@@ -234,12 +246,12 @@ export function BuyerOrderExtras({
             <input
               value={senderName}
               onChange={(e) => setSenderName(e.target.value)}
-              placeholder="Nama pengirim di rekening"
+              placeholder={t('Nama pengirim di rekening', 'Sender account name')}
               className="flex-1 min-w-[160px] rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
             />
             <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-caramel bg-white px-3 py-1.5 text-[11px] font-semibold text-[#5c3318]">
               <Upload className="h-3.5 w-3.5" />
-              {proofImg ? 'Bukti siap ✓' : 'Unggah bukti TF'}
+              {proofImg ? t('Bukti siap ✓', 'Receipt ready ✓') : t('Unggah bukti TF', 'Upload receipt')}
               <input
                 type="file"
                 accept="image/*"
@@ -250,7 +262,7 @@ export function BuyerOrderExtras({
                   try {
                     setProofImg(await compressProofImage(f));
                   } catch (err) {
-                    onFeedback('err', err instanceof Error ? err.message : 'Gagal baca gambar');
+                    onFeedback('err', err instanceof Error ? err.message : t('Gagal baca gambar', 'Failed to read image'));
                   }
                 }}
               />
@@ -260,7 +272,7 @@ export function BuyerOrderExtras({
               disabled={busy || !proofImg}
               className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
             >
-              Kirim Bukti Transfer
+              {t('Kirim Bukti Transfer', 'Submit Transfer Proof')}
             </button>
           </div>
         </form>
@@ -270,16 +282,21 @@ export function BuyerOrderExtras({
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-2.5">
           <img
             src={order.paymentProof.proofImage}
-            alt="Bukti Transfer"
+            alt={t('Bukti Transfer', 'Transfer Receipt')}
             className="h-14 w-20 rounded-md border border-border object-cover"
           />
           <div className="text-[11px]">
-            <p className="font-bold text-ink">Bukti Transfer Terkirim ({order.paymentProof.bankName})</p>
+            <p className="font-bold text-ink">
+              {t('Bukti Transfer Terkirim', 'Transfer Proof Submitted')} ({order.paymentProof.bankName})
+            </p>
             <p className="font-mono text-ink-muted">
-              Waktu sistem: {new Date(order.paymentProof.paidAt).toLocaleString('id-ID')}
+              {t('Waktu sistem:', 'System timestamp:')}{' '}
+              {new Date(order.paymentProof.paidAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')}
             </p>
             {order.dispute?.adminNote && (
-              <p className="mt-0.5 text-[#5c3318]">Keputusan Admin: {order.dispute.adminNote}</p>
+              <p className="mt-0.5 text-[#5c3318]">
+                {t('Keputusan Admin:', 'Admin Decision:')} {order.dispute.adminNote}
+              </p>
             )}
           </div>
         </div>
@@ -294,11 +311,14 @@ export function BuyerOrderExtras({
             onClick={handleCancel}
             className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22] hover:bg-[#f2dedb]"
           >
-            Batalkan Pesanan
+            {t('Batalkan Pesanan', 'Cancel Order')}
           </button>
         ) : order.status !== 'CANCELLED' && order.status !== 'REJECTED' ? (
           <span className="text-[11px] text-ink-muted">
-            Pembatalan terkunci karena Seller sudah mulai packing/pengiriman.
+            {t(
+              'Pembatalan terkunci karena Seller sudah mulai packing/pengiriman.',
+              'Cancellation locked because Seller has started packing/shipping.'
+            )}
           </span>
         ) : null}
 
@@ -308,26 +328,28 @@ export function BuyerOrderExtras({
             onClick={() => setShowRefund((v) => !v)}
             className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[11px] font-semibold text-ink-secondary hover:border-caramel"
           >
-            Ajukan Refund
+            {t('Ajukan Refund', 'Request Refund')}
           </button>
         )}
       </div>
 
       {showRefund && (
         <form onSubmit={handleRefund} className="space-y-2 rounded-xl border border-[#e7cbc6] bg-[#f9ebe9] p-3">
-          <p className="font-bold text-[#8a2f22]">Form Pengajuan Refund (Wajib Bukti ke Admin)</p>
+          <p className="font-bold text-[#8a2f22]">
+            {t('Form Pengajuan Refund (Wajib Bukti ke Admin)', 'Refund Request Form (Evidence Required for Admin)')}
+          </p>
           <textarea
             required
             rows={2}
             value={refundReason}
             onChange={(e) => setRefundReason(e.target.value)}
-            placeholder="Jelaskan alasan refund..."
+            placeholder={t('Jelaskan alasan refund...', 'Explain your refund reason...')}
             className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
           />
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-[#9b2c20] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22]">
               <Upload className="h-3.5 w-3.5" />
-              {refundProof ? 'Foto bukti siap ✓' : 'Unggah bukti foto/mutasi'}
+              {refundProof ? t('Foto bukti siap ✓', 'Proof image ready ✓') : t('Unggah bukti foto/mutasi', 'Upload photo/statement proof')}
               <input
                 type="file"
                 accept="image/*"
@@ -338,7 +360,7 @@ export function BuyerOrderExtras({
                   try {
                     setRefundProof(await compressProofImage(f));
                   } catch (err) {
-                    onFeedback('err', err instanceof Error ? err.message : 'Gagal baca gambar');
+                    onFeedback('err', err instanceof Error ? err.message : t('Gagal baca gambar', 'Failed to read image'));
                   }
                 }}
               />
@@ -348,7 +370,7 @@ export function BuyerOrderExtras({
               disabled={busy || !refundProof}
               className="rounded-lg bg-[#9b2c20] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
             >
-              Kirim Refund ke Admin
+              {t('Kirim Refund ke Admin', 'Send Refund to Admin')}
             </button>
           </div>
         </form>
@@ -358,7 +380,7 @@ export function BuyerOrderExtras({
       {order.shipmentStage === 'DELIVERED' && !order.reviewedAt && (
         <form onSubmit={handleReview} className="space-y-2 rounded-xl border border-accent/30 bg-accent-soft/60 p-3">
           <p className="flex items-center gap-1.5 font-bold text-accent">
-            <Star className="h-3.5 w-3.5 fill-caramel text-caramel" /> Beri Ulasan &amp; Rating Produk
+            <Star className="h-3.5 w-3.5 fill-caramel text-caramel" /> {t('Beri Ulasan & Rating Produk', 'Rate & Review Product')}
           </p>
           <div className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -376,7 +398,7 @@ export function BuyerOrderExtras({
             required
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Ceritakan kualitas biji kopi & kecepatan pengiriman..."
+            placeholder={t('Ceritakan kualitas biji kopi & kecepatan pengiriman...', 'Share bean quality & delivery experience...')}
             className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
           />
           <button
@@ -384,7 +406,7 @@ export function BuyerOrderExtras({
             disabled={busy}
             className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
           >
-            Kirim Ulasan
+            {t('Kirim Ulasan', 'Submit Review')}
           </button>
         </form>
       )}
@@ -402,6 +424,7 @@ export function SellerPaymentActionPanel({
   onChanged: () => Promise<void>;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { lang, t } = useLang();
   const [busy, setBusy] = useState(false);
   const [openDispute, setOpenDispute] = useState(false);
   const [reason, setReason] = useState('');
@@ -410,7 +433,7 @@ export function SellerPaymentActionPanel({
   if (!order.paymentProof) {
     return (
       <p className="mt-2 rounded-lg bg-canvas px-3 py-1.5 text-[11px] text-ink-muted">
-        Menunggu Buyer mengunggah bukti transfer.
+        {t('Menunggu Buyer mengunggah bukti transfer.', 'Waiting for Buyer to upload bank transfer proof.')}
       </p>
     );
   }
@@ -426,11 +449,11 @@ export function SellerPaymentActionPanel({
         body: JSON.stringify({ action: 'VERIFY_RECEIVED' }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal');
-      onFeedback('ok', 'Dana transfer dikonfirmasi masuk.');
+      if (!res.ok) throw new Error(d.error || t('Gagal', 'Failed'));
+      onFeedback('ok', t('Dana transfer dikonfirmasi masuk.', 'Bank transfer confirmed received.'));
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -439,7 +462,13 @@ export function SellerPaymentActionPanel({
   async function submitDispute(e: React.FormEvent) {
     e.preventDefault();
     if (!mutationImg) {
-      return onFeedback('err', 'Wajib unggah bukti mutasi rekening bank sebelum melapor ke Admin.');
+      return onFeedback(
+        'err',
+        t(
+          'Wajib unggah bukti mutasi rekening bank sebelum melapor ke Admin.',
+          'You must upload your bank statement proof before reporting to Admin.'
+        )
+      );
     }
     setBusy(true);
     try {
@@ -449,12 +478,18 @@ export function SellerPaymentActionPanel({
         body: JSON.stringify({ action: 'DISPUTE_NOT_RECEIVED', reason, mutationProofImage: mutationImg }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal');
-      onFeedback('ok', 'Laporan & bukti mutasi rekening berhasil dikirim ke Admin untuk diperiksa.');
+      if (!res.ok) throw new Error(d.error || t('Gagal', 'Failed'));
+      onFeedback(
+        'ok',
+        t(
+          'Laporan & bukti mutasi rekening berhasil dikirim ke Admin untuk diperiksa.',
+          'Dispute report & bank statement sent to Admin for review.'
+        )
+      );
       setOpenDispute(false);
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -466,13 +501,16 @@ export function SellerPaymentActionPanel({
         <div className="flex items-start gap-2.5">
           <img
             src={order.paymentProof.proofImage}
-            alt="Bukti TF Buyer"
+            alt={t('Bukti TF Buyer', 'Buyer Transfer Proof')}
             className="h-14 w-20 rounded border border-border object-cover"
           />
           <div>
-            <p className="font-bold text-ink">Bukti Transfer dari {order.paymentProof.senderName || order.buyerName}</p>
+            <p className="font-bold text-ink">
+              {t('Bukti Transfer dari', 'Transfer Proof from')} {order.paymentProof.senderName || order.buyerName}
+            </p>
             <p className="font-mono text-[11px] text-ink-secondary">
-              {formatIdr(order.paymentProof.amountIdr)} · {paidDate.toLocaleDateString('id-ID')} {paidDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+              {formatIdr(order.paymentProof.amountIdr)} · {paidDate.toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID')}{' '}
+              {paidDate.toLocaleTimeString(lang === 'en' ? 'en-US' : 'id-ID', { hour: '2-digit', minute: '2-digit' })}
             </p>
             <div className="mt-1">
               <StatusBadge status={order.paymentStatus || 'WAITING_SELLER_CHECK'} />
@@ -487,14 +525,14 @@ export function SellerPaymentActionPanel({
               onClick={verifyReceived}
               className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white"
             >
-              Dana Masuk ✓
+              {t('Dana Masuk ✓', 'Funds Received ✓')}
             </button>
             <button
               type="button"
               onClick={() => setOpenDispute((v) => !v)}
               className="rounded-lg border border-[#9b2c20] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#9b2c20]"
             >
-              Dana Belum Masuk (Wajib Bukti)
+              {t('Dana Belum Masuk (Wajib Bukti)', 'Funds Not Received (Proof Required)')}
             </button>
           </div>
         )}
@@ -503,15 +541,16 @@ export function SellerPaymentActionPanel({
       {openDispute && (
         <form onSubmit={submitDispute} className="space-y-2 border-t border-caramel/40 pt-2.5">
           <p className="flex items-center gap-1.5 font-bold text-[#8a2f22]">
-            <ShieldAlert className="h-4 w-4" /> Form Sanggahan Dana Belum Masuk (Otomatis ke Admin)
+            <ShieldAlert className="h-4 w-4" />{' '}
+            {t('Form Sanggahan Dana Belum Masuk (Otomatis ke Admin)', 'Unreceived Funds Dispute Form (Sent to Admin)')}
           </p>
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div className="rounded bg-white px-2.5 py-1.5">
-              <span className="text-ink-muted">Tanggal TX (otomatis sistem): </span>
+              <span className="text-ink-muted">{t('Tanggal TX (otomatis sistem):', 'TX Date (system):')} </span>
               <span className="font-mono font-bold">{paidDate.toISOString().slice(0, 10)}</span>
             </div>
             <div className="rounded bg-white px-2.5 py-1.5">
-              <span className="text-ink-muted">Jam TX (otomatis sistem): </span>
+              <span className="text-ink-muted">{t('Jam TX (otomatis sistem):', 'TX Time (system):')} </span>
               <span className="font-mono font-bold">{paidDate.toISOString().slice(11, 16)} UTC</span>
             </div>
           </div>
@@ -520,13 +559,13 @@ export function SellerPaymentActionPanel({
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Jelaskan hasil pengecekan mutasi rekening Anda..."
+            placeholder={t('Jelaskan hasil pengecekan mutasi rekening Anda...', 'Describe what your bank statement shows...')}
             className="w-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
           />
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-[#9b2c20] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#9b2c20]">
               <Upload className="h-3.5 w-3.5" />
-              {mutationImg ? 'Mutasi rekening siap ✓' : 'Unggah Bukti Mutasi Rekening'}
+              {mutationImg ? t('Mutasi rekening siap ✓', 'Bank statement ready ✓') : t('Unggah Bukti Mutasi Rekening', 'Upload Bank Statement Proof')}
               <input
                 type="file"
                 accept="image/*"
@@ -537,7 +576,7 @@ export function SellerPaymentActionPanel({
                   try {
                     setMutationImg(await compressProofImage(f));
                   } catch (err) {
-                    onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+                    onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
                   }
                 }}
               />
@@ -547,7 +586,7 @@ export function SellerPaymentActionPanel({
               disabled={busy || !mutationImg}
               className="rounded-lg bg-[#9b2c20] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
             >
-              Kirim ke Admin
+              {t('Kirim ke Admin', 'Submit to Admin')}
             </button>
           </div>
         </form>
@@ -566,6 +605,7 @@ export function AdminDisputePanel({
   onChanged: () => Promise<void>;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { t } = useLang();
   const [note, setNote] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -582,11 +622,16 @@ export function AdminDisputePanel({
         body: JSON.stringify({ action, adminNote: note[orderId] || '' }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal');
-      onFeedback('ok', action === 'ADMIN_APPROVE_PAYMENT' ? 'Pembayaran dinyatakan sah.' : 'Refund disetujui.');
+      if (!res.ok) throw new Error(d.error || t('Gagal', 'Failed'));
+      onFeedback(
+        'ok',
+        action === 'ADMIN_APPROVE_PAYMENT'
+          ? t('Pembayaran dinyatakan sah.', 'Payment marked as verified.')
+          : t('Refund disetujui.', 'Refund approved.')
+      );
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -595,11 +640,12 @@ export function AdminDisputePanel({
   return (
     <section className="rounded-xl border border-border bg-surface p-6">
       <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <AlertTriangle className="h-4 w-4 text-[#9b2c20]" /> Pusat Pemeriksaan Bukti Transfer &amp; Refund ({disputes.length})
+        <AlertTriangle className="h-4 w-4 text-[#9b2c20]" />{' '}
+        {t('Pusat Pemeriksaan Bukti Transfer & Refund', 'Transfer Proof & Refund Resolution Center')} ({disputes.length})
       </h2>
       {disputes.length === 0 ? (
         <p className="mt-3 rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
-          Tidak ada sengketa pembayaran atau pengajuan refund terbuka.
+          {t('Tidak ada sengketa pembayaran atau pengajuan refund terbuka.', 'No open payment disputes or refund requests.')}
         </p>
       ) : (
         <div className="mt-4 space-y-4">
@@ -612,22 +658,28 @@ export function AdminDisputePanel({
                 <StatusBadge status={o.paymentStatus || 'DISPUTED_NOT_RECEIVED'} />
               </div>
               <p className="mt-1 text-ink-secondary">
-                Pelapor: <strong>{o.dispute?.raisedByName}</strong> ({o.dispute?.raisedByRole}) · Tx:{' '}
+                {t('Pelapor:', 'Reporter:')} <strong>{o.dispute?.raisedByName}</strong> ({o.dispute?.raisedByRole}) · Tx:{' '}
                 <span className="font-mono">{o.dispute?.transactionDate} {o.dispute?.transactionTime}</span>
               </p>
-              <p className="mt-1 font-medium text-[#7f2016]">Alasan: {o.dispute?.reason}</p>
+              <p className="mt-1 font-medium text-[#7f2016]">
+                {t('Alasan:', 'Reason:')} {o.dispute?.reason}
+              </p>
 
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-border bg-white p-2">
-                  <p className="mb-1 text-[10px] font-bold uppercase text-ink-muted">Bukti Transfer Buyer</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase text-ink-muted">
+                    {t('Bukti Transfer Buyer', 'Buyer Transfer Proof')}
+                  </p>
                   {o.paymentProof?.proofImage && (
-                    <img src={o.paymentProof.proofImage} alt="Bukti Buyer" className="h-40 w-full rounded object-contain bg-canvas" />
+                    <img src={o.paymentProof.proofImage} alt={t('Bukti Buyer', 'Buyer Proof')} className="h-40 w-full rounded object-contain bg-canvas" />
                   )}
                 </div>
                 <div className="rounded-lg border border-border bg-white p-2">
-                  <p className="mb-1 text-[10px] font-bold uppercase text-ink-muted">Bukti Mutasi / Foto Pelapor</p>
+                  <p className="mb-1 text-[10px] font-bold uppercase text-ink-muted">
+                    {t('Bukti Mutasi / Foto Pelapor', 'Reporter Bank Statement / Photo')}
+                  </p>
                   {o.dispute?.mutationProofImage && (
-                    <img src={o.dispute.mutationProofImage} alt="Bukti Mutasi" className="h-40 w-full rounded object-contain bg-canvas" />
+                    <img src={o.dispute.mutationProofImage} alt={t('Bukti Mutasi', 'Statement Proof')} className="h-40 w-full rounded object-contain bg-canvas" />
                   )}
                 </div>
               </div>
@@ -636,7 +688,7 @@ export function AdminDisputePanel({
                 <input
                   value={note[o.id] || ''}
                   onChange={(e) => setNote({ ...note, [o.id]: e.target.value })}
-                  placeholder="Catatan keputusan Admin..."
+                  placeholder={t('Catatan keputusan Admin...', 'Admin decision note...')}
                   className="flex-1 min-w-[180px] rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs"
                 />
                 <button
@@ -645,7 +697,7 @@ export function AdminDisputePanel({
                   onClick={() => resolve(o.id, 'ADMIN_APPROVE_PAYMENT')}
                   className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  Transfer Sah (Lanjut Kirim)
+                  {t('Transfer Sah (Lanjut Kirim)', 'Approve Transfer (Proceed)')}
                 </button>
                 <button
                   type="button"
@@ -653,7 +705,7 @@ export function AdminDisputePanel({
                   onClick={() => resolve(o.id, 'ADMIN_RESOLVE_REFUND')}
                   className="rounded-lg bg-[#9b2c20] px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  Setujui Refund Buyer
+                  {t('Setujui Refund Buyer', 'Approve Buyer Refund')}
                 </button>
               </div>
             </div>
@@ -670,6 +722,7 @@ export function VoucherManagerPanel({
 }: {
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { t } = useLang();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
@@ -723,12 +776,18 @@ export function VoucherManagerPanel({
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal membuat voucher');
-      onFeedback('ok', `Voucher ${d.voucher.code} berhasil dibuat (anti-bentrok checkout bersamaan).`);
+      if (!res.ok) throw new Error(d.error || t('Gagal membuat voucher', 'Failed to create voucher'));
+      onFeedback(
+        'ok',
+        t(
+          `Voucher ${d.voucher.code} berhasil dibuat (anti-bentrok checkout bersamaan).`,
+          `Voucher ${d.voucher.code} created with atomic concurrent-checkout protection.`
+        )
+      );
       setForm({ ...form, code: '', description: '' });
       await load();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -743,22 +802,25 @@ export function VoucherManagerPanel({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <form onSubmit={createVoucher} className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <TicketPercent className="h-4 w-4 text-accent" /> Buat Voucher Nego Buyer
+          <TicketPercent className="h-4 w-4 text-accent" /> {t('Buat Voucher Nego Buyer', 'Create Buyer Negotiation Voucher')}
         </h2>
         <p className="text-xs text-ink-secondary">
-          Jika diset 1× pakai dan 2 pembeli checkout bersamaan, sistem otomatis menolak salah satunya.
+          {t(
+            'Jika diset 1× pakai dan 2 pembeli checkout bersamaan, sistem otomatis menolak salah satunya.',
+            'If set to 1 use and 2 buyers check out simultaneously, atomic locks reject the second one.'
+          )}
         </p>
         <input
           required
           value={form.code}
           onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-          placeholder="Kode voucher (cth: NEGO-LUKAS1)"
+          placeholder={t('Kode voucher (cth: NEGO-LUKAS1)', 'Voucher code (e.g., NEGO-LUKAS1)')}
           className="w-full rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs uppercase"
         />
         <input
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
-          placeholder="Keterangan singkat (opsional)"
+          placeholder={t('Keterangan singkat (opsional)', 'Short note (optional)')}
           className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
         />
         <div className="grid grid-cols-2 gap-2">
@@ -767,8 +829,8 @@ export function VoucherManagerPanel({
             onChange={(e) => setForm({ ...form, discountType: e.target.value as 'PERCENT' | 'FIXED_USD' })}
             className="rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
           >
-            <option value="PERCENT">Persen (%)</option>
-            <option value="FIXED_USD">Potongan Tetap ($ USD)</option>
+            <option value="PERCENT">{t('Persen (%)', 'Percent (%)')}</option>
+            <option value="FIXED_USD">{t('Potongan Tetap ($ USD)', 'Fixed Discount ($ USD)')}</option>
           </select>
           <input
             type="number"
@@ -776,11 +838,11 @@ export function VoucherManagerPanel({
             required
             value={form.discountValue}
             onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
-            placeholder="Nilai diskon"
+            placeholder={t('Nilai diskon', 'Discount value')}
             className="rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs"
           />
           <div>
-            <label className="text-[10px] text-ink-muted">Maks. pemakaian</label>
+            <label className="text-[10px] text-ink-muted">{t('Maks. pemakaian', 'Max total uses')}</label>
             <input
               type="number"
               min={1}
@@ -790,7 +852,7 @@ export function VoucherManagerPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted">Maks. user unik</label>
+            <label className="text-[10px] text-ink-muted">{t('Maks. user unik', 'Max unique buyers')}</label>
             <input
               type="number"
               min={1}
@@ -800,7 +862,7 @@ export function VoucherManagerPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted">Min. berat (kg)</label>
+            <label className="text-[10px] text-ink-muted">{t('Min. berat (kg)', 'Min. weight (kg)')}</label>
             <input
               type="number"
               min={1}
@@ -810,7 +872,7 @@ export function VoucherManagerPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted">Masa berlaku (hari)</label>
+            <label className="text-[10px] text-ink-muted">{t('Masa berlaku (hari)', 'Valid for (days)')}</label>
             <input
               type="number"
               min={1}
@@ -825,14 +887,18 @@ export function VoucherManagerPanel({
           disabled={busy}
           className="w-full rounded-lg bg-accent py-2 text-xs font-semibold text-white"
         >
-          Terbitkan Voucher
+          {t('Terbitkan Voucher', 'Issue Voucher')}
         </button>
       </form>
 
       <div className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-7">
-        <h3 className="text-base font-semibold text-ink">Voucher Aktif ({vouchers.length})</h3>
+        <h3 className="text-base font-semibold text-ink">
+          {t('Voucher Aktif', 'Active Vouchers')} ({vouchers.length})
+        </h3>
         {vouchers.length === 0 ? (
-          <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">Belum ada voucher dibuat.</p>
+          <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
+            {t('Belum ada voucher dibuat.', 'No vouchers created yet.')}
+          </p>
         ) : (
           vouchers.map((v) => (
             <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas p-3 text-xs">
@@ -844,7 +910,7 @@ export function VoucherManagerPanel({
                   </span>
                 </p>
                 <p className="text-[11px] text-ink-secondary">
-                  Terpakai {v.usedCount}/{v.maxUses} · Maks. {v.maxUsers} user · Min. {v.minQtyKg || 1} kg
+                  {t('Terpakai', 'Used')} {v.usedCount}/{v.maxUses} · {t('Maks.', 'Max')} {v.maxUsers} {t('user', 'buyers')} · Min. {v.minQtyKg || 1} kg
                 </p>
               </div>
               <button type="button" onClick={() => del(v.id)} className="text-ink-muted hover:text-[#9b2c20]">
@@ -872,6 +938,7 @@ export function ChatTranslatePanel({
   initialDraft?: string;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { lang, t } = useLang();
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
   const [threads, setThreads] = useState<
@@ -889,8 +956,16 @@ export function ChatTranslatePanel({
     ? state.processedBatches.find((b) => b.id === attachedBatchId) || null
     : null;
   const quickQuestions = isSeller
-    ? ['Stok siap kirim minggu ini.', 'Untuk order grosir tersedia diskon tambahan.', 'Silakan ajukan kontrak harga tetap jika rutin.']
-    : ['Halo, apakah stok ini masih tersedia?', 'Bisa nego harga untuk pembelian grosir?', 'Estimasi kirim ke alamat saya berapa hari?'];
+    ? [
+        t('Stok siap kirim minggu ini.', 'Stock is ready to ship this week.'),
+        t('Untuk order grosir tersedia diskon tambahan.', 'Extra bulk discounts are available for wholesale orders.'),
+        t('Silakan ajukan kontrak harga tetap jika rutin.', 'Feel free to propose a fixed-price annual contract.'),
+      ]
+    : [
+        t('Halo, apakah stok ini masih tersedia?', 'Hi, is this coffee stock still available?'),
+        t('Bisa nego harga untuk pembelian grosir?', 'Can we negotiate a wholesale bulk price?'),
+        t('Estimasi kirim ke alamat saya berapa hari?', 'How many days is delivery to my address?'),
+      ];
 
   // Only show users who already have real chat messages, plus an active deep-link target if opened from Marketplace/Store/Order.
   const visibleThreads = React.useMemo(() => {
@@ -902,14 +977,14 @@ export function ChatTranslatePanel({
           partnerId: targetUser.id,
           partnerName: targetUser.name,
           partnerOrg: targetUser.organization || targetUser.name,
-          lastMessage: 'Percakapan baru',
+          lastMessage: lang === 'en' ? 'New conversation' : 'Percakapan baru',
           lastAt: '',
           count: 0,
         });
       }
     }
     return list;
-  }, [threads, initialPartnerId, state.users]);
+  }, [threads, initialPartnerId, state.users, lang]);
 
   const loadThreadsAndMsgs = useCallback(async (activeId?: string) => {
     const qs = activeId ? `?partnerId=${encodeURIComponent(activeId)}` : '';
@@ -977,11 +1052,11 @@ export function ChatTranslatePanel({
         body: JSON.stringify({ recipientId: partnerId, text, batchId: attachedBatchId }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal mengirim pesan');
+      if (!res.ok) throw new Error(d.error || t('Gagal mengirim pesan', 'Failed to send message'));
       setText('');
       await loadThreadsAndMsgs(partnerId);
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -992,10 +1067,13 @@ export function ChatTranslatePanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-            <MessageSquare className="h-4 w-4 text-accent" /> Chat &amp; Terjemahan AI Otomatis
+            <MessageSquare className="h-4 w-4 text-accent" /> {t('Chat & Terjemahan AI Otomatis', 'Chat & Automatic AI Translation')}
           </h2>
           <p className="text-xs text-ink-secondary">
-            AI otomatis mendeteksi bahasa (Jerman, Jepang, Inggris, dll.) lalu menerjemahkan ke bahasa akun penerima ({me?.preferredLang === 'en' ? 'English' : 'Indonesia'}).
+            {t(
+              `AI otomatis mendeteksi bahasa (Jerman, Jepang, Inggris, dll.) lalu menerjemahkan ke bahasa akun penerima (${me?.preferredLang === 'en' ? 'English' : 'Indonesia'}).`,
+              `AI automatically detects languages (German, Japanese, Indonesian, etc.) and translates into the recipient's account language (${me?.preferredLang === 'en' ? 'English' : 'Indonesian'}).`
+            )}
           </p>
         </div>
         {visibleThreads.length > 0 && (
@@ -1005,30 +1083,36 @@ export function ChatTranslatePanel({
             className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] font-semibold"
           >
             <Languages className="h-3.5 w-3.5 text-caramel" />
-            {showOriginal ? 'Tampilkan Terjemahan' : 'Tampilkan Asli'}
+            {showOriginal ? t('Tampilkan Terjemahan', 'Show Translated') : t('Tampilkan Asli', 'Show Original')}
           </button>
         )}
       </div>
 
       {!threadsLoaded ? (
         <div className="mt-4 rounded-xl border border-border bg-canvas p-8 text-center text-xs text-ink-muted">
-          Memuat percakapan...
+          {t('Memuat percakapan...', 'Loading conversations...')}
         </div>
       ) : visibleThreads.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-border bg-canvas p-10 text-center">
           <MessageSquare className="mx-auto h-7 w-7 text-ink-muted" />
-          <p className="mt-2 text-sm font-semibold text-ink">Belum ada percakapan</p>
+          <p className="mt-2 text-sm font-semibold text-ink">{t('Belum ada percakapan', 'No conversations yet')}</p>
           <p className="mx-auto mt-1 max-w-md text-xs text-ink-secondary">
             {isSeller
-              ? 'Daftar chat akan muncul otomatis saat ada pembeli yang mengirim pesan dari produk atau toko Anda.'
-              : 'Seperti di Shopee & TikTok Shop, mulai chat langsung dari halaman produk atau toko penjual di Katalog.'}
+              ? t(
+                  'Daftar chat akan muncul otomatis saat ada pembeli yang mengirim pesan dari produk atau toko Anda.',
+                  'Conversations appear automatically whenever a buyer messages you from your coffee listing or storefront.'
+                )
+              : t(
+                  'Seperti di Shopee & TikTok Shop, mulai chat langsung dari halaman produk atau toko penjual di Katalog.',
+                  'Start a chat directly from any coffee listing or seller storefront in the Marketplace.'
+                )}
           </p>
           {!isSeller && (
             <a
               href="/marketplace"
               className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
             >
-              Buka Katalog Kopi →
+              {t('Buka Katalog Kopi →', 'Browse Coffee Catalog →')}
             </a>
           )}
         </div>
@@ -1072,7 +1156,8 @@ export function ChatTranslatePanel({
                         {attachedBatch.variety} {attachedBatch.region}
                       </p>
                       <p className="text-[11px] text-[#5c3318]">
-                        {formatUsd(attachedBatch.unitPriceUsd)}/kg · Stok {attachedBatch.availableKg.toLocaleString('id-ID')} kg
+                        {formatUsd(attachedBatch.unitPriceUsd)}/kg · {t('Stok', 'Stock')}{' '}
+                        {attachedBatch.availableKg.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} kg
                       </p>
                     </div>
                   </div>
@@ -1081,13 +1166,13 @@ export function ChatTranslatePanel({
                     onClick={() => setAttachedBatchId(undefined)}
                     className="shrink-0 text-[11px] font-semibold text-ink-muted hover:text-ink"
                   >
-                    Tutup
+                    {t('Tutup', 'Close')}
                   </button>
                 </div>
               )}
               {messages.length === 0 ? (
                 <p className="py-6 text-center text-xs text-ink-muted">
-                  Tulis pesan pertama Anda untuk memulai percakapan.
+                  {t('Tulis pesan pertama Anda untuk memulai percakapan.', 'Send your first message to start the conversation.')}
                 </p>
               ) : (
                 messages.map((m) => {
@@ -1130,7 +1215,10 @@ export function ChatTranslatePanel({
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="Tulis pesan (bahasa apa saja, otomatis diterjemahkan)..."
+                placeholder={t(
+                  'Tulis pesan (bahasa apa saja, otomatis diterjemahkan)...',
+                  'Type a message (any language — auto-translated)...'
+                )}
                 className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs focus:border-accent focus:outline-none"
               />
               <button
@@ -1138,7 +1226,7 @@ export function ChatTranslatePanel({
                 disabled={busy || !text.trim()}
                 className="inline-flex items-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
-                <Send className="h-3.5 w-3.5" /> Kirim
+                <Send className="h-3.5 w-3.5" /> {t('Kirim', 'Send')}
               </button>
             </form>
           </div>
@@ -1158,6 +1246,7 @@ export function SupplyContractsPanel({
   onChanged: () => Promise<void>;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
+  const { lang, t } = useLang();
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
   const [contracts, setContracts] = useState<SupplyContract[]>(state.contracts || []);
@@ -1214,12 +1303,18 @@ export function SupplyContractsPanel({
         }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal membuat kontrak');
-      onFeedback('ok', `Draft kontrak ${d.contract.contractNumber} diajukan. Aktif setelah disetujui kedua pihak.`);
+      if (!res.ok) throw new Error(d.error || t('Gagal membuat kontrak', 'Failed to create contract'));
+      onFeedback(
+        'ok',
+        t(
+          `Draft kontrak ${d.contract.contractNumber} diajukan. Aktif setelah disetujui kedua pihak.`,
+          `Contract draft ${d.contract.contractNumber} submitted. Activates once both parties approve.`
+        )
+      );
       await load();
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -1234,17 +1329,17 @@ export function SupplyContractsPanel({
         body: JSON.stringify({ decision }),
       });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Gagal');
+      if (!res.ok) throw new Error(d.error || t('Gagal', 'Failed'));
       onFeedback(
         'ok',
         d.contract.status === 'ACTIVE'
-          ? 'Kontrak AKTIF! Harga terkunci 1 tahun penuh bagi kedua pihak.'
-          : 'Keputusan kontrak tersimpan.'
+          ? t('Kontrak AKTIF! Harga terkunci 1 tahun penuh bagi kedua pihak.', 'Contract ACTIVE! Unit price is now locked for 1 full year.')
+          : t('Keputusan kontrak tersimpan.', 'Contract decision saved.')
       );
       await load();
       await onChanged();
     } catch (err) {
-      onFeedback('err', err instanceof Error ? err.message : 'Gagal');
+      onFeedback('err', err instanceof Error ? err.message : t('Gagal', 'Failed'));
     } finally {
       setBusy(false);
     }
@@ -1254,10 +1349,13 @@ export function SupplyContractsPanel({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <form onSubmit={propose} className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Handshake className="h-4 w-4 text-accent" /> Ajukan Kontrak Harga Tetap
+          <Handshake className="h-4 w-4 text-accent" /> {t('Ajukan Kontrak Harga Tetap', 'Propose Fixed-Price Contract')}
         </h2>
         <p className="text-xs text-ink-secondary">
-          Bisa diajukan Buyer ke Seller atau sebaliknya. Jika disetujui keduanya, harga tetap terkunci 1 tahun meski harga katalog berubah.
+          {t(
+            'Bisa diajukan Buyer ke Seller atau sebaliknya. Jika disetujui keduanya, harga tetap terkunci 1 tahun meski harga katalog berubah.',
+            'Either Buyer or Seller can propose. Once both approve, the unit price stays locked even if catalog prices change.'
+          )}
         </p>
         <select
           required
@@ -1286,7 +1384,7 @@ export function SupplyContractsPanel({
         )}
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <label className="text-[10px] text-ink-muted">Harga tetap ($/kg)</label>
+            <label className="text-[10px] text-ink-muted">{t('Harga tetap ($/kg)', 'Fixed price ($/kg)')}</label>
             <input
               type="number"
               step="0.05"
@@ -1297,7 +1395,7 @@ export function SupplyContractsPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted">Volume (kg/thn)</label>
+            <label className="text-[10px] text-ink-muted">{t('Volume (kg/thn)', 'Volume (kg/yr)')}</label>
             <input
               type="number"
               min={50}
@@ -1308,7 +1406,7 @@ export function SupplyContractsPanel({
             />
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted">Durasi (bln)</label>
+            <label className="text-[10px] text-ink-muted">{t('Durasi (bln)', 'Duration (mo)')}</label>
             <input
               type="number"
               min={1}
@@ -1323,7 +1421,7 @@ export function SupplyContractsPanel({
           rows={2}
           value={form.terms}
           onChange={(e) => setForm({ ...form, terms: e.target.value })}
-          placeholder="Syarat tambahan kontrak (jadwal pengiriman, kualitas, dll.)"
+          placeholder={t('Syarat tambahan kontrak (jadwal pengiriman, kualitas, dll.)', 'Additional contract terms (delivery schedule, quality specs, etc.)')}
           className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
         />
         <button
@@ -1331,14 +1429,18 @@ export function SupplyContractsPanel({
           disabled={busy || !form.batchId}
           className="w-full rounded-lg bg-accent py-2 text-xs font-semibold text-white"
         >
-          Kirim Proposal Kontrak
+          {t('Kirim Proposal Kontrak', 'Send Contract Proposal')}
         </button>
       </form>
 
       <div className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-7">
-        <h3 className="text-base font-semibold text-ink">Daftar Kontrak ({contracts.length})</h3>
+        <h3 className="text-base font-semibold text-ink">
+          {t('Daftar Kontrak', 'Contracts')} ({contracts.length})
+        </h3>
         {contracts.length === 0 ? (
-          <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">Belum ada kontrak harga tetap.</p>
+          <p className="rounded-lg bg-canvas p-4 text-xs text-ink-secondary">
+            {t('Belum ada kontrak harga tetap.', 'No fixed-price contracts yet.')}
+          </p>
         ) : (
           contracts.map((c) => {
             const needMyApproval =
@@ -1354,10 +1456,11 @@ export function SupplyContractsPanel({
                   {c.buyerName} ↔ {c.sellerName}
                 </p>
                 <p className="mt-1 font-mono font-bold text-accent">
-                  Harga Terkunci: {formatUsd(c.fixedUnitPriceUsd)}/kg · {c.committedKgPerYear.toLocaleString('id-ID')} kg/thn
+                  {t('Harga Terkunci:', 'Locked Price:')} {formatUsd(c.fixedUnitPriceUsd)}/kg ·{' '}
+                  {c.committedKgPerYear.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')} {t('kg/thn', 'kg/yr')}
                 </p>
                 <p className="mt-1 text-[11px] text-ink-muted">
-                  Berlaku: {c.startDate.slice(0, 10)} s.d. {c.endDate.slice(0, 10)} · {c.terms}
+                  {t('Berlaku:', 'Valid:')} {c.startDate.slice(0, 10)} {t('s.d.', 'to')} {c.endDate.slice(0, 10)} · {c.terms}
                 </p>
                 {needMyApproval && (
                   <div className="mt-3 flex gap-2">
@@ -1367,7 +1470,7 @@ export function SupplyContractsPanel({
                       onClick={() => decide(c.id, 'APPROVE')}
                       className="inline-flex items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-white"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Setujui &amp; Kunci Harga
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {t('Setujui & Kunci Harga', 'Approve & Lock Price')}
                     </button>
                     <button
                       type="button"
@@ -1375,7 +1478,7 @@ export function SupplyContractsPanel({
                       onClick={() => decide(c.id, 'REJECT')}
                       className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-1.5 text-[11px] font-semibold text-[#8a2f22]"
                     >
-                      Tolak
+                      {t('Tolak', 'Reject')}
                     </button>
                   </div>
                 )}

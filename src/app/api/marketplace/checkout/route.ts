@@ -26,6 +26,7 @@ import {
   withVoucherLock,
 } from '@/lib/vouchers';
 import type {
+  AppLanguage,
   CartItemInput,
   DestinationCountry,
   Incoterms,
@@ -34,7 +35,7 @@ import type {
   ShippingPriority,
 } from '@/lib/types';
 
-const VALID_PRIORITIES: ShippingPriority[] = ['BALANCED', 'FASTEST', 'CHEAPEST'];
+const VALID_PRIORITIES: ShippingPriority[] = ['FASTEST', 'CHEAPEST', 'BALANCED'];
 
 export async function POST(req: Request) {
   const userId = await getSessionUserId();
@@ -53,20 +54,29 @@ export async function POST(req: Request) {
     items?: CartItemInput[];
     destinationCountry?: DestinationCountry;
     incoterms?: Incoterms;
-    priority?: ShippingPriority;
+    priority?: ShippingPriority | 'ECONOMY';
     selectedPortId?: string;
     voucherCode?: string;
+    buyerNote?: string;
     shippingAddress?: Partial<ShippingAddress>;
+    lang?: AppLanguage;
   };
 
+  const lang: AppLanguage = body.lang === 'en' ? 'en' : 'id';
   const items = Array.isArray(body.items) ? body.items : [];
   const voucherCode = body.voucherCode ? String(body.voucherCode).trim().toUpperCase() : undefined;
   const rawAddr = body.shippingAddress || {};
   const destinationCountry = String(body.destinationCountry || rawAddr.country || 'SG').trim();
   const incoterms: Incoterms = body.incoterms === 'FOB' ? 'FOB' : 'CIF';
-  const priority: ShippingPriority = VALID_PRIORITIES.includes(body.priority as ShippingPriority)
-    ? (body.priority as ShippingPriority)
-    : 'BALANCED';
+  const rawPriority = String(body.priority || '').toUpperCase();
+  const priority: ShippingPriority =
+    rawPriority === 'FASTEST'
+      ? 'FASTEST'
+      : rawPriority === 'ECONOMY' || rawPriority === 'CHEAPEST'
+      ? 'CHEAPEST'
+      : VALID_PRIORITIES.includes(rawPriority as ShippingPriority)
+      ? (rawPriority as ShippingPriority)
+      : 'CHEAPEST';
   const selectedPortId = body.selectedPortId ? String(body.selectedPortId).trim() : undefined;
 
   const shippingAddress: ShippingAddress = {
@@ -168,11 +178,13 @@ export async function POST(req: Request) {
       allSample,
       fxRateIdr: fx.rate,
       suggestedMode,
+      lang: body.lang === 'en' ? 'en' : 'id',
     });
 
     const rule = getComplianceRule(destinationCountry);
     let liveEstimate: Parameters<typeof runMarketplaceCheckoutAgent>[7];
     if (geminiEst) {
+      const pickedOpt = geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId);
       liveEstimate = {
         originPort,
         destinationPort: geminiEst.destinationPort,
@@ -180,10 +192,7 @@ export async function POST(req: Request) {
         portOptions: geminiEst.portOptions,
         destinationCountryLabel: resolveCountryName(destinationCountry),
         destinationCoords: destCoords || undefined,
-        distanceKm:
-          geminiEst.portOptions.find((o) => o.id === geminiEst.selectedPortId)?.distanceKm ??
-          distanceKm ??
-          undefined,
+        distanceKm: pickedOpt?.distanceKm ?? distanceKm ?? undefined,
         shippingMode: geminiEst.shippingMode,
         carrierLabel: geminiEst.carrierLabel,
         etaDays: geminiEst.etaDays,
@@ -199,9 +208,11 @@ export async function POST(req: Request) {
         estimationSource: geminiEst.estimationSource,
         rationale: geminiEst.rationale,
         sources: geminiEst.sources,
+        routeLegs: pickedOpt?.routeLegs,
       };
     } else {
       const portOptions = buildFallbackPortOptions({
+        originPort,
         country: destinationCountry,
         city: shippingAddress.city,
         originCoords,
@@ -215,6 +226,7 @@ export async function POST(req: Request) {
         domestic,
         importDutyPct: rule.importDutyPct,
         vatPct: rule.vatPct,
+        lang: body.lang === 'en' ? 'en' : 'id',
       });
       const picked =
         (selectedPortId ? portOptions.find((o) => o.id === selectedPortId) : undefined) ||
@@ -241,6 +253,7 @@ export async function POST(req: Request) {
         hsCode: rule.hsCode,
         requiredDocs: rule.docs,
         estimationSource: 'haversine-distance-fallback',
+        routeLegs: picked.routeLegs,
       };
     }
 
@@ -309,7 +322,8 @@ export async function POST(req: Request) {
         incoterms,
         priority,
         shippingAddress,
-        liveEstimate
+        liveEstimate,
+        lang
       );
 
       // Apply locked contract pricing tracking & increment fulfilledKg on active contracts
@@ -346,6 +360,11 @@ export async function POST(req: Request) {
           event: 'VOUCHER_REDEEMED',
           detail: `Voucher ${appliedCode} berhasil dipakai (hemat $${voucherDiscountUsd.toFixed(2)}).`,
         });
+      }
+
+      const trimmedNote = typeof body.buyerNote === 'string' ? body.buyerNote.trim().slice(0, 300) : '';
+      if (trimmedNote) {
+        result.stagedOrder.buyerNote = trimmedNote;
       }
 
       result.stagedOrder.paymentStatus = 'UNPAID';
