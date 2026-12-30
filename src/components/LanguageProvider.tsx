@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import type { AppLanguage } from '@/lib/types';
 
 interface LangContextValue {
@@ -16,6 +17,7 @@ const LangContext = createContext<LangContextValue>({
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [lang, setLangState] = useState<AppLanguage>('id');
 
   useEffect(() => {
@@ -42,12 +44,17 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.documentElement.lang = lang;
-    document.title =
-      lang === 'en'
-        ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
-        : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
-  }, [lang]);
+    const apply = () => {
+      document.documentElement.lang = lang;
+      document.title =
+        lang === 'en'
+          ? 'NusaExport — Direct-Trade Indonesian Coffee Marketplace'
+          : 'NusaExport — Belanja & Kirim Kopi Asli Indonesia';
+    };
+    apply();
+    const timer = window.setTimeout(apply, 150);
+    return () => window.clearTimeout(timer);
+  }, [lang, pathname]);
 
   function setLang(next: AppLanguage) {
     setLangState(next);

@@ -710,9 +710,13 @@ export function buildFallbackPortOptions(params: {
       : Math.max(6, Math.round(dKm / 380) + 5);
     const carrierLabel = mode === 'Air Freight' ? h.defaultCarrierAir : h.defaultCarrierSea;
 
+    const displayPortName =
+      en && h.id === 'id-air-yes'
+        ? 'Garuda Cargo / JNE YES (Air Express)'
+        : h.portName;
     return {
       id: h.id,
-      portName: h.portName,
+      portName: displayPortName,
       portType: h.portType,
       shippingMode: mode,
       carrierLabel,
@@ -732,11 +736,11 @@ export function buildFallbackPortOptions(params: {
             ? `Fastest air route (${etaDays} days) · ~${lmKm} km to final address.`
             : `Tercepat via udara (${etaDays} hari) · jarak ke alamat akhir ±${lmKm} km.`
           : en
-          ? `Economy route via ${h.portName} (${etaDays} days) · ~${lmKm} km to address.`
-          : `Ekonomi lebih hemat via ${h.portName} (${etaDays} hari) · jarak ke alamat ±${lmKm} km.`,
+          ? `Economy route via ${displayPortName} (${etaDays} days) · ~${lmKm} km to address.`
+          : `Ekonomi lebih hemat via ${displayPortName} (${etaDays} hari) · jarak ke alamat ±${lmKm} km.`,
       routeLegs: buildRouteLegs({
         originPort: originPortLabel,
-        destinationPort: h.portName,
+        destinationPort: displayPortName,
         buyerCity: params.city,
         countryLabel,
         shippingMode: mode,
