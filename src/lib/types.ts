@@ -474,8 +474,8 @@ export interface ChatMessage {
   originalText: string;
   detectedLang: string;
   translatedText?: string;
-  translatedToLang?: AppLanguage;
-  translationEngine?: 'gemini-3.5-flash-lite' | 'passthrough';
+  translatedToLang?: string;
+  translationEngine?: 'gemini-3.5-flash-lite' | 'gemini-3.1-flash-lite' | 'gemini-3.5-flash' | 'passthrough';
   readByRecipientAt?: string | null;
   createdAt: string;
 }

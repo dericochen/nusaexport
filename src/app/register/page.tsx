@@ -70,7 +70,7 @@ const ROLE_FIELDS: Record<
 function RegisterFormInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const { t } = useLang();
+  const { lang, setLang, t } = useLang();
   const initialRole = params.get('role');
   const defaultRole: RegisterRole =
     initialRole === 'farmer' || initialRole === 'supplier' || initialRole === 'seller'
@@ -79,7 +79,7 @@ function RegisterFormInner() {
 
   const [form, setForm] = useState({
     role: defaultRole,
-    preferredLang: 'id' as 'id' | 'en',
+    preferredLang: lang as 'id' | 'en',
     name: '',
     username: '',
     phone: '',
@@ -106,6 +106,7 @@ function RegisterFormInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t('Registrasi gagal', 'Registration failed'));
+      setLang(form.preferredLang);
       router.push('/dashboard');
       router.refresh();
     } catch (err) {

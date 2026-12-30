@@ -1211,6 +1211,71 @@ export async function markThreadReadInDb(threadId: string, readerId: string): Pr
     .is('read_by_recipient_at', null);
 }
 
+/** Marks all incoming messages between userId and partnerId read regardless of role/threadId order. */
+export async function markConversationReadInDb(userId: string, partnerId: string): Promise<void> {
+  const safeIdRe = /^[a-zA-Z0-9_-]{2,80}$/;
+  if (!safeIdRe.test(userId) || !safeIdRe.test(partnerId)) return;
+  const nowIso = new Date().toISOString();
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    let changed = false;
+    for (const m of db.chatMessages || []) {
+      const isPair =
+        (m.buyerId === userId && m.sellerId === partnerId) ||
+        (m.buyerId === partnerId && m.sellerId === userId);
+      if (isPair && m.senderId !== userId && !m.readByRecipientAt) {
+        m.readByRecipientAt = nowIso;
+        changed = true;
+      }
+    }
+    if (changed) writeLocal(db);
+    return;
+  }
+  await sb
+    .from('chat_messages')
+    .update({ read_by_recipient_at: nowIso })
+    .or(`and(buyer_id.eq.${userId},seller_id.eq.${partnerId}),and(buyer_id.eq.${partnerId},seller_id.eq.${userId})`)
+    .neq('sender_id', userId)
+    .is('read_by_recipient_at', null);
+}
+
+export async function updateChatMessageTranslationInDb(
+  messageId: string,
+  update: {
+    detectedLang: string;
+    translatedText: string;
+    translatedToLang: string;
+    translationEngine: NonNullable<ChatMessage['translationEngine']>;
+  }
+): Promise<void> {
+  const sb = getSupabase();
+  if (!sb) {
+    const db = readLocal();
+    const row = (db.chatMessages || []).find((m) => m.id === messageId);
+    if (row) {
+      row.detectedLang = update.detectedLang;
+      row.translatedText = update.translatedText;
+      row.translatedToLang = update.translatedToLang;
+      row.translationEngine = update.translationEngine;
+      writeLocal(db);
+    }
+    return;
+  }
+  const { error } = await sb
+    .from('chat_messages')
+    .update({
+      detected_lang: update.detectedLang,
+      translated_text: update.translatedText,
+      translated_to_lang: update.translatedToLang,
+      translation_engine: update.translationEngine,
+    })
+    .eq('id', messageId);
+  if (error) {
+    console.error('[chat-translate] Failed to persist translation cache:', error.message);
+  }
+}
+
 export async function insertReviewRow(review: ProductReview, localDb?: NusaDatabase): Promise<void> {
   const sb = getSupabase();
   if (!sb) {

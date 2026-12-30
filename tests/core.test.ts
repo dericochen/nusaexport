@@ -26,6 +26,12 @@ import { escapeHtml, isSafeHttpsUrl, mergeCartItems, validateFullShippingAddress
 import { AUTHORITATIVE_TARIFFS } from '../src/lib/shipping.ts';
 import { buildFallbackReallocationProposal } from '../src/lib/recovery.ts';
 import {
+  canonicalThreadId,
+  extractJsonObject,
+  normalizeLangCode,
+  normalizeTargetLang,
+} from '../src/lib/translate.ts';
+import {
   hashPassword,
   normalizeUsername,
   signEmailVerifyToken,
@@ -442,4 +448,28 @@ assert.equal(
   'Active non-archived seed catalog should remain 50 items'
 );
 
-console.log('PASS: All 18 suites passed — Security, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');
+// 19. Chat auto-translate utilities: language normalization, markdown JSON extraction & canonical threads
+assert.equal(normalizeLangCode('Bahasa Indonesia'), 'id');
+assert.equal(normalizeLangCode('en-US'), 'en');
+assert.equal(normalizeLangCode('Deutsch'), 'de');
+assert.equal(normalizeLangCode('jp'), 'ja');
+assert.equal(normalizeTargetLang('zh-CN'), 'zh');
+assert.equal(normalizeTargetLang('unknown-xyz'), 'id');
+
+const fenced = extractJsonObject('```json\n{"detectedLang":"de","translatedText":"Halo, berapa harga 25kg?"}\n```');
+assert.equal(fenced?.detectedLang, 'de');
+assert.equal(fenced?.translatedText, 'Halo, berapa harga 25kg?');
+
+// Buyer <-> Seller canonical thread must be identical regardless of who sends
+const tBuyerToSeller = canonicalThreadId({ id: 'usr-buy-1', role: 'buyer' }, { id: 'usr-sup-1', role: 'supplier' });
+const tSellerToBuyer = canonicalThreadId({ id: 'usr-sup-1', role: 'supplier' }, { id: 'usr-buy-1', role: 'buyer' });
+assert.equal(tBuyerToSeller.threadId, tSellerToBuyer.threadId);
+assert.equal(tBuyerToSeller.buyerId, 'usr-buy-1');
+assert.equal(tBuyerToSeller.sellerId, 'usr-sup-1');
+
+// Seller <-> Seller canonical thread must ALSO be identical regardless of who sends
+const tSellerAToB = canonicalThreadId({ id: 'usr-sup-2', role: 'supplier' }, { id: 'usr-frm-1', role: 'farmer' });
+const tSellerBToA = canonicalThreadId({ id: 'usr-frm-1', role: 'farmer' }, { id: 'usr-sup-2', role: 'supplier' });
+assert.equal(tSellerAToB.threadId, tSellerBToA.threadId, 'Same-role Seller<->Seller chats must share one threadId');
+
+console.log('PASS: All 19 suites passed — Security, Chat Auto-Translate, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');

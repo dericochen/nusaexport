@@ -49,6 +49,21 @@ export default function NusaExportApp() {
   const [chatCtx, setChatCtx] = useState<{ partnerId?: string; batchId?: string; draft?: string }>({});
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const prevLangRef = React.useRef<string | null>(null);
+
+  // Sync navbar ID | EN toggle changes directly to the logged-in user's preferredLang in DB
+  // so partner chat messages immediately translate into the newly selected language!
+  useEffect(() => {
+    const prev = prevLangRef.current;
+    prevLangRef.current = lang;
+    if (!prev || prev === lang || !state?.currentUser) return;
+    if (state.currentUser.preferredLang === lang) return;
+    fetch('/api/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preferredLang: lang }),
+    }).catch(() => {});
+  }, [lang, state?.currentUser]);
 
   // Support deep links from Marketplace & Seller storefront, e.g. /dashboard?tab=chat&partnerId=...&batchId=...
   useEffect(() => {
@@ -159,6 +174,12 @@ export default function NusaExportApp() {
             ).length,
           },
           { id: 'traceability', label: t('Rantai Keterlacakan', 'Traceability'), icon: GitBranch },
+          {
+            id: 'chat',
+            label: t('Chat (Auto Translate)', 'Chat (Auto-Translate)'),
+            icon: MessageSquare,
+            badge: state.unreadChatCount || 0,
+          },
           { id: 'profile', label: t('Profil & Rekening', 'Profile & Bank'), icon: Settings2 },
         ]
       : user.role === 'supplier' || user.role === 'farmer'
@@ -279,8 +300,12 @@ export default function NusaExportApp() {
                           type="button"
                           onClick={() => {
                             setNotifOpen(false);
-                            if (n.href?.includes('tab=chat')) setTab('chat');
-                            else if (n.href?.includes('tab=contracts')) setTab('contracts');
+                            if (n.href?.includes('tab=chat')) {
+                              const qs = n.href.includes('?') ? new URLSearchParams(n.href.split('?')[1]) : null;
+                              const pid = qs?.get('partnerId') || undefined;
+                              if (pid) setChatCtx((prev) => ({ ...prev, partnerId: pid }));
+                              setTab('chat');
+                            } else if (n.href?.includes('tab=contracts')) setTab('contracts');
                             else if (n.href?.startsWith('/product/')) router.push(n.href);
                             else setTab('main');
                           }}

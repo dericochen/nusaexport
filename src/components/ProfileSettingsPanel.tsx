@@ -13,7 +13,7 @@ interface Props {
 }
 
 export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback }: Props) {
-  const { t } = useLang();
+  const { setLang, t } = useLang();
   const isProducer = user.role === 'farmer' || user.role === 'supplier';
   const [form, setForm] = useState({
     name: user.name || '',
@@ -80,6 +80,7 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t('Gagal menyimpan profil', 'Failed to save profile'));
+      setLang(form.preferredLang);
       onFeedback('ok', t('Profil usaha, legalitas, dan rekening pencairan berhasil diperbarui.', 'Business profile, legality, and payout account updated.'));
     });
   }

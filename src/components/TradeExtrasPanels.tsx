@@ -7,7 +7,9 @@ import {
   FileDown,
   Handshake,
   Languages,
+  Loader2,
   MessageSquare,
+  RefreshCw,
   Send,
   ShieldAlert,
   Star,
@@ -15,6 +17,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { SUPPORTED_CHAT_LANGS } from '@/lib/translate';
 import type { ChatMessage, ComplaintCategory, PurchaseOrder, SupplyContract, Voucher } from '@/lib/types';
 import { useLang } from './LanguageProvider';
 import { AppState, formatIdr, formatUsd, StatusBadge } from './ui';
@@ -1019,7 +1022,7 @@ export function VoucherManagerPanel({
   );
 }
 
-/** Buyer <-> Seller Chat with automatic AI language detection & translation */
+/** Buyer <-> Seller Chat with automatic AI language detection & live on-demand translation */
 export function ChatTranslatePanel({
   state,
   initialPartnerId,
@@ -1033,19 +1036,50 @@ export function ChatTranslatePanel({
   initialDraft?: string;
   onFeedback: (t: 'ok' | 'err', m: string) => void;
 }) {
-  const { lang, t } = useLang();
+  const { lang, setLang, t } = useLang();
   const me = state.currentUser;
   const isSeller = me?.role === 'supplier' || me?.role === 'farmer';
   const [threads, setThreads] = useState<
-    Array<{ partnerId: string; partnerName: string; partnerOrg: string; lastMessage: string; lastAt: string; count: number; unreadCount?: number }>
+    Array<{
+      partnerId: string;
+      partnerName: string;
+      partnerOrg: string;
+      partnerLang?: string;
+      lastMessage: string;
+      lastMessageTranslated?: string;
+      lastAt: string;
+      count: number;
+      unreadCount?: number;
+    }>
   >([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [partnerId, setPartnerId] = useState(initialPartnerId || '');
+  const [activePartnerLang, setActivePartnerLang] = useState<string>('id');
   const [attachedBatchId, setAttachedBatchId] = useState<string | undefined>(initialBatchId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState(initialDraft || '');
   const [busy, setBusy] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+  // Target language for reading incoming chat messages: stays synced with navbar ID/EN toggle,
+  // while allowing any of the 10 supported trade languages when picked in the chat dropdown.
+  const [customTarget, setCustomTarget] = useState<{ code: string; baseUiLang: string } | null>(null);
+  const targetLang = customTarget && customTarget.baseUiLang === lang ? customTarget.code : lang;
+
+  const [liveTranslations, setLiveTranslations] = useState<
+    Record<
+      string,
+      {
+        detectedLang: string;
+        translatedText: string;
+        translatedToLang: string;
+        engine: string;
+        error?: string;
+      }
+    >
+  >({});
+  const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
+  const [translateError, setTranslateError] = useState<string | null>(null);
+  const attemptedAutoKeysRef = React.useRef<Set<string>>(new Set());
 
   const attachedBatch = attachedBatchId
     ? state.processedBatches.find((b) => b.id === attachedBatchId) || null
@@ -1072,6 +1106,7 @@ export function ChatTranslatePanel({
           partnerId: targetUser.id,
           partnerName: targetUser.name,
           partnerOrg: targetUser.organization || targetUser.name,
+          partnerLang: targetUser.preferredLang || 'id',
           lastMessage: lang === 'en' ? 'New conversation' : 'Percakapan baru',
           lastAt: '',
           count: 0,
@@ -1087,6 +1122,7 @@ export function ChatTranslatePanel({
     if (res.ok) {
       const d = await res.json();
       setThreads(d.threads || []);
+      if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
       if (activeId) {
         setMessages(d.messages || []);
       } else {
@@ -1095,6 +1131,75 @@ export function ChatTranslatePanel({
     }
     setThreadsLoaded(true);
   }, []);
+
+  // Live on-demand translation helper (supports batch auto-translate & single-message retry)
+  const requestLiveTranslations = useCallback(
+    async (messageIds: string[], langCode: string, force = false) => {
+      if (messageIds.length === 0) return;
+      setTranslatingIds((prev) => {
+        const next = { ...prev };
+        for (const id of messageIds) next[id] = true;
+        return next;
+      });
+      setTranslateError(null);
+      try {
+        const res = await fetch('/api/chat/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messageIds, targetLang: langCode, force }),
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          const msg = d.error || t('Gagal menerjemahkan pesan.', 'Failed to translate messages.');
+          setTranslateError(msg);
+          return;
+        }
+        const map = (d.translations || {}) as Record<
+          string,
+          { detectedLang: string; translatedText: string; translatedToLang: string; engine: string; error?: string }
+        >;
+        setLiveTranslations((prev) => {
+          const next = { ...prev };
+          for (const [mid, tr] of Object.entries(map)) {
+            next[`${mid}::${langCode}`] = tr;
+          }
+          return next;
+        });
+        if (d.error) setTranslateError(d.error);
+      } catch (err) {
+        setTranslateError(
+          err instanceof Error
+            ? err.message
+            : t('Koneksi ke layanan terjemahan AI gagal.', 'Connection to AI translation service failed.')
+        );
+      } finally {
+        setTranslatingIds((prev) => {
+          const next = { ...prev };
+          for (const id of messageIds) delete next[id];
+          return next;
+        });
+      }
+    },
+    [t]
+  );
+
+  // When user switches chat target language right inside Chat header:
+  // if ID/EN, also sync LanguageProvider + account preferredLang in Supabase so partner's future messages translate automatically!
+  async function handleChangeTargetLang(nextLang: string) {
+    setShowOriginal(false);
+    setTranslateError(null);
+    if (nextLang === 'id' || nextLang === 'en') {
+      setCustomTarget(null);
+      if (nextLang !== lang) setLang(nextLang);
+      fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferredLang: nextLang }),
+      }).catch(() => {});
+    } else {
+      setCustomTarget({ code: nextLang, baseUiLang: lang });
+    }
+  }
 
   useEffect(() => {
     if (!initialPartnerId) return;
@@ -1120,10 +1225,12 @@ export function ChatTranslatePanel({
           if (cancelled || !d) return;
           const serverThreads = (d.threads || []) as typeof threads;
           setThreads(serverThreads);
+          if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
           if (partnerId) {
             setMessages(d.messages || []);
           } else if (serverThreads.length > 0) {
             setPartnerId(serverThreads[0].partnerId);
+            if (serverThreads[0].partnerLang) setActivePartnerLang(serverThreads[0].partnerLang);
           } else {
             setMessages([]);
           }
@@ -1144,10 +1251,37 @@ export function ChatTranslatePanel({
     };
   }, [partnerId]);
 
+  // Automatically translate incoming messages (and failed passthroughs) into viewer's targetLang!
+  useEffect(() => {
+    if (showOriginal || messages.length === 0 || !me?.id) return;
+    const needed = messages
+      .filter((m) => {
+        const key = `${m.id}::${targetLang}`;
+        if (liveTranslations[key] || attemptedAutoKeysRef.current.has(key)) return false;
+        const isIncoming = m.senderId !== me.id;
+        if (!isIncoming) return false;
+        const dbMatchesTarget =
+          Boolean(m.translatedText) &&
+          m.translatedToLang === targetLang &&
+          m.translationEngine &&
+          m.translationEngine !== 'passthrough';
+        return !dbMatchesTarget;
+      })
+      .map((m) => m.id);
+
+    if (needed.length === 0) return;
+    for (const id of needed) attemptedAutoKeysRef.current.add(`${id}::${targetLang}`);
+    const timer = window.setTimeout(() => {
+      requestLiveTranslations(needed, targetLang, false);
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [messages, targetLang, showOriginal, me?.id, liveTranslations, requestLiveTranslations]);
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim() || !partnerId) return;
     setBusy(true);
+    setTranslateError(null);
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
@@ -1156,6 +1290,9 @@ export function ChatTranslatePanel({
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || t('Gagal mengirim pesan', 'Failed to send message'));
+      if (d.translationError) {
+        setTranslateError(d.translationError);
+      }
       setText('');
       await loadThreadsAndMsgs(partnerId);
     } catch (err) {
@@ -1165,31 +1302,96 @@ export function ChatTranslatePanel({
     }
   }
 
+  const activeThread = visibleThreads.find((th) => th.partnerId === partnerId);
+  const partnerLangCode = (activeThread?.partnerLang || activePartnerLang || 'id').toUpperCase();
+  const isAnyTranslating = Object.keys(translatingIds).length > 0;
+
   return (
     <section className="rounded-xl border border-border bg-surface p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
             <MessageSquare className="h-4 w-4 text-accent" /> {t('Chat & Terjemahan AI Otomatis', 'Chat & Automatic AI Translation')}
           </h2>
-          <p className="text-xs text-ink-secondary">
+          <p className="mt-0.5 text-xs text-ink-secondary">
             {t(
-              `AI otomatis mendeteksi bahasa (Jerman, Jepang, Inggris, dll.) lalu menerjemahkan ke bahasa akun penerima (${me?.preferredLang === 'en' ? 'English' : 'Indonesia'}).`,
-              `AI automatically detects languages (German, Japanese, Indonesian, etc.) and translates into the recipient's account language (${me?.preferredLang === 'en' ? 'English' : 'Indonesian'}).`
+              `AI otomatis mendeteksi bahasa (Indonesia, Inggris, Jerman, Jepang, Arab, dll.) lalu menerjemahkan langsung ke bahasa pilihan Anda (${targetLang.toUpperCase()}) & lawan bicara (${partnerLangCode}).`,
+              `AI automatically detects any language (Indonesian, English, German, Japanese, Arabic, etc.) and translates directly into your chosen language (${targetLang.toUpperCase()}) & partner's language (${partnerLangCode}).`
             )}
           </p>
         </div>
-        {visibleThreads.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowOriginal((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] font-semibold"
-          >
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-caramel/40 bg-[#fdf6e7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5c3318]">
             <Languages className="h-3.5 w-3.5 text-caramel" />
-            {showOriginal ? t('Tampilkan Terjemahan', 'Show Translated') : t('Tampilkan Asli', 'Show Original')}
-          </button>
-        )}
+            <span>{t('Terjemahkan ke:', 'Translate to:')}</span>
+            <select
+              value={targetLang}
+              onChange={(e) => handleChangeTargetLang(e.target.value)}
+              aria-label={t('Pilih bahasa terjemahan chat', 'Select chat translation language')}
+              className="rounded border border-caramel/30 bg-white px-1.5 py-0.5 text-[11px] font-bold text-[#1c1009] focus:border-accent focus:outline-none"
+            >
+              {SUPPORTED_CHAT_LANGS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {lang === 'en' ? opt.labelEn : opt.labelId}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {visibleThreads.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowOriginal((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-3 py-1.5 text-[11px] font-semibold hover:border-caramel"
+            >
+              {showOriginal ? t('Tampilkan Terjemahan', 'Show Translated') : t('Tampilkan Asli', 'Show Original')}
+            </button>
+          )}
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              disabled={isAnyTranslating}
+              onClick={() => {
+                setShowOriginal(false);
+                const ids = messages.map((m) => m.id);
+                for (const id of ids) attemptedAutoKeysRef.current.delete(`${id}::${targetLang}`);
+                requestLiveTranslations(ids, targetLang, true);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:bg-accent hover:text-white disabled:opacity-50"
+            >
+              {isAnyTranslating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {t('Terjemahkan Semua', 'Translate All')}
+            </button>
+          )}
+        </div>
       </div>
+
+      {translateError && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-caramel/50 bg-[#fdf6e7] px-3 py-2 text-xs text-[#6c3c13]">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-caramel" />
+            {translateError}
+          </span>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              disabled={isAnyTranslating}
+              onClick={() =>
+                requestLiveTranslations(
+                  messages.map((m) => m.id),
+                  targetLang,
+                  true
+                )
+              }
+              className="rounded bg-caramel px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90"
+            >
+              {t('Coba Terjemahkan Lagi', 'Retry Translation')}
+            </button>
+          )}
+        </div>
+      )}
 
       {!threadsLoaded ? (
         <div className="mt-4 rounded-xl border border-border bg-canvas p-8 text-center text-xs text-ink-muted">
@@ -1226,7 +1428,10 @@ export function ChatTranslatePanel({
               <button
                 key={th.partnerId}
                 type="button"
-                onClick={() => setPartnerId(th.partnerId)}
+                onClick={() => {
+                  setPartnerId(th.partnerId);
+                  if (th.partnerLang) setActivePartnerLang(th.partnerLang);
+                }}
                 className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
                   partnerId === th.partnerId ? 'border-accent bg-accent-soft font-bold' : 'border-border bg-canvas'
                 }`}
@@ -1234,6 +1439,11 @@ export function ChatTranslatePanel({
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate">{th.partnerOrg || th.partnerName}</p>
                   <div className="flex shrink-0 items-center gap-1">
+                    {th.partnerLang && (
+                      <span className="rounded bg-[#f2e4d0] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-[#5c3318]">
+                        {th.partnerLang}
+                      </span>
+                    )}
                     {th.unreadCount && th.unreadCount > 0 ? (
                       <span className="rounded-full bg-[#b93222] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                         {th.unreadCount}
@@ -1246,13 +1456,15 @@ export function ChatTranslatePanel({
                     )}
                   </div>
                 </div>
-                <p className="truncate text-[10px] font-normal text-ink-muted">{th.lastMessage}</p>
+                <p className="truncate text-[10px] font-normal text-ink-muted">
+                  {!showOriginal && th.lastMessageTranslated ? th.lastMessageTranslated : th.lastMessage}
+                </p>
               </button>
             ))}
           </div>
 
           <div className="flex flex-col rounded-xl border border-border bg-canvas lg:col-span-8">
-            <div className="h-64 space-y-2.5 overflow-y-auto p-4">
+            <div className="h-80 space-y-2.5 overflow-y-auto p-4">
               {attachedBatch && (
                 <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-caramel/40 bg-[#fdf6e7] p-2.5 text-xs">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -1287,23 +1499,92 @@ export function ChatTranslatePanel({
               ) : (
                 messages.map((m) => {
                   const mine = m.senderId === me?.id;
-                  const display =
-                    !showOriginal && !mine && m.translatedText ? m.translatedText : m.originalText;
+                  const liveTr = liveTranslations[`${m.id}::${targetLang}`];
+                  const isTranslatingThis = Boolean(translatingIds[m.id]);
+
+                  // Resolve the best available translation for this message
+                  const effectiveTranslatedText = liveTr?.translatedText
+                    || (m.translatedToLang === targetLang && m.translationEngine !== 'passthrough' ? m.translatedText : undefined)
+                    || (mine ? m.translatedText : undefined);
+                  const effectiveToLang = liveTr?.translatedToLang || m.translatedToLang || targetLang;
+                  const effectiveDetected = (liveTr?.detectedLang || m.detectedLang || 'auto').toUpperCase();
+                  const effectiveEngine = liveTr?.engine || m.translationEngine || 'passthrough';
+                  const hasRealDiff = Boolean(
+                    effectiveTranslatedText &&
+                      effectiveTranslatedText.trim().toLowerCase() !== m.originalText.trim().toLowerCase()
+                  );
+                  const failedTranslation = Boolean(liveTr?.error) || effectiveEngine === 'passthrough';
+
+                  // Incoming: show translated text by default (unless showOriginal is active)
+                  // Outgoing: show my original message prominently + show partner translation preview underneath
+                  const primaryText =
+                    !mine && !showOriginal && effectiveTranslatedText ? effectiveTranslatedText : m.originalText;
+
                   return (
                     <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[82%] rounded-xl px-3.5 py-2 text-xs ${
+                        className={`max-w-[84%] rounded-xl px-3.5 py-2.5 text-xs ${
                           mine ? 'bg-accent text-white' : 'border border-border bg-surface text-ink'
                         }`}
                       >
-                        <p className="font-medium">{display}</p>
-                        <p className={`mt-1 font-mono text-[10px] ${mine ? 'text-white/75' : 'text-ink-muted'}`}>
-                          {m.senderName} · {m.detectedLang.toUpperCase()}
-                          {!mine && m.translatedText && m.translatedText !== m.originalText
-                            ? ` → ${(m.translatedToLang || 'id').toUpperCase()} (${m.translationEngine})`
-                            : ''}
-                          {mine ? (m.readByRecipientAt ? ' · ✓✓' : ' · ✓') : ''}
-                        </p>
+                        <p className="whitespace-pre-wrap font-medium leading-relaxed">{primaryText}</p>
+
+                        {/* Show original text sub-line on translated incoming messages */}
+                        {!mine && !showOriginal && hasRealDiff && (
+                          <p className="mt-1.5 border-t border-border/60 pt-1 text-[11px] italic text-ink-secondary">
+                            {t(`Asli (${effectiveDetected}):`, `Original (${effectiveDetected}):`)} {m.originalText}
+                          </p>
+                        )}
+
+                        {/* Show partner translation preview on my sent messages so sender can verify AI translation live! */}
+                        {mine && !showOriginal && hasRealDiff && (
+                          <p className="mt-1.5 rounded-md bg-black/15 px-2 py-1 text-[11px] text-white/95">
+                            <span className="font-semibold">
+                              {t(`Terjemahan (${effectiveToLang.toUpperCase()}):`, `Translated (${effectiveToLang.toUpperCase()}):`)}
+                            </span>{' '}
+                            {effectiveTranslatedText}
+                          </p>
+                        )}
+
+                        <div
+                          className={`mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] ${
+                            mine ? 'text-white/80' : 'text-ink-muted'
+                          }`}
+                        >
+                          <span>
+                            {m.senderName} · {effectiveDetected}
+                            {hasRealDiff ? ` → ${effectiveToLang.toUpperCase()}` : ''}
+                            {effectiveEngine !== 'passthrough' ? ` (${effectiveEngine})` : ''}
+                            {mine ? (m.readByRecipientAt ? ' · ✓✓' : ' · ✓') : ''}
+                          </span>
+
+                          {isTranslatingThis ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              {t('Menerjemahkan...', 'Translating...')}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowOriginal(false);
+                                requestLiveTranslations([m.id], targetLang, true);
+                              }}
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-sans text-[10px] font-semibold transition ${
+                                mine
+                                  ? 'bg-white/15 text-white hover:bg-white/25'
+                                  : failedTranslation
+                                  ? 'bg-[#fdf6e7] text-[#8a4511] hover:bg-caramel hover:text-white'
+                                  : 'bg-canvas text-ink-secondary hover:bg-accent-soft hover:text-accent'
+                              }`}
+                            >
+                              <Languages className="h-2.5 w-2.5" />
+                              {failedTranslation
+                                ? t('Coba Terjemahkan', 'Retry Translate')
+                                : t(`Ke ${targetLang.toUpperCase()}`, `To ${targetLang.toUpperCase()}`)}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1327,8 +1608,8 @@ export function ChatTranslatePanel({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={t(
-                  'Tulis pesan (bahasa apa saja, otomatis diterjemahkan)...',
-                  'Type a message (any language — auto-translated)...'
+                  'Tulis pesan (bahasa apa saja — otomatis diterjemahkan oleh AI)...',
+                  'Type a message in any language — auto-translated by AI...'
                 )}
                 className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs focus:border-accent focus:outline-none"
               />
@@ -1337,7 +1618,8 @@ export function ChatTranslatePanel({
                 disabled={busy || !text.trim()}
                 className="inline-flex items-center gap-1 rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
-                <Send className="h-3.5 w-3.5" /> {t('Kirim', 'Send')}
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}{' '}
+                {busy ? t('Mengirim...', 'Sending...') : t('Kirim', 'Send')}
               </button>
             </form>
           </div>
