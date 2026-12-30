@@ -1470,3 +1470,61 @@ export async function markNotificationsRead(userId: string): Promise<void> {
     .eq('user_id', userId)
     .is('read_at', null);
 }
+
+/**
+ * Admin-only clean reset: wipes all accounts, products, and transaction history,
+ * then seeds the clean 1-admin + 20 regional city sellers + 50 mapped coffee listings state.
+ */
+export async function resetAndReseedDatabase(): Promise<{
+  users: number;
+  sellers: number;
+  batches: number;
+  harvestLots: number;
+}> {
+  const sb = getSupabase();
+  const fresh = createSeedData();
+
+  if (!sb) {
+    localNotifications.length = 0;
+    localWebhookEvents.length = 0;
+    writeLocal(fresh);
+    return {
+      users: fresh.users.length,
+      sellers: fresh.users.filter((u) => u.role === 'supplier').length,
+      batches: fresh.processedBatches.length,
+      harvestLots: fresh.harvestLots.length,
+    };
+  }
+
+  const tablesInOrder: Array<{ table: string; keyCol: string }> = [
+    { table: 'webhook_events', keyCol: 'id' },
+    { table: 'nusa_notifications', keyCol: 'id' },
+    { table: 'chat_messages', keyCol: 'id' },
+    { table: 'product_reviews', keyCol: 'id' },
+    { table: 'vouchers', keyCol: 'id' },
+    { table: 'supply_contracts', keyCol: 'id' },
+    { table: 'agent_runs', keyCol: 'id' },
+    { table: 'purchase_orders', keyCol: 'id' },
+    { table: 'batch_harvest_links', keyCol: 'batch_id' },
+    { table: 'processed_batches', keyCol: 'id' },
+    { table: 'harvest_lots', keyCol: 'id' },
+    { table: 'partnerships', keyCol: 'id' },
+    { table: 'nusa_users', keyCol: 'id' },
+  ];
+
+  for (const { table, keyCol } of tablesInOrder) {
+    const { error } = await sb.from(table).delete().neq(keyCol, '__never_match__');
+    if (error) {
+      throw new Error(`Gagal menghapus tabel ${table}: ${error.message}`);
+    }
+  }
+
+  await saveDatabase(fresh);
+
+  return {
+    users: fresh.users.length,
+    sellers: fresh.users.filter((u) => u.role === 'supplier').length,
+    batches: fresh.processedBatches.length,
+    harvestLots: fresh.harvestLots.length,
+  };
+}
