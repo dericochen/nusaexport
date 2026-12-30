@@ -233,7 +233,7 @@ export default function NusaExportApp() {
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-screen overflow-x-clip bg-canvas">
       {/* Top bar */}
       <header className="sticky top-0 z-20 border-b border-[#1c1009] bg-roast/95 text-[#ffffff] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-3">
@@ -355,9 +355,9 @@ export default function NusaExportApp() {
       </header>
       <div className="batik-band" aria-hidden="true" />
 
-      <div className="motif-batik-kawung mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
+      <div className="motif-batik-kawung mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
         {/* Sidebar */}
-        <aside className="space-y-4 lg:col-span-3 xl:col-span-2">
+        <aside className="min-w-0 space-y-4 lg:col-span-3 xl:col-span-2">
           <div className="rounded-xl border border-border bg-surface p-4">
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold text-ink">{user.name}</p>
@@ -402,7 +402,7 @@ export default function NusaExportApp() {
         </aside>
 
         {/* Main content */}
-        <main className="lg:col-span-9 xl:col-span-10">
+        <main className="min-w-0 lg:col-span-9 xl:col-span-10">
           {state.storageMode === 'local' && (
             <div className="mb-4 rounded-xl border border-[#e6d5b8] bg-[#f7efe0] px-4 py-2.5 text-xs text-[#5c3318]">
               <strong>{t('Mode penyimpanan sementara:', 'Temporary storage mode:')}</strong>{' '}
@@ -434,6 +434,7 @@ export default function NusaExportApp() {
               user={user}
               busy={busy}
               onAction={runAction}
+              onRefresh={loadState}
               onFeedback={(type, text) => setFeedback({ type, text })}
             />
             </div>
@@ -509,6 +510,7 @@ export default function NusaExportApp() {
                   state={state}
                   busy={busy}
                   onAction={runAction}
+                  onOpenAddresses={() => setTab('profile')}
                   onFeedback={(type, text) => setFeedback({ type, text })}
                 />
               )}

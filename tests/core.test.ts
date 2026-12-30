@@ -33,6 +33,7 @@ import {
   parseCoffeeSearchLocal,
   tryLocalRuleTranslate,
 } from '../src/lib/local-ai.ts';
+import { verifyMapPinMatchesAddress } from '../src/lib/map-match.ts';
 import {
   canonicalThreadId,
   extractJsonObject,
@@ -615,4 +616,86 @@ const refundHandoff = await generateStoreLockedAiReply({
 assert.equal(refundHandoff.escalatedToHuman, true);
 assert.ok(/sabar|penjual/i.test(refundHandoff.replyText));
 
-console.log('PASS: All 22 suites passed — Security, Hybrid Local NusaAI, Store-Locked Seller Assistant, Star Ratings, Chat Auto-Translate, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');
+// 23) OpenStreetMap pin-vs-address verification (rejects wrong country & wrong city, allows same city & near suburb)
+const bandungCenter = { lat: -6.9175, lng: 107.6191 };
+const okBandungPin = verifyMapPinMatchesAddress(
+  {
+    lat: -6.9175,
+    lng: 107.6191,
+    displayName: 'Jalan Braga, Kota Bandung, Jawa Barat, Indonesia',
+    country: 'Indonesia',
+    countryCode: 'id',
+    state: 'Jawa Barat',
+    city: 'Bandung',
+  },
+  {
+    country: 'Indonesia',
+    province: 'Jawa Barat',
+    city: 'Kota Bandung',
+    expectedCenter: bandungCenter,
+  },
+  'id'
+);
+assert.equal(okBandungPin.valid, true, 'Exact Bandung pin must pass');
+
+const okSuburbPin = verifyMapPinMatchesAddress(
+  {
+    lat: -6.8722,
+    lng: 107.5425,
+    displayName: 'Cimahi, Jawa Barat, Indonesia',
+    country: 'Indonesia',
+    countryCode: 'id',
+    state: 'Jawa Barat',
+    city: 'Cimahi',
+  },
+  {
+    country: 'Indonesia',
+    province: 'Jawa Barat',
+    city: 'Kota Bandung',
+    expectedCenter: bandungCenter,
+  },
+  'id'
+);
+assert.equal(okSuburbPin.valid, true, 'Nearby suburb (~10km) in same country must pass');
+
+const badCityPin = verifyMapPinMatchesAddress(
+  {
+    lat: 3.5952,
+    lng: 98.6722,
+    displayName: 'Kota Medan, Sumatera Utara, Indonesia',
+    country: 'Indonesia',
+    countryCode: 'id',
+    state: 'Sumatera Utara',
+    city: 'Medan',
+  },
+  {
+    country: 'Indonesia',
+    province: 'Jawa Barat',
+    city: 'Kota Bandung',
+    expectedCenter: bandungCenter,
+  },
+  'id'
+);
+assert.equal(badCityPin.valid, false, 'Medan pin (~1400km away) for Bandung address must be rejected');
+assert.ok(badCityPin.reason && badCityPin.reason.includes('Bandung'), 'Mismatch reason must explain expected city');
+
+const badCountryPin = verifyMapPinMatchesAddress(
+  {
+    lat: 1.3521,
+    lng: 103.8198,
+    displayName: 'Singapore',
+    country: 'Singapore',
+    countryCode: 'sg',
+    city: 'Singapore',
+  },
+  {
+    country: 'Indonesia',
+    province: 'Jawa Barat',
+    city: 'Kota Bandung',
+    expectedCenter: bandungCenter,
+  },
+  'id'
+);
+assert.equal(badCountryPin.valid, false, 'Singapore pin for Indonesian address must be rejected');
+
+console.log('PASS: All 23 suites passed — Security, OpenStreetMap Pin Verification, Hybrid Local NusaAI, Store-Locked Seller Assistant, Star Ratings, Chat Auto-Translate, Split-Order, Autonomous AI Recovery, German 7% VAT, multi-seller voucher isolation, duplicate/NaN cart guard, random-salted auth, contract cap, 38-province catalog, mandatory full address, and guardrail checks.');

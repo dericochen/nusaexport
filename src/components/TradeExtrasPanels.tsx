@@ -1065,7 +1065,6 @@ export function ChatTranslatePanel({
   >([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
   const [partnerId, setPartnerId] = useState(initialPartnerId || '');
-  const [activePartnerLang, setActivePartnerLang] = useState<string>('id');
   const [activePartnerStoreHours, setActivePartnerStoreHours] = useState<string | null>(null);
   const [activePartnerAiAutoReply, setActivePartnerAiAutoReply] = useState<boolean>(false);
   const [attachedBatchId, setAttachedBatchId] = useState<string | undefined>(initialBatchId);
@@ -1135,7 +1134,6 @@ export function ChatTranslatePanel({
     if (res.ok) {
       const d = await res.json();
       setThreads(d.threads || []);
-      if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
       setActivePartnerStoreHours(d.activePartnerStoreHours || null);
       setActivePartnerAiAutoReply(Boolean(d.activePartnerAiAutoReply));
       if (activeId) {
@@ -1240,14 +1238,12 @@ export function ChatTranslatePanel({
           if (cancelled || !d) return;
           const serverThreads = (d.threads || []) as typeof threads;
           setThreads(serverThreads);
-          if (d.activePartnerLang) setActivePartnerLang(d.activePartnerLang);
           setActivePartnerStoreHours(d.activePartnerStoreHours || null);
           setActivePartnerAiAutoReply(Boolean(d.activePartnerAiAutoReply));
           if (partnerId) {
             setMessages(d.messages || []);
           } else if (serverThreads.length > 0) {
             setPartnerId(serverThreads[0].partnerId);
-            if (serverThreads[0].partnerLang) setActivePartnerLang(serverThreads[0].partnerLang);
           } else {
             setMessages([]);
           }
@@ -1457,7 +1453,6 @@ export function ChatTranslatePanel({
                 type="button"
                 onClick={() => {
                   setPartnerId(th.partnerId);
-                  if (th.partnerLang) setActivePartnerLang(th.partnerLang);
                 }}
                 className={`block w-full rounded-lg border px-3 py-2 text-left text-xs ${
                   partnerId === th.partnerId ? 'border-accent bg-accent-soft font-bold' : 'border-border bg-canvas'
@@ -1737,8 +1732,21 @@ export function SupplyContractsPanel({
     };
   }, []);
 
+  const [priceInputError, setPriceInputError] = useState<string | null>(null);
+
   async function propose(e: React.FormEvent) {
     e.preventDefault();
+    setPriceInputError(null);
+    const parsedPrice = Number(String(form.fixedUnitPriceUsd).replace(',', '.'));
+    if (!Number.isFinite(parsedPrice) || parsedPrice < fairMinUsd || parsedPrice > fairMaxUsd) {
+      const msg = t(
+        `Harga kesepakatan harus berada antara $${fairMinUsd} – $${fairMaxUsd}/kg.`,
+        `Agreed price must be between $${fairMinUsd} and $${fairMaxUsd}/kg.`
+      );
+      setPriceInputError(msg);
+      onFeedback('err', msg);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/contracts', {
@@ -1747,7 +1755,7 @@ export function SupplyContractsPanel({
         body: JSON.stringify({
           batchId: form.batchId,
           counterpartyId: isSeller ? form.counterpartyId : undefined,
-          fixedUnitPriceUsd: Number(form.fixedUnitPriceUsd),
+          fixedUnitPriceUsd: parsedPrice,
           deliverySchedule: form.deliverySchedule,
           qtyPerDeliveryKg: Number(form.qtyPerDeliveryKg),
           committedKgPerYear: totalCommittedKg,
@@ -1807,11 +1815,11 @@ export function SupplyContractsPanel({
       : t('Setiap Bulan', 'Monthly');
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <form onSubmit={propose} className="space-y-3 rounded-xl border border-border bg-surface p-6 lg:col-span-5">
+    <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12">
+      <form onSubmit={propose} noValidate className="min-w-0 space-y-3 overflow-hidden rounded-xl border border-border bg-surface p-4 sm:p-6 lg:col-span-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-          <Handshake className="h-4 w-4 text-accent" />{' '}
-          {t('Langganan Pasokan Kopi Rutin', 'Recurring Coffee Supply Plan')}
+          <Handshake className="h-4 w-4 shrink-0 text-accent" />{' '}
+          <span>{t('Langganan Pasokan Kopi Rutin', 'Recurring Coffee Supply Plan')}</span>
         </h2>
         <p className="text-xs leading-relaxed text-ink-secondary">
           {t(
@@ -1820,7 +1828,7 @@ export function SupplyContractsPanel({
           )}
         </p>
 
-        <div>
+        <div className="min-w-0">
           <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
             {t('Pilih Produk Kopi', 'Select Coffee Product')}
           </label>
@@ -1829,6 +1837,7 @@ export function SupplyContractsPanel({
             value={form.batchId}
             onChange={(e) => {
               const nextBatch = myBatches.find((b) => b.id === e.target.value);
+              setPriceInputError(null);
               setForm({
                 ...form,
                 batchId: e.target.value,
@@ -1836,25 +1845,25 @@ export function SupplyContractsPanel({
                 qtyPerDeliveryKg: nextBatch ? String(Math.max(25, nextBatch.minOrderKg)) : form.qtyPerDeliveryKg,
               });
             }}
-            className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
+            className="w-full max-w-full truncate rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
           >
             {myBatches.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.variety} {b.region} — {formatIdr(Math.round(b.unitPriceUsd * fxRate))}/kg (${b.unitPriceUsd}/kg)
+                {b.variety} {b.region} — ${b.unitPriceUsd}/kg
               </option>
             ))}
           </select>
         </div>
 
         {isSeller && (
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
               {t('Pilih Pembeli Langganan', 'Select Buyer')}
             </label>
             <select
               value={form.counterpartyId}
               onChange={(e) => setForm({ ...form, counterpartyId: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
+              className="w-full max-w-full truncate rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
             >
               {buyers.length === 0 ? (
                 <option value="">{t('Belum ada akun pembeli terdaftar', 'No registered buyers yet')}</option>
@@ -1869,66 +1878,79 @@ export function SupplyContractsPanel({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
+        <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-[10px] text-ink-muted">{t('Jadwal Pengiriman', 'Delivery Frequency')}</label>
             <select
               value={form.deliverySchedule}
               onChange={(e) => setForm({ ...form, deliverySchedule: e.target.value as 'MONTHLY' | 'BI_MONTHLY' | 'HARVEST' })}
-              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+              className="w-full max-w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
             >
               <option value="MONTHLY">{t('Setiap Bulan', 'Monthly')}</option>
               <option value="BI_MONTHLY">{t('Setiap 2 Bulan', 'Every 2 Months')}</option>
               <option value="HARVEST">{t('Per Musim Panen (3 Bln)', 'Per Harvest (3 Mo)')}</option>
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-[10px] text-ink-muted">{t('Durasi Langganan', 'Plan Duration')}</label>
             <select
               value={form.durationMonths}
               onChange={(e) => setForm({ ...form, durationMonths: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+              className="w-full max-w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
             >
               <option value="3">{t('3 Bulan', '3 Months')}</option>
               <option value="6">{t('6 Bulan (Populer)', '6 Months (Popular)')}</option>
               <option value="12">{t('12 Bulan (1 Tahun)', '12 Months (1 Year)')}</option>
             </select>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-[10px] text-ink-muted">
               {t('Jumlah per Kirim (kg)', 'Qty per Shipment (kg)')}
             </label>
             <input
               type="number"
+              inputMode="numeric"
               min={selectedBatch?.minOrderKg || 20}
               required
               value={form.qtyPerDeliveryKg}
               onChange={(e) => setForm({ ...form, qtyPerDeliveryKg: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs"
+              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs"
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="mb-1 block text-[10px] text-ink-muted">
               {t('Harga Kesepakatan ($/kg)', 'Agreed Price ($/kg)')}
             </label>
             <input
-              type="number"
-              step="0.05"
-              min={fairMinUsd}
-              max={fairMaxUsd}
+              type="text"
+              inputMode="decimal"
               required
               value={form.fixedUnitPriceUsd}
-              onChange={(e) => setForm({ ...form, fixedUnitPriceUsd: e.target.value })}
-              className="w-full rounded-lg border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs"
+              onChange={(e) => {
+                setPriceInputError(null);
+                const sanitized = e.target.value.replace(/[^0-9.,]/g, '');
+                setForm({ ...form, fixedUnitPriceUsd: sanitized });
+              }}
+              placeholder={`${fairMinUsd} – ${fairMaxUsd}`}
+              className={`w-full rounded-lg border px-2.5 py-2 font-mono text-xs focus:outline-none ${
+                priceInputError
+                  ? 'border-[#b93222] bg-[#fdf5f4] focus:border-[#b93222]'
+                  : 'border-border bg-canvas focus:border-accent'
+              }`}
             />
           </div>
         </div>
+        {priceInputError && (
+          <p className="rounded-lg border border-[#e7cbc6] bg-[#f7ebe9] px-3 py-2 text-[11px] text-[#8a2f22]">
+            {priceInputError}
+          </p>
+        )}
 
         <div className="rounded-lg border border-border bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
-          <p>
+          <p className="break-words">
             {t('Setara:', 'Equivalent:')}{' '}
             <strong className="font-mono text-ink">
-              {formatIdr(Math.round((Number(form.fixedUnitPriceUsd) || 0) * fxRate))}/kg
+              {formatIdr(Math.round((Number(String(form.fixedUnitPriceUsd).replace(',', '.')) || 0) * fxRate))}/kg
             </strong>{' '}
             · {t('Batas wajar:', 'Fair range:')} ${fairMinUsd} – ${fairMaxUsd}/kg
           </p>
@@ -1941,18 +1963,18 @@ export function SupplyContractsPanel({
           </p>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label className="mb-1 block text-[10px] text-ink-muted">{t('Skema Pembayaran', 'Payment Terms')}</label>
           <select
             value={form.paymentTerms}
             onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })}
-            className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
+            className="w-full max-w-full truncate rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs"
           >
             <option value="Transfer bank 100% sebelum barang dikirim">
-              {t('Transfer bank 100% sebelum barang dikirim', '100% Bank Transfer before shipment')}
+              {t('Transfer 100% sebelum kirim', '100% Bank Transfer before shipment')}
             </option>
             <option value="DP 30% saat konfirmasi + 70% saat resi pengiriman terbit">
-              {t('DP 30% saat konfirmasi + 70% saat resi terbit', '30% Deposit + 70% upon tracking number')}
+              {t('DP 30% + 70% saat resi terbit', '30% Deposit + 70% upon tracking')}
             </option>
           </select>
         </div>

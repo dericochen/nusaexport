@@ -1,18 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Bot, Building2, Clock, Landmark, MapPin, Save, ShieldCheck, Trash2 } from 'lucide-react';
-import type { PublicUser, SavedAddress } from '@/lib/types';
+import { Bot, Building2, Clock, Landmark, MapPin, Save, ShieldCheck } from 'lucide-react';
+import type { PublicUser } from '@/lib/types';
+import AddressBookManager from './AddressBookManager';
 import { useLang } from './LanguageProvider';
 
 interface Props {
   user: PublicUser;
   busy: boolean;
   onAction: (fn: () => Promise<void>) => Promise<void>;
+  onRefresh?: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
-export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback }: Props) {
+export default function ProfileSettingsPanel({ user, busy, onAction, onRefresh, onFeedback }: Props) {
   const { setLang, t } = useLang();
   const isProducer = user.role === 'farmer' || user.role === 'supplier';
   const [form, setForm] = useState({
@@ -35,28 +37,17 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
   });
 
   const [sendingVerify, setSendingVerify] = useState(false);
-  const savedAddresses: SavedAddress[] = user.savedAddresses || [];
+  const [regionEdited, setRegionEdited] = useState(false);
+  const effectiveRegion = regionEdited ? form.region : user.region || form.region;
+  const effectiveAddress = isProducer ? form.businessAddress : user.businessAddress || form.businessAddress;
 
-  async function handleSetDefaultAddress(id: string) {
-    await onAction(async () => {
-      const res = await fetch('/api/addresses', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, setDefault: true }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t('Gagal mengubah alamat utama', 'Failed to update default address'));
-      onFeedback('ok', t('Alamat utama berhasil diperbarui.', 'Default address updated.'));
-    });
-  }
-
-  async function handleDeleteAddress(id: string) {
-    await onAction(async () => {
-      const res = await fetch(`/api/addresses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || t('Gagal menghapus alamat', 'Failed to delete address'));
-      onFeedback('ok', t('Alamat tersimpan dihapus.', 'Saved address removed.'));
-    });
+  async function handleRefreshAddresses() {
+    setRegionEdited(false);
+    if (onRefresh) {
+      await onRefresh();
+    } else {
+      await onAction(async () => {});
+    }
   }
 
   async function handleResendVerify() {
@@ -79,7 +70,11 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
       const res = await fetch('/api/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          region: effectiveRegion,
+          businessAddress: effectiveAddress,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t('Gagal menyimpan profil', 'Failed to save profile'));
@@ -89,7 +84,17 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
   }
 
   return (
-    <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="space-y-6">
+      {!isProducer && (
+        <AddressBookManager
+          user={user}
+          busy={busy}
+          onChanged={handleRefreshAddresses}
+          onFeedback={onFeedback}
+        />
+      )}
+
+      <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <section className="space-y-4 rounded-xl border border-border bg-surface p-6 lg:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -137,8 +142,11 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
             <label className="mb-1 block text-xs text-ink-secondary">{t('Wilayah / Kota basis', 'Region / Base city')}</label>
             <input
               required
-              value={form.region}
-              onChange={(e) => setForm({ ...form, region: e.target.value })}
+              value={effectiveRegion}
+              onChange={(e) => {
+                setRegionEdited(true);
+                setForm({ ...form, region: e.target.value });
+              }}
               className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
             />
           </div>
@@ -166,22 +174,36 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
           </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-ink-secondary">
-            {isProducer
-              ? t('Alamat Lengkap Toko / Gudang (tampil di profil toko)', 'Full Store / Warehouse Address (shown on storefront)')
-              : t('Alamat lengkap rumah / kantor', 'Full home / office address')}
-            {isProducer && <span className="ml-0.5 font-bold text-[#b93222]">*</span>}
-          </label>
-          <textarea
-            rows={2}
-            required={isProducer}
-            value={form.businessAddress}
-            onChange={(e) => setForm({ ...form, businessAddress: e.target.value })}
-            placeholder={t('Contoh: Jl. Raya Takengon No. 48, Aceh Tengah, Aceh 24511', 'Street address, district, city, postal code...')}
-            className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
-          />
-        </div>
+        {isProducer ? (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-ink-secondary">
+              {t('Alamat Lengkap Toko / Gudang (tampil di profil toko)', 'Full Store / Warehouse Address (shown on storefront)')}
+              <span className="ml-0.5 font-bold text-[#b93222]">*</span>
+            </label>
+            <textarea
+              rows={2}
+              required
+              value={form.businessAddress}
+              onChange={(e) => setForm({ ...form, businessAddress: e.target.value })}
+              placeholder={t('Contoh: Jl. Raya Takengon No. 48, Aceh Tengah, Aceh 24511', 'Street address, district, city, postal code...')}
+              className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm focus:border-caramel focus:outline-none"
+            />
+          </div>
+        ) : (
+          <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs">
+            <p className="flex items-center gap-1.5 font-medium text-ink">
+              <MapPin className="h-3.5 w-3.5 text-accent" />
+              {t('Alamat Utama Tersinkron:', 'Synced Default Address:')}
+            </p>
+            <p className="mt-1 text-ink-secondary">
+              {effectiveAddress ||
+                t(
+                  'Belum ada alamat tersimpan. Tambahkan alamat lengkap + titik peta OpenStreetMap pada Buku Alamat di atas.',
+                  'No address saved yet. Add your full address + OpenStreetMap pin in the Address Book above.'
+                )}
+            </p>
+          </div>
+        )}
 
         <div>
           <label className="mb-1 block text-xs text-ink-secondary">{t('Deskripsi usaha / toko', 'Business / store description')}</label>
@@ -331,53 +353,8 @@ export default function ProfileSettingsPanel({ user, busy, onAction, onFeedback 
           <Save className="h-4 w-4" />
           {t('Simpan Profil & Rekening', 'Save Profile & Bank')}
         </button>
-
-        {savedAddresses.length > 0 && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <MapPin className="h-3.5 w-3.5 text-accent" />{' '}
-              {t(`Buku Alamat Tersimpan (${savedAddresses.length})`, `Saved Address Book (${savedAddresses.length})`)}
-            </p>
-            {savedAddresses.map((sa) => (
-              <div key={sa.id} className="rounded-lg border border-border bg-canvas p-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">
-                    {sa.label} · {sa.recipientName}
-                    {sa.isDefault && (
-                      <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                        {t('Utama', 'Default')}
-                      </span>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {!sa.isDefault && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleSetDefaultAddress(sa.id)}
-                        className="text-[11px] font-medium text-accent hover:underline"
-                      >
-                        {t('Jadikan Utama', 'Set Default')}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleDeleteAddress(sa.id)}
-                      className="text-ink-muted hover:text-[#9b2c20]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-1 text-[11px] text-ink-secondary">
-                  {sa.streetAddress}{sa.addressDetail ? ` (${sa.addressDetail})` : ''}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
-    </form>
+      </form>
+    </div>
   );
 }

@@ -94,6 +94,9 @@ export interface SavedAddress {
   streetAddress: string;
   /** Optional landmark, floor, unit, block, or delivery note */
   addressDetail?: string;
+  latitude?: number;
+  longitude?: number;
+  mapLabel?: string;
   isDefault?: boolean;
 }
 
@@ -344,6 +347,9 @@ export interface ShippingAddress {
   country?: string;
   /** Optional landmark, floor, unit, block, or delivery note */
   addressDetail?: string;
+  latitude?: number;
+  longitude?: number;
+  mapLabel?: string;
 }
 
 export interface ShipmentMeta {

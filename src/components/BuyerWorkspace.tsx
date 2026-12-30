@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  MapPin,
   MessageSquare,
   PackageCheck,
   RotateCcw,
@@ -27,6 +28,7 @@ interface Props {
   state: AppState;
   busy: boolean;
   onAction: (fn: () => Promise<void>) => Promise<void>;
+  onOpenAddresses?: () => void;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
 }
 
@@ -60,7 +62,7 @@ function getOrderProgressStep(po: PurchaseOrder): number {
   return 0;
 }
 
-export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback }: Props) {
+export default function BuyerWorkspace({ user, state, busy, onAction, onOpenAddresses, onFeedback }: Props) {
   const router = useRouter();
   const { lang, t } = useLang();
   const defaultAddr =
@@ -72,6 +74,15 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
   const [agentGoal, setAgentGoal] = useState(
     lang === 'en' ? `Find 50 kg Arabica to ${shortCity}` : `Carikan 50 kg Arabika ke ${shortCity}`
   );
+  const lastCityRef = useRef(shortCity);
+  useEffect(() => {
+    if (lastCityRef.current !== shortCity) {
+      lastCityRef.current = shortCity;
+      setAgentGoal(
+        lang === 'en' ? `Find 50 kg Arabica to ${shortCity}` : `Carikan 50 kg Arabika ke ${shortCity}`
+      );
+    }
+  }, [shortCity, lang]);
   const [agentError, setAgentError] = useState<string | null>(null);
   const [orderTab, setOrderTab] = useState<OrderTab>('ALL');
   const myOrders = useMemo(
@@ -194,6 +205,67 @@ export default function BuyerWorkspace({ user, state, busy, onAction, onFeedback
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
+      </section>
+
+      {/* Synced Default Shipping Address & OpenStreetMap Pin Bar */}
+      <section
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+          defaultAddr
+            ? 'border-accent/25 bg-surface'
+            : 'border-caramel/50 bg-[#fdf8f0]'
+        }`}
+      >
+        <div className="flex min-w-0 items-start gap-2.5">
+          <MapPin className={`mt-0.5 h-4 w-4 shrink-0 ${defaultAddr ? 'text-accent' : 'text-caramel'}`} />
+          <div className="min-w-0">
+            {defaultAddr ? (
+              <>
+                <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>{t('Alamat Utama Pengiriman:', 'Default Shipping Address:')}</span>
+                  <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] text-accent">
+                    {defaultAddr.label}
+                  </span>
+                  {typeof defaultAddr.latitude === 'number' && typeof defaultAddr.longitude === 'number' && (
+                    <span className="inline-flex items-center gap-1 rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-accent">
+                      <CheckCircle2 className="h-3 w-3" />
+                      OpenStreetMap {defaultAddr.latitude.toFixed(4)}, {defaultAddr.longitude.toFixed(4)}
+                    </span>
+                  )}
+                </p>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  {defaultAddr.recipientName} ({defaultAddr.phone}) · {defaultAddr.streetAddress}
+                  {defaultAddr.addressDetail ? ` (${defaultAddr.addressDetail})` : ''},{' '}
+                  {[defaultAddr.village, defaultAddr.district, defaultAddr.city, defaultAddr.province, defaultAddr.country, defaultAddr.postalCode]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs font-semibold text-[#5c3318]">
+                  {t('Alamat pengiriman & titik peta OpenStreetMap belum dilengkapi', 'Shipping address & OpenStreetMap pin not set yet')}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#7a4b25]">
+                  {t(
+                    'Tambahkan alamat lengkap (negara, provinsi, kota/kabupaten, kode pos) + titik peta sekali agar otomatis tersinkron saat belanja & cek ongkir.',
+                    'Add your complete address + OpenStreetMap pin once so it automatically syncs to checkout & shipping quotes.'
+                  )}
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+        {onOpenAddresses && (
+          <button
+            type="button"
+            onClick={onOpenAddresses}
+            className="shrink-0 rounded-lg border border-accent/40 bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent hover:bg-[#e5d2b6]"
+          >
+            {defaultAddr
+              ? t('Ubah / Tambah Alamat', 'Manage / Add Address')
+              : t('Isi Alamat & Titik Peta →', 'Add Address & Map Pin →')}
+          </button>
+        )}
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

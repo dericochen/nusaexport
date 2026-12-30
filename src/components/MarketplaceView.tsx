@@ -4,9 +4,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   ArrowRight,
+  CheckCircle2,
+  Compass,
   Globe,
   Heart,
+  Loader2,
   MapPin,
   MessageSquare,
   Minus,
@@ -22,6 +26,7 @@ import {
 } from 'lucide-react';
 import CoffeeBeanLogo from './CoffeeBeanLogo';
 import { LanguageToggle, useLang } from './LanguageProvider';
+import OsmMapPicker from './OsmMapPicker';
 import { ScrollProgressBar, ScrollReveal } from './ScrollEffects';
 import {
   BackToTopButton,
@@ -142,6 +147,14 @@ export default function MarketplaceView() {
   const [showNewAddrForm, setShowNewAddrForm] = useState(true);
   const [addrLabel, setAddrLabel] = useState('Alamat Utama');
   const [savingAddr, setSavingAddr] = useState(false);
+  const [pinLat, setPinLat] = useState<number | null>(null);
+  const [pinLng, setPinLng] = useState<number | null>(null);
+  const [pinZoom, setPinZoom] = useState<number>(13);
+  const [pinLabel, setPinLabel] = useState<string>('');
+  const [pinMatch, setPinMatch] = useState<{ valid: boolean; reason?: string } | null>(null);
+  const [geocodingPin, setGeocodingPin] = useState(false);
+  const pinSeqRef = useRef(0);
+  const hasServerSavedRef = useRef(false);
   const [quote, setQuote] = useState<LogisticsQuote | null>(null);
   const [quotedKey, setQuotedKey] = useState<string | null>(null);
   const [selectedPortId, setSelectedPortId] = useState<string | null>(null);
@@ -168,12 +181,31 @@ export default function MarketplaceView() {
         const app = data as AppState;
         setState(app);
         const list = app.currentUser?.savedAddresses || [];
+        hasServerSavedRef.current = list.length > 0;
         setSavedAddresses(list);
         if (list.length > 0) {
           setShowNewAddrForm(false);
           const def = list.find((a) => a.isDefault) || list[0];
-          setSelectedAddrId((prev) => prev || def.id);
+          setSelectedAddrId((prev) => (prev && list.some((x) => x.id === prev) ? prev : def.id));
           if (def.country) setDestination(def.country);
+          setAddress({
+            recipientName: def.recipientName,
+            phone: def.phone,
+            streetAddress: def.streetAddress,
+            addressDetail: def.addressDetail || '',
+            province: def.province || '',
+            provinceId: '',
+            city: def.city,
+            cityId: '',
+            district: def.district || '',
+            districtId: '',
+            village: def.village || '',
+            postalCode: def.postalCode,
+          });
+          setPinLat(typeof def.latitude === 'number' ? def.latitude : null);
+          setPinLng(typeof def.longitude === 'number' ? def.longitude : null);
+          setPinLabel(def.mapLabel || '');
+          setPinMatch(typeof def.latitude === 'number' ? { valid: true } : null);
         }
       }
     } finally {
@@ -219,8 +251,10 @@ export default function MarketplaceView() {
         setSampleKeys(savedSamples ? (JSON.parse(savedSamples) as Record<string, boolean>) : {});
         const savedWish = window.localStorage.getItem(wishKey);
         setWishlistIds(savedWish ? (JSON.parse(savedWish) as string[]) : []);
-        const savedAddr = window.localStorage.getItem(addrKey);
-        if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
+        if (!hasServerSavedRef.current) {
+          const savedAddr = window.localStorage.getItem(addrKey);
+          if (savedAddr) setAddress((prev) => ({ ...prev, ...JSON.parse(savedAddr) }));
+        }
         const claimed =
           window.localStorage.getItem(`nusaexport_claimed_voucher_${storageScope}`) ||
           window.localStorage.getItem('nusaexport_claimed_voucher_last');
@@ -764,6 +798,108 @@ export default function MarketplaceView() {
     [address, destination, lang]
   );
 
+  const locateCartAddressOnMap = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!destination.trim() || !address.city.trim()) return;
+      const seq = ++pinSeqRef.current;
+      setGeocodingPin(true);
+      if (!opts?.silent) setQuoteError(null);
+      try {
+        const qs = new URLSearchParams({
+          mode: 'search',
+          country: destination,
+          province: address.province,
+          city: address.city,
+          district: address.district,
+          village: address.village,
+          postalCode: address.postalCode,
+          street: address.streetAddress,
+          lang,
+        });
+        const res = await fetch(`/api/locations/geocode?${qs.toString()}`);
+        const data = await res.json();
+        if (seq !== pinSeqRef.current) return;
+        if (!res.ok) {
+          setPinMatch({
+            valid: false,
+            reason:
+              data.error ||
+              t('Lokasi tidak ditemukan di OpenStreetMap.', 'Location not found on OpenStreetMap.'),
+          });
+          return;
+        }
+        setPinLat(data.lat);
+        setPinLng(data.lng);
+        setPinZoom(data.zoom || 14);
+        setPinLabel(data.displayName || `${address.city}, ${destination}`);
+        setPinMatch({ valid: true });
+      } catch {
+        if (seq !== pinSeqRef.current) return;
+        setPinMatch({
+          valid: false,
+          reason: t('Gagal memuat peta OpenStreetMap.', 'Failed to load OpenStreetMap pin.'),
+        });
+      } finally {
+        if (seq === pinSeqRef.current) setGeocodingPin(false);
+      }
+    },
+    [
+      destination,
+      address.province,
+      address.city,
+      address.district,
+      address.village,
+      address.postalCode,
+      address.streetAddress,
+      lang,
+      t,
+    ]
+  );
+
+  // Auto-snap OpenStreetMap pin inside Cart Drawer whenever city/province/country changes in new-address mode
+  useEffect(() => {
+    if (!cartOpen || !showNewAddrForm || !destination.trim() || !address.city.trim()) return;
+    const timer = window.setTimeout(() => {
+      void locateCartAddressOnMap({ silent: true });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [cartOpen, showNewAddrForm, destination, address.province, address.city, address.district, locateCartAddressOnMap]);
+
+  const verifyCartPinPosition = useCallback(
+    async (lat: number, lng: number) => {
+      setPinLat(lat);
+      setPinLng(lng);
+      const seq = ++pinSeqRef.current;
+      setGeocodingPin(true);
+      setQuoteError(null);
+      try {
+        const qs = new URLSearchParams({
+          mode: 'reverse',
+          lat: String(lat),
+          lng: String(lng),
+          country: destination,
+          province: address.province,
+          city: address.city,
+          lang,
+        });
+        const res = await fetch(`/api/locations/geocode?${qs.toString()}`);
+        const data = await res.json();
+        if (seq !== pinSeqRef.current) return;
+        setPinLabel(data.displayName || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+        setPinMatch(data.match || { valid: true });
+      } catch {
+        if (seq !== pinSeqRef.current) return;
+        setPinMatch({
+          valid: false,
+          reason: t('Gagal memverifikasi titik peta.', 'Failed to verify map pin.'),
+        });
+      } finally {
+        if (seq === pinSeqRef.current) setGeocodingPin(false);
+      }
+    },
+    [destination, address.province, address.city, lang, t]
+  );
+
   async function handleSelectSavedAddress(saved: SavedAddress) {
     setSelectedAddrId(saved.id);
     setShowNewAddrForm(false);
@@ -782,13 +918,39 @@ export default function MarketplaceView() {
       village: saved.village || '',
       postalCode: saved.postalCode,
     });
+    setPinLat(typeof saved.latitude === 'number' ? saved.latitude : null);
+    setPinLng(typeof saved.longitude === 'number' ? saved.longitude : null);
+    setPinLabel(saved.mapLabel || '');
+    setPinMatch(typeof saved.latitude === 'number' ? { valid: true } : null);
     await requestLiveQuoteFor(saved.country, saved);
+  }
+
+  async function handleSetDefaultSavedAddress(id: string) {
+    const res = await fetch('/api/addresses', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, setDefault: true }),
+    });
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.addresses)) {
+      const list = data.addresses as SavedAddress[];
+      setSavedAddresses(list);
+      const chosen = list.find((a) => a.id === id);
+      if (chosen) await handleSelectSavedAddress(chosen);
+    }
   }
 
   async function handleSaveNewAddress() {
     if (!state?.currentUser) return;
     if (!fullAddressCheck.valid) {
       setQuoteError(fullAddressCheck.error);
+      return;
+    }
+    if (pinMatch && !pinMatch.valid) {
+      setQuoteError(
+        pinMatch.reason ||
+          t('Titik peta OpenStreetMap harus sesuai dengan alamat yang dipilih.', 'OpenStreetMap pin must match the selected address.')
+      );
       return;
     }
     setSavingAddr(true);
@@ -809,6 +971,9 @@ export default function MarketplaceView() {
           postalCode: address.postalCode,
           streetAddress: address.streetAddress,
           addressDetail: address.addressDetail.trim() || undefined,
+          latitude: pinLat ?? undefined,
+          longitude: pinLng ?? undefined,
+          mapLabel: pinLabel || undefined,
           isDefault: savedAddresses.length === 0,
         }),
       });
@@ -816,6 +981,12 @@ export default function MarketplaceView() {
       if (!res.ok) throw new Error(data.error || t('Gagal menyimpan alamat', 'Failed to save address'));
       setSavedAddresses(data.addresses || []);
       setSelectedAddrId(data.address.id);
+      if (typeof data.address?.latitude === 'number') {
+        setPinLat(data.address.latitude);
+        setPinLng(data.address.longitude);
+        setPinLabel(data.address.mapLabel || '');
+        setPinMatch({ valid: true });
+      }
       setShowNewAddrForm(false);
       await requestLiveQuoteFor(destination, data.address);
     } catch (err) {
@@ -963,7 +1134,13 @@ export default function MarketplaceView() {
           selectedPortId: selectedPortId || undefined,
           voucherCode: voucherInfo?.code || (voucherCode.trim() ? voucherCode.trim().toUpperCase() : undefined),
           buyerNote: buyerNote.trim() || undefined,
-          shippingAddress: { ...address, country: destination },
+          shippingAddress: {
+            ...address,
+            country: destination,
+            latitude: pinLat ?? undefined,
+            longitude: pinLng ?? undefined,
+            mapLabel: pinLabel || undefined,
+          },
         }),
       });
       const data = await res.json();
@@ -2023,17 +2200,25 @@ export default function MarketplaceView() {
                 <div className="space-y-3 rounded-xl border border-border bg-canvas p-4">
                   {/* Shopee/Tokopedia-style Saved Address Book */}
                   <div className="space-y-2 border-b border-border pb-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[11px] font-semibold text-ink">{t('Alamat Tersimpan', 'Saved Addresses')}</p>
-                      <button
-                        type="button"
-                        onClick={() => setShowNewAddrForm((v) => !v)}
-                        className="text-[11px] font-semibold text-accent hover:underline"
-                      >
-                        {showNewAddrForm && savedAddresses.length > 0
-                          ? t('Batal tambah', 'Cancel')
-                          : t('+ Tambah alamat', '+ Add address')}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <Link
+                          href="/dashboard?tab=profile"
+                          className="text-[11px] font-medium text-ink-secondary hover:text-accent hover:underline"
+                        >
+                          {t('Kelola di Dashboard', 'Manage in Dashboard')}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setShowNewAddrForm((v) => !v)}
+                          className="text-[11px] font-semibold text-accent hover:underline"
+                        >
+                          {showNewAddrForm && savedAddresses.length > 0
+                            ? t('Batal tambah', 'Cancel')
+                            : t('+ Tambah alamat', '+ Add address')}
+                        </button>
+                      </div>
                     </div>
                     {savedAddresses.length > 0 && (
                       <div className="space-y-1.5">
@@ -2050,23 +2235,48 @@ export default function MarketplaceView() {
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-ink">
-                                  {sa.label} · {sa.recipientName}
+                                <span className="flex flex-wrap items-center gap-1.5 font-bold text-ink">
+                                  <span>{sa.label} · {sa.recipientName}</span>
+                                  {sa.isDefault && (
+                                    <span className="rounded bg-accent px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                      {t('Utama', 'Default')}
+                                    </span>
+                                  )}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeleteSavedAddress(sa.id);
-                                  }}
-                                  className="text-ink-muted hover:text-[#9b2c20]"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  {!sa.isDefault && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void handleSetDefaultSavedAddress(sa.id);
+                                      }}
+                                      className="text-[10px] font-semibold text-accent hover:underline"
+                                    >
+                                      {t('Jadikan Utama', 'Set Default')}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteSavedAddress(sa.id);
+                                    }}
+                                    className="text-ink-muted hover:text-[#9b2c20]"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
                               <p className="mt-0.5 text-ink-secondary">
                                 {sa.streetAddress}{sa.addressDetail ? ` (${sa.addressDetail})` : ''}, {sa.district ? `${sa.district}, ` : ''}{sa.city}, {sa.province ? `${sa.province}, ` : ''}{sa.country} {sa.postalCode}
                               </p>
+                              {typeof sa.latitude === 'number' && typeof sa.longitude === 'number' && (
+                                <p className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] text-accent">
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                  OpenStreetMap: {sa.latitude.toFixed(4)}, {sa.longitude.toFixed(4)}
+                                </p>
+                              )}
                             </div>
                           );
                         })}
@@ -2345,9 +2555,58 @@ export default function MarketplaceView() {
                         className="col-span-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs focus:border-caramel focus:outline-none"
                       />
                       {showNewAddrForm && (
+                        <div className="col-span-2 space-y-2 rounded-lg border border-border bg-surface p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="flex items-center gap-1 text-[11px] font-semibold text-ink">
+                              <Compass className="h-3.5 w-3.5 text-accent" />
+                              {t('Titik Peta OpenStreetMap', 'OpenStreetMap Pin')}
+                              <span className="font-bold text-[#b93222]">*</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!address.city.trim() || geocodingPin}
+                              onClick={() => void locateCartAddressOnMap()}
+                              className="inline-flex items-center gap-1 rounded border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent hover:bg-[#e5d2b6] disabled:opacity-50"
+                            >
+                              {geocodingPin ? <Loader2 className="h-3 w-3 animate-spin" /> : <MapPin className="h-3 w-3" />}
+                              {t('Sesuaikan Pin', 'Snap Pin')}
+                            </button>
+                          </div>
+                          <OsmMapPicker
+                            lat={pinLat}
+                            lng={pinLng}
+                            zoom={pinZoom}
+                            heightClass="h-44"
+                            onSelectPosition={(lat, lng) => void verifyCartPinPosition(lat, lng)}
+                          />
+                          {geocodingPin ? (
+                            <p className="text-[10px] text-[#5c3318]">
+                              {t('Memverifikasi kesesuaian titik peta...', 'Verifying map pin...')}
+                            </p>
+                          ) : pinMatch?.valid ? (
+                            <p className="flex items-center gap-1 text-[10px] font-medium text-accent">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              <span>
+                                {t('Titik OpenStreetMap sesuai', 'OpenStreetMap pin verified')}
+                                {pinLat !== null && pinLng !== null ? ` (${pinLat.toFixed(4)}, ${pinLng.toFixed(4)})` : ''}
+                              </span>
+                            </p>
+                          ) : pinMatch && !pinMatch.valid ? (
+                            <p className="flex items-start gap-1 text-[10px] font-medium text-[#8a2f22]">
+                              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                              <span>{pinMatch.reason}</span>
+                            </p>
+                          ) : (
+                            <p className="text-[10px] text-ink-muted">
+                              {t('Pilih kota/kabupaten agar pin peta otomatis mengarah ke lokasi Anda.', 'Select city so the pin automatically snaps to your location.')}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {showNewAddrForm && (
                         <button
                           type="button"
-                          disabled={savingAddr || quoteLoading}
+                          disabled={savingAddr || quoteLoading || geocodingPin || pinMatch?.valid === false}
                           onClick={handleSaveNewAddress}
                           className="col-span-2 rounded-lg border border-accent bg-accent-soft py-1.5 text-xs font-semibold text-accent hover:bg-[#e4d0b2] disabled:opacity-50"
                         >
